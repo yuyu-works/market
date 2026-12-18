@@ -381,6 +381,15 @@ test('harness exposes zero-permission crypto and encoding primitives', async () 
   await assert.rejects(() => plugin.call('encoding.base64Decode', { data: encodedBytes.base64 }), /not valid UTF-8/)
 })
 
+// The pack gives a plugin with no LICENSE the one in plugins/, which names upstream.
+test('a plugin we wrote carries our own license', () => {
+  const ours = [...NAMES, ...DECLARATIVE].filter((name) => read(name).author.name === 'yuyu-works')
+  assert.deepEqual(ours.sort(), ['delivery-team', 'session-board'])
+  for (const name of ours) {
+    assert.match(readFileSync(path.join(ROOT, name, 'LICENSE'), 'utf8'), /^MIT License\n\nCopyright \(c\) \d{4} yuyu-works\n/)
+  }
+})
+
 for (const name of DECLARATIVE) {
   test(`${name}: adds text for agents and nothing that runs`, () => {
     const manifest = read(name)
@@ -392,7 +401,7 @@ for (const name of DECLARATIVE) {
     for (const key of ['script', 'permissions', 'tools', 'views', 'native']) assert.ok(!(key in entry), key)
     for (const text of [entry.title, entry.description]) assert.deepEqual(Object.keys(text).sort(), ['en', 'zh-CN'])
     const files = readdirSync(path.join(ROOT, name), { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
-    assert.ok(files.every((f) => /\.(?:md|json|png)$/.test(f.name)), 'only text and the icon')
+    assert.ok(files.every((f) => f.name === 'LICENSE' || /\.(?:md|json|png)$/.test(f.name)), 'only text and the icon')
     for (const kind of ['roles', 'commands']) {
       for (const file of readdirSync(path.join(ROOT, name, 'sh.kettu', kind))) {
         const text = readFileSync(path.join(ROOT, name, 'sh.kettu', kind, file), 'utf8')
