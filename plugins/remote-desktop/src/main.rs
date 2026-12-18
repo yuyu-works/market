@@ -31,6 +31,10 @@ fn should_use_synthetic_source() -> bool {
 /// The licenses of what the binary is built from, OpenH264's among them, which `--licenses` prints.
 const THIRD_PARTY_NOTICES: &str = include_str!("../THIRD_PARTY_NOTICES.md");
 
+/// How long leaving waits for blocking work. The read of stdin never ends while the host keeps it
+/// open, so dropping the runtime would wait for the host.
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(200);
+
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--licenses") {
         use std::io::Write;
@@ -61,6 +65,7 @@ fn main() {
                     .build()
                     .expect("failed to build Tokio runtime");
                 rt.block_on(async_main());
+                rt.shutdown_timeout(SHUTDOWN_TIMEOUT);
             })
             .expect("failed to spawn Tokio runtime thread");
 
@@ -75,6 +80,7 @@ fn main() {
             .build()
             .expect("failed to build Tokio runtime");
         rt.block_on(async_main());
+        rt.shutdown_timeout(SHUTDOWN_TIMEOUT);
     }
 }
 
