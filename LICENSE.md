@@ -5,7 +5,7 @@ This repository holds work by several authors, and no single license covers all 
 | Path | License | Copyright | Full text |
 | --- | --- | --- | --- |
 | `plugins/`, except the rows below | MIT | Kettu; our changes, yuyu-works | [plugins/LICENSE](plugins/LICENSE) |
-| `plugins/session-board/`, `plugins/delivery-team/` | MIT | yuyu-works | below |
+| `plugins/session-board/`, `plugins/delivery-team/` | MIT | yuyu-works | the `LICENSE` in each folder |
 | `plugins/dynamic-island/`, `plugins/remote-desktop/` | AGPL-3.0-only | Kettu; our changes, yuyu-works | [dynamic-island/LICENSE](plugins/dynamic-island/LICENSE), [remote-desktop/LICENSE](plugins/remote-desktop/LICENSE) |
 | `workflows/`, except the row below | MIT | Kettu | [workflows/LICENSE](workflows/LICENSE) |
 | `workflows/controlled-repair/`, `workflows/independent-code-review/`, `workflows/patch-acceptance/`, `workflows/server-backup-cleanup/` | MIT | yuyu-works | the `LICENSE` in each folder |

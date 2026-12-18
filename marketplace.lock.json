@@ -111,9 +111,9 @@
     },
     "plugins/delivery-team": {
       "id": "xjtnqrqezk",
-      "version": "1.0.0",
-      "files": "ea7117d7783749ad55f9d589836cf7855399976a445f4a9a77496402cb0ac455",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "1.0.1",
+      "files": "9ded7a62fac59184a9c33b0392f87c1c0dd53cea8e7a14fdd05cca0259310488",
+      "updatedAt": "2026-12-18T16:12:09Z"
     },
     "plugins/discord-bot": {
       "id": "6cww522csm",
@@ -171,9 +171,9 @@
     },
     "plugins/session-board": {
       "id": "gtbvbeoata",
-      "version": "1.0.0",
-      "files": "bbde2f9e1a4789c7ceb41ec0ea27a8129bdae0ad15c4c684d26f8f9fd76abe4c",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "1.0.1",
+      "files": "49cfc9eaa5f6e0791c0e005062246868c969b56acf5692f36682ae512336189e",
+      "updatedAt": "2026-12-18T16:12:09Z"
     },
     "plugins/sync-s3": {
       "id": "pr3fkmf6w4",
