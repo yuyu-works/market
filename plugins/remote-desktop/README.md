@@ -12,6 +12,13 @@ Streams multi-display desktop video over Yuyu Code's local `0600` binary Stream 
 - **macOS Backend (`native/macos/KettuRDBridge.swift`)**: Embedded native Swift bridge using zero-copy `ScreenCaptureKit` (`CVPixelBuffer` handoff, `SCStreamFrameInfo.dirtyRects`, local cursor mode), truly asynchronous low-latency `VideoToolbox` (zero B-frames, `EnableLowLatencyRateControl`), `ImageIO`, `CoreGraphics` (`CGEvent` + `CGEventKeyboardSetUnicodeString`), and TCC permission probing/requesting. The client packages the binary inside an isolated `Yuyu Code Remote Desktop.app` helper bundle (`CFBundleIdentifier = com.anzhiyu.yuyucode.remote-desktop.helper`, `LSUIElement = true`).
 - **Windows Backend (`src/platform/windows.rs`)**: Official `windows` bindings using `IDXGIOutputDuplication` multi-monitor capture with `next_due` pixel gating, `GetFrameDirtyRects`, and `GetFramePointerShape` cursor state, Windows Media Foundation hardware H.264 MFT (`CODECAPI_AVLowLatencyMode`, automatic NVENC / Quick Sync / AMF selection) with SIMD scaling/CSC (`fast_image_resize` + `yuvutils-rs`) and OpenH264 fallback, `SendInput` (absolute virtual desktop, relative trackpad, wheel, W3C keycodes, and atomic UTF-16 `KEYEVENTF_UNICODE`), and foreground UIPI integrity checking.
 
+## Talking to older and newer apps
+
+- `rd.ready` carries `protocolVersion` and `capabilities`, the names of what the binary can do beyond protocol 4. An app sends nothing beyond protocol 4 that is not named there, and an app that does not read the field is served as before. Names are never renamed or dropped.
+- A `rd/control` message the binary does not know, or one with a value it does not know, is passed over and logged. Only a `session.start` it cannot read closes the channel, so that the viewer is told at once.
+- A handshake whose protocol version the binary does not speak is answered with `{"type":"rd.error","code":"protocol_unsupported","min":4,"max":4}`, and the process ends.
+- The protocol version goes up only when an older side cannot be served at all. `PLUGIN_MIN_PROTOCOL_VERSION` and `PLUGIN_PROTOCOL_VERSION` match `minProtocolVersion` and `maxProtocolVersion` in `native-plugin.json`.
+
 ## Build & Test
 
 ### Prerequisites

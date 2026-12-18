@@ -1,7 +1,7 @@
 //! `yuyu-remote-desktop`: Official Tier 3 native remote desktop engine plugin for Yuyu Code.
 //!
 //! Talks to Yuyu Code's main host process over:
-//! 1. Line-delimited stdio JSON (`kettu.handshake`, `rd.ready`, `rd.state`, `rd.probe`,
+//! 1. Line-delimited stdio JSON (`kettu.handshake`, `rd.ready`, `rd.error`, `rd.state`, `rd.probe`,
 //!    `rd.requestPermission`, `rd.disconnectAll`, `quit`)
 //! 2. Local `0600` Stream Bus binary socket (`KS` v1) carrying `rd/control` and `rd/video` channels.
 
@@ -15,7 +15,7 @@ mod win_input;
 use platform::create_backend;
 use rd_ipc::{read_stdio_lines, BusEvent, StdioWriter, StreamBusClient};
 use rd_protocol::{
-    HostStdioMessage, PluginStdioMessage, PLUGIN_ID, PLUGIN_PROTOCOL_VERSION, PLUGIN_VERSION,
+    HostStdioMessage, PluginStdioMessage, PLUGIN_CAPABILITIES, PLUGIN_ID, PLUGIN_VERSION,
 };
 use session::SessionManager;
 use std::time::Duration;
@@ -107,10 +107,11 @@ async fn async_main() {
                         plugin_id,
                         stream_bus,
                     } => {
-                        if protocol_version != PLUGIN_PROTOCOL_VERSION {
+                        if let Some(refusal) = PluginStdioMessage::refusal(protocol_version) {
                             eprintln!(
-                                "[yuyu-remote-desktop] unsupported protocolVersion {protocol_version} (expected {PLUGIN_PROTOCOL_VERSION})"
+                                "[yuyu-remote-desktop] unsupported protocolVersion {protocol_version}"
                             );
+                            let _ = writer.send(&refusal);
                             break;
                         }
                         if plugin_id != PLUGIN_ID {
@@ -143,6 +144,8 @@ async fn async_main() {
                         last_displays = backend.list_displays();
                         let ready = PluginStdioMessage::RdReady {
                             version: PLUGIN_VERSION.to_string(),
+                            protocol_version,
+                            capabilities: PLUGIN_CAPABILITIES.map(String::from).to_vec(),
                             platform: backend.platform_name().to_string(),
                             hardware_encoder: backend.hardware_encoder_available(),
                             permissions: last_permissions,

@@ -19,8 +19,9 @@ pub use control::{
     TransportHint, VideoCodec, CONTROL_HEADER_BYTES, MAX_CONTROL_MESSAGE_BYTES,
 };
 pub use stdio::{
-    HostStdioMessage, PermissionKind, PluginStdioMessage, StreamBusHandshake, PLUGIN_ID,
-    PLUGIN_PROTOCOL_VERSION, PLUGIN_VERSION,
+    HostStdioMessage, PermissionKind, PluginStdioMessage, StartErrorCode, StreamBusHandshake,
+    PLUGIN_CAPABILITIES, PLUGIN_ID, PLUGIN_MIN_PROTOCOL_VERSION, PLUGIN_PROTOCOL_VERSION,
+    PLUGIN_VERSION,
 };
 pub use video::{
     decode_video_header, encode_video_header, encode_video_packet, encode_video_packet_bytes,

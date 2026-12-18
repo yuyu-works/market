@@ -350,6 +350,13 @@ pub fn encode_control_message_bytes<T: Serialize>(msg: &T) -> Result<Bytes, Cont
     Ok(out.freeze())
 }
 
+/// What every `rd/control` message has, whichever version it comes from.
+#[derive(Deserialize)]
+struct MessageType {
+    #[serde(rename = "type")]
+    kind: String,
+}
+
 /// Incremental streaming decoder for 4-byte BE length-prefixed UTF-8 JSON messages on `rd/control`.
 #[derive(Debug, Default)]
 pub struct ControlMessageDecoder {
@@ -361,9 +368,21 @@ impl ControlMessageDecoder {
         Self { buf: Vec::new() }
     }
 
+    /// Decodes every whole message and fails on the first one `T` does not have.
     pub fn push<T: for<'de> Deserialize<'de>>(
         &mut self,
         chunk: &[u8],
+    ) -> Result<Vec<T>, ControlDecodeError> {
+        self.push_skipping(chunk, |_, _| false)
+    }
+
+    /// Like `push`, but a message `T` does not have, or with a value it does not have, is dropped
+    /// when `may_skip` says so of its `type` and the reason. What is not a message at all, an
+    /// object with a `type`, still fails.
+    pub fn push_skipping<T: for<'de> Deserialize<'de>>(
+        &mut self,
+        chunk: &[u8],
+        mut may_skip: impl FnMut(&str, &str) -> bool,
     ) -> Result<Vec<T>, ControlDecodeError> {
         if !chunk.is_empty() {
             self.buf.extend_from_slice(chunk);
@@ -388,9 +407,17 @@ impl ControlMessageDecoder {
                 break;
             }
             let slice = &self.buf[offset + CONTROL_HEADER_BYTES..offset + total];
-            let msg: T = serde_json::from_slice(slice)
-                .map_err(|e| ControlDecodeError::InvalidJson(e.to_string()))?;
-            messages.push(msg);
+            match serde_json::from_slice::<T>(slice) {
+                Ok(msg) => messages.push(msg),
+                Err(err) => {
+                    let reason = err.to_string();
+                    let skipped = serde_json::from_slice::<MessageType>(slice)
+                        .is_ok_and(|message| may_skip(&message.kind, &reason));
+                    if !skipped {
+                        return Err(ControlDecodeError::InvalidJson(reason));
+                    }
+                }
+            }
             offset += total;
         }
         if offset > 0 {
@@ -567,6 +594,80 @@ mod tests {
             let out = d.push::<PluginControlMessage>(&encoded).unwrap();
             assert_eq!(out, vec![msg.clone()]);
         }
+    }
+
+    fn framed(body: &str) -> Vec<u8> {
+        let mut out = (body.len() as u32).to_be_bytes().to_vec();
+        out.extend_from_slice(body.as_bytes());
+        out
+    }
+
+    #[test]
+    fn skips_messages_and_values_of_a_newer_host_and_keeps_those_around_them() {
+        let wire: Vec<u8> = [
+            r#"{"type":"video.requestKeyframe"}"#,
+            r#"{"type":"clipboard.offer","formats":["text"]}"#,
+            r#"{"type":"session.setQuality","quality":"cinema"}"#,
+            r#"{"type":"input","event":{"kind":"pinch","scale":2}}"#,
+            r#"{"type":"input.releaseAll","later":true}"#,
+        ]
+        .iter()
+        .flat_map(|body| framed(body))
+        .collect();
+
+        for size in [1, 7, wire.len()] {
+            let mut decoder = ControlMessageDecoder::new();
+            let mut skipped = Vec::new();
+            let mut decoded = Vec::new();
+            for chunk in wire.chunks(size) {
+                decoded.extend(
+                    decoder
+                        .push_skipping::<HostControlMessage>(chunk, |kind, reason| {
+                            assert!(!reason.is_empty());
+                            skipped.push(kind.to_string());
+                            true
+                        })
+                        .expect("decode"),
+                );
+            }
+            assert_eq!(
+                decoded,
+                vec![
+                    HostControlMessage::VideoRequestKeyframe,
+                    HostControlMessage::InputReleaseAll,
+                ]
+            );
+            assert_eq!(skipped, ["clipboard.offer", "session.setQuality", "input"]);
+        }
+    }
+
+    #[test]
+    fn fails_on_what_may_not_be_skipped_and_what_is_no_message() {
+        let unknown = framed(r#"{"type":"session.start","viewerId":"v","codec":"av9"}"#);
+        let mut decoder = ControlMessageDecoder::new();
+        assert!(matches!(
+            decoder.push_skipping::<HostControlMessage>(&unknown, |kind, _| kind != "session.start"),
+            Err(ControlDecodeError::InvalidJson(_))
+        ));
+        assert!(matches!(
+            ControlMessageDecoder::new().push::<HostControlMessage>(&unknown),
+            Err(ControlDecodeError::InvalidJson(_))
+        ));
+        for body in ["{", "[]", "{}", r#"{"type":4}"#] {
+            assert!(
+                matches!(
+                    ControlMessageDecoder::new()
+                        .push_skipping::<HostControlMessage>(&framed(body), |_, _| true),
+                    Err(ControlDecodeError::InvalidJson(_))
+                ),
+                "{body}"
+            );
+        }
+        assert_eq!(
+            ControlMessageDecoder::new()
+                .push_skipping::<HostControlMessage>(&[0, 0, 0, 0], |_, _| true),
+            Err(ControlDecodeError::EmptyMessage)
+        );
     }
 
     #[test]

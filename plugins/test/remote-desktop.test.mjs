@@ -113,8 +113,10 @@ test('remote-desktop native-plugin.json and Cargo.toml metadata stay in sync', (
   const stdioRs = readFileSync(path.join(RD_DIR, 'crates', 'rd-protocol', 'src', 'stdio.rs'), 'utf8')
   const protoMatch = /pub const PLUGIN_PROTOCOL_VERSION:\s*u32\s*=\s*(\d+);/.exec(stdioRs)
   assert.ok(protoMatch, 'stdio.rs must define PLUGIN_PROTOCOL_VERSION')
-  const proto = Number(protoMatch[1])
-  assert.ok(proto >= meta.minProtocolVersion && proto <= meta.maxProtocolVersion)
+  assert.equal(Number(protoMatch[1]), meta.maxProtocolVersion)
+  const minMatch = /pub const PLUGIN_MIN_PROTOCOL_VERSION:\s*u32\s*=\s*(\d+);/.exec(stdioRs)
+  assert.ok(minMatch, 'stdio.rs must define PLUGIN_MIN_PROTOCOL_VERSION')
+  assert.equal(Number(minMatch[1]), meta.minProtocolVersion)
 })
 
 test('remote-desktop channel manifest builder signs multi-platform darwin + win32 entries with Ed25519', () => {
@@ -453,6 +455,8 @@ test('remote-desktop binary E2E: stdio handshake, 0600 Stream Bus, H.264 avcC+ID
     const expectedMeta = JSON.parse(readFileSync(path.join(RD_DIR, 'native-plugin.json'), 'utf8'))
     const ready = stdioMsgs.find((m) => m.type === 'rd.ready')
     assert.equal(ready.version, expectedMeta.version)
+    assert.equal(ready.protocolVersion, 4)
+    assert.deepEqual(ready.capabilities, ['input.releaseAll', 'control.skipUnknown'])
     assert.equal(ready.permissions.screenRecording, true)
     assert.equal(ready.permissions.accessibility, true)
     assert.ok(Array.isArray(ready.displays) && ready.displays.length >= 1)
@@ -607,6 +611,16 @@ test('remote-desktop binary E2E: stdio handshake, 0600 Stream Bus, H.264 avcC+ID
       'Read-only mode MUST ignore input events',
     )
 
+    // A message and a value only a newer app has are passed over, and the steps below still work.
+    busSocket.write(encodeBusFrame(FRAME_DATA, 2, encodeControlMsg({ type: 'clipboard.offer' })))
+    busSocket.write(
+      encodeBusFrame(
+        FRAME_DATA,
+        2,
+        encodeControlMsg({ type: 'session.setQuality', quality: 'cinema' }),
+      ),
+    )
+
     // 7. Elevate to `control` mode -> mouseMoveRel emits cursor.state, text/key succeed cleanly
     busSocket.write(
       encodeBusFrame(FRAME_DATA, 2, encodeControlMsg({ type: 'session.setMode', mode: 'control' })),
@@ -730,5 +744,40 @@ test('remote-desktop binary E2E: stdio handshake, 0600 Stream Bus, H.264 avcC+ID
     busSocket?.destroy()
     server.close()
     rmSync(workDir, { recursive: true, force: true })
+  }
+})
+
+test('remote-desktop binary names the protocol versions it speaks before it refuses a handshake', async (t) => {
+  const binPath = resolveCompiledBinary()
+  if (!binPath) {
+    t.skip('yuyu-remote-desktop binary not built yet; build via remote-desktop/build.mjs')
+    return
+  }
+  const child = spawn(binPath, ['--synthetic-test-source'], { stdio: ['pipe', 'pipe', 'ignore'] })
+  const timer = setTimeout(() => child.kill('SIGKILL'), 5000)
+  try {
+    let stdout = ''
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk.toString('utf8')
+    })
+    const closed = new Promise((resolve) => {
+      child.once('close', (code) => resolve(code))
+    })
+    const handshake = {
+      type: 'kettu.handshake',
+      protocolVersion: 99,
+      pluginId: 'sh.kettu.remote-desktop',
+    }
+    child.stdin.write(`${JSON.stringify(handshake)}\n`)
+    assert.equal(await closed, 0)
+    assert.deepEqual(
+      stdout
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line)),
+      [{ type: 'rd.error', code: 'protocol_unsupported', min: 4, max: 4 }],
+    )
+  } finally {
+    clearTimeout(timer)
   }
 })
