@@ -1,0 +1,74 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ntfy",
+  "version": "1.1.3",
+  "description": "Send Yuyu Code notices to ntfy. Sends the notices you pick to an ntfy topic on ntfy.sh, and lets you allow or deny a permission request from the notification.",
+  "author": { "name": "Kettu" },
+  "license": "MIT",
+  "keywords": ["yuyu-code", "ntfy", "notifications", "alerts", "permissions"],
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "category": "notifications",
+      "kettu": ">=0.1.50 || 0.0.0",
+      "title": { "en": "ntfy", "zh-CN": "ntfy" },
+      "description": {
+        "en": "Send Yuyu Code notices to ntfy. Sends the notices you pick to an ntfy topic on ntfy.sh, and lets you allow or deny a permission request from the notification.",
+        "zh-CN": "把你选的鱼鱼 Code 通知发到 ntfy.sh 上的一个 topic，权限请求可以直接在通知上回答。"
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": ["network:ntfy.sh", "sessions.content", "requests.answer"],
+      "settings": [
+        {
+          "key": "topic",
+          "type": "string",
+          "title": { "en": "Topic", "zh-CN": "Topic 名称" },
+          "description": {
+            "en": "Leave it empty to use the random topic the plugin makes, which the ntfy view shows. Letters, numbers, - and _, up to 64. Anyone who knows the topic can read your notices and answer requests, so keep it long.",
+            "zh-CN": "留空则使用插件自动生成的随机 topic（可在 ntfy 页面查看）。仅支持字母、数字、- 与 _，最多 64 位。知道该 topic 的人均可查看通知并应答审批，请尽量设置得够长。"
+          }
+        },
+        {
+          "key": "token",
+          "type": "secret",
+          "title": { "en": "Access token (optional)", "zh-CN": "访问令牌（可选）" },
+          "description": {
+            "en": "Only for a topic protected on ntfy.sh. It is sent to ntfy.sh and nowhere else.",
+            "zh-CN": "仅在 ntfy.sh 启用了 topic 访问保护时填写。该令牌仅发送至 ntfy.sh，不会发往其他地址。"
+          }
+        }
+      ],
+      "channels": [
+        {
+          "id": "ntfy",
+          "title": { "en": "ntfy topic", "zh-CN": "ntfy topic" },
+          "description": {
+            "en": "Notices sent to your ntfy topic.",
+            "zh-CN": "发到你的 ntfy topic 的通知。"
+          }
+        }
+      ],
+      "views": [
+        {
+          "id": "status",
+          "kind": "detail",
+          "title": { "en": "ntfy", "zh-CN": "ntfy" },
+          "description": {
+            "en": "The topic to subscribe to, and a test notice.",
+            "zh-CN": "要订阅的 topic，以及测试通知。"
+          },
+          "icon": "bell",
+          "page": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "test",
+          "title": { "en": "Send a test notice to ntfy", "zh-CN": "向 ntfy 发送测试通知" },
+          "icon": "bell"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,25 @@
+/* Two crossing waves slide one tile along the bottom of the conversation. */
+[data-kettu-region='thread'] > .kettu-theme-bg::after {
+  content: '';
+  position: absolute;
+  background-color: var(--attention);
+  mask: url("assets/tide.svg") repeat 0 0 / 800px 120px;
+  pointer-events: none;
+  right: -800px;
+  bottom: 0;
+  left: 0;
+  height: 120px;
+  opacity: 0.2;
+  will-change: transform;
+  animation: tide 38s linear infinite;
+}
+
+@keyframes tide {
+  to {
+    transform: translateX(-800px);
+  }
+}
+
+[data-kettu-slot='sidebar-item'][aria-current='page'] {
+  box-shadow: inset 2px 0 0 var(--attention);
+}

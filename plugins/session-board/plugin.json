@@ -1,0 +1,75 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "session-board",
+  "version": "1.0.0",
+  "description": "See every session at a glance: which ones wait for you, which are working and what was just finished, in a pane beside the conversation.",
+  "author": { "name": "yuyu-works" },
+  "license": "MIT",
+  "keywords": ["yuyu-code", "sessions", "status", "overview", "panel"],
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "category": "productivity",
+      "kettu": ">=0.1.72 || 0.0.0",
+      "title": { "en": "Session Board", "zh-CN": "会话看板" },
+      "description": {
+        "en": "See every session at a glance: which ones wait for you, which are working and what was just finished, in a pane beside the conversation.",
+        "zh-CN": "一眼看清所有会话：哪些在等你、哪些在干活、哪些刚结束，就在对话旁边的面板里。"
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": ["sessions.summary"],
+      "settings": [
+        {
+          "key": "recentHours",
+          "type": "select",
+          "title": { "en": "Show finished sessions from", "zh-CN": "显示多久以内结束的会话" },
+          "description": {
+            "en": "Older sessions stay in the sidebar and are only left off the board.",
+            "zh-CN": "更早的会话仍在侧栏里，只是不上看板。"
+          },
+          "default": "24",
+          "options": [
+            { "value": "4", "title": { "en": "The last 4 hours", "zh-CN": "最近 4 小时" } },
+            { "value": "24", "title": { "en": "The last day", "zh-CN": "最近 1 天" } },
+            { "value": "168", "title": { "en": "The last 7 days", "zh-CN": "最近 7 天" } }
+          ]
+        }
+      ],
+      "views": [
+        {
+          "id": "board",
+          "kind": "list",
+          "title": { "en": "Sessions", "zh-CN": "会话" },
+          "description": {
+            "en": "Sessions that wait for you, work or were just finished.",
+            "zh-CN": "在等你、在干活和刚结束的会话。"
+          },
+          "icon": "list",
+          "pane": true
+        },
+        {
+          "id": "session",
+          "kind": "detail",
+          "title": { "en": "Session", "zh-CN": "会话详情" },
+          "description": {
+            "en": "One session's project, agent, state and times.",
+            "zh-CN": "一个会话的项目、智能体、状态和时间。"
+          },
+          "icon": "info"
+        }
+      ],
+      "actions": [
+        {
+          "id": "open-board",
+          "title": { "en": "Open Session Board", "zh-CN": "打开会话看板" },
+          "description": {
+            "en": "Show which sessions wait for you and which are working.",
+            "zh-CN": "看哪些会话在等你、哪些在干活。"
+          },
+          "icon": "list"
+        }
+      ]
+    }
+  }
+}

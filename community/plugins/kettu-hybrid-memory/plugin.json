@@ -1,0 +1,104 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "kettu-hybrid-memory",
+  "displayName": "Kettu Hybrid Memory",
+  "version": "0.2.1",
+  "description": "在自己的服务器上检索和整理鱼鱼 Code 记忆，支持重复合并、重要性评分、冲突核对与到期归档. 适用于全局、项目和机器人记忆。插件需连接自建服务，默认使用基础模式，无需模型密钥。可用中文全文检索、查看修订历史、保护重要记忆、从归档或回收站恢复记录。自动合并完全重复的记忆、到期归档和自动清理均默认关闭，可在管理页单独开启。清理只把过期归档移入回收站。\n\n首次部署\n1. 下载 0.2.1 服务端及校验文件，校验后解压到新目录。\nhttps://github.com/Rladmsrl/kettu-hybrid-memory/releases/tag/v0.2.1\n2. 安装 Node.js 24 或更高版本，在含 package.json 的目录运行 npm run deploy，保持终端运行。也可使用 Docker 镜像 ghcr.io/rladmsrl/kettu-hybrid-memory:0.2.1。\n3. 打开记忆管理页，将根地址填入「服务地址」。本机默认 http://127.0.0.1:8787，远程使用 HTTPS。\n4. 将服务端 .env 中 API_TOKEN 等号右侧的值填入「API 令牌」。保存并确认连接正常，再到鱼鱼 Code 的记忆设置选择后端。\n\n部署和升级指南\nhttps://github.com/Rladmsrl/kettu-hybrid-memory/blob/v0.2.1/README.md\n\n升级前请备份并优先升级服务端。原有记忆不会自动迁移。一个令牌可访问所有范围。\n\n可选的云端智能\n在服务端配置模型后，进入「智能设置」按范围授权。启用的模型可能收到查询词、记忆文本或片段，用于语义检索、关系与评分建议、生成带原文引证的摘要。处理历史记忆需另行勾选。模型不可用时仍可使用关键词搜索。\n\n后续计划\n改进中英文检索和冲突识别，增加召回反馈与草稿编辑。根据当前对话主动召回记忆还需鱼鱼 Code 提供相应接口。",
+  "license": "MIT",
+  "keywords": [
+    "memory",
+    "sqlite",
+    "fts5",
+    "vector",
+    "hybrid-search",
+    "rag",
+    "trash"
+  ],
+  "category": "productivity",
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "kettu": ">=0.1.77 || 0.0.0",
+      "category": "productivity",
+      "title": {
+        "en": "Hybrid Memory (FTS5 + Vector)",
+        "zh-CN": "混合记忆（SQLite FTS5 + 向量）"
+      },
+      "description": {
+        "en": "Search and organize self-hosted Yuyu Code memories with reversible merges, importance scores, conflict review and expiry rules.",
+        "zh-CN": "在自己的服务器上检索和整理鱼鱼 Code 记忆，支持重复合并、重要性评分、冲突核对与到期归档。"
+      },
+      "locales": {
+        "zh-CN": {
+          "title": "混合记忆（SQLite FTS5 + 向量）",
+          "description": "在自己的服务器上检索和整理鱼鱼 Code 记忆，支持重复合并、重要性评分、冲突核对与到期归档。",
+          "about": "适用于全局、项目和机器人记忆。插件需连接自建服务，默认使用基础模式，无需模型密钥。可用中文全文检索、查看修订历史、保护重要记忆、从归档或回收站恢复记录。自动合并完全重复的记忆、到期归档和自动清理均默认关闭，可在管理页单独开启。清理只把过期归档移入回收站。\n\n首次部署\n1. 下载 0.2.1 服务端及校验文件，校验后解压到新目录。\nhttps://github.com/Rladmsrl/kettu-hybrid-memory/releases/tag/v0.2.1\n2. 安装 Node.js 24 或更高版本，在含 package.json 的目录运行 npm run deploy，保持终端运行。也可使用 Docker 镜像 ghcr.io/rladmsrl/kettu-hybrid-memory:0.2.1。\n3. 打开记忆管理页，将根地址填入「服务地址」。本机默认 http://127.0.0.1:8787，远程使用 HTTPS。\n4. 将服务端 .env 中 API_TOKEN 等号右侧的值填入「API 令牌」。保存并确认连接正常，再到鱼鱼 Code 的记忆设置选择后端。\n\n部署和升级指南\nhttps://github.com/Rladmsrl/kettu-hybrid-memory/blob/v0.2.1/README.md\n\n升级前请备份并优先升级服务端。原有记忆不会自动迁移。一个令牌可访问所有范围。\n\n可选的云端智能\n在服务端配置模型后，进入「智能设置」按范围授权。启用的模型可能收到查询词、记忆文本或片段，用于语义检索、关系与评分建议、生成带原文引证的摘要。处理历史记忆需另行勾选。模型不可用时仍可使用关键词搜索。\n\n后续计划\n改进中英文检索和冲突识别，增加召回反馈与草稿编辑。根据当前对话主动召回记忆还需鱼鱼 Code 提供相应接口。"
+        },
+        "en": {
+          "title": "Hybrid Memory (FTS5 + Vector)",
+          "description": "Search and organize self-hosted Yuyu Code memories with reversible merges, importance scores, conflict review and expiry rules.",
+          "about": "Use your own server for global, project and bot memories. Basic mode uses full-text search without model keys. Automatic exact merging, expiry archiving and cleanup are off by default. Cleanup sends expired archives to recoverable trash.\n\nVerify the 0.2.1 server archive and checksum at https://github.com/Rladmsrl/kettu-hybrid-memory/releases/tag/v0.2.1 and extract it into a fresh directory. Run npm run deploy on Node 24+ or use ghcr.io/rladmsrl/kettu-hybrid-memory:0.2.1. Enter the management page base URL (default http://127.0.0.1:8787, HTTPS remotely) and the API_TOKEN value from the server .env without Bearer. Check connectivity before choosing memory layers. Back up before upgrading. Existing data is not migrated automatically. One token grants access to all scopes.\n\nOptional cloud features send queries or approved memory text to model providers for semantic search, relationship and score suggestions or cited drafts. Enable per scope and opt in separately to backfill. See https://github.com/Rladmsrl/kettu-hybrid-memory/blob/v0.2.1/README.md\n\nPlanned improvements include recall feedback, draft editing and conversational recall when supported by Yuyu Code."
+        }
+      },
+      "script": "./script.js",
+      "api": 1,
+      "permissions": [
+        "network.custom"
+      ],
+      "settings": [
+        {
+          "key": "serverUrl",
+          "type": "url",
+          "title": "服务地址",
+          "description": "请先部署 0.2.1 记忆服务。填写管理页根地址，本机默认 http://127.0.0.1:8787，远程使用 HTTPS。不要附加 /v1 或 /healthz。部署指南 https://github.com/Rladmsrl/kettu-hybrid-memory/blob/v0.2.1/README.md",
+          "required": true
+        },
+        {
+          "key": "apiToken",
+          "type": "secret",
+          "title": "API 令牌",
+          "description": "只填记忆服务端 .env 中 API_TOKEN 等号右侧的值，不加 Bearer 前缀。基础模式无需模型密钥。保存并确认连接正常后，到鱼鱼 Code 的记忆设置选择后端。",
+          "required": true
+        }
+      ],
+      "memoryBackend": {
+        "id": "hybrid-memory",
+        "title": {
+          "en": "Hybrid Memory (FTS5 + Vector)",
+          "zh-CN": "混合记忆（SQLite FTS5 + 向量）"
+        },
+        "description": {
+          "zh-CN": "默认使用中文全文检索和规则整理，可按范围启用云端语义检索和智能建议。",
+          "en": "Full-text search and rule-based organization by default, with optional per-scope cloud search and suggestions."
+        },
+        "layers": [
+          "global",
+          "project",
+          "bot"
+        ],
+        "capabilities": {
+          "semanticSearch": true,
+          "write": true,
+          "update": true,
+          "delete": true,
+          "sessionContext": true
+        }
+      },
+      "views": [
+        {
+          "id": "trash",
+          "kind": "list",
+          "page": true,
+          "title": {
+            "en": "Memory Trash",
+            "zh-CN": "记忆回收站"
+          },
+          "description": {
+            "zh-CN": "可恢复已删除的记忆，也可手动永久清除。普通回收站默认不自动清空。",
+            "en": "Restore deleted memories or purge them permanently. Automatic trash expiry is off by default."
+          }
+        }
+      ]
+    }
+  }
+}

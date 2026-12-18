@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 228"><rect width="620" height="228" fill="#6f7a70"/>
+  <g transform="translate(20,24)">
+    <rect width="280" height="180" rx="12" fill="#e8f2fd" stroke="#0d181e24"/>
+    <rect x="0.5" y="0.5" width="279" height="26" rx="12" fill="#e5f0fc"/>
+    <rect x="0.5" y="14" width="279" height="13" fill="#e5f0fc"/>
+    <circle cx="16" cy="13.5" r="3.5" fill="#0082ae"/>
+    <rect x="28" y="10" width="52" height="7" rx="3.5" fill="#363d42" opacity="0.75"/>
+    <rect x="1" y="27" width="76" height="152" fill="#d5e3ed"/>
+    <rect x="10" y="42" width="58" height="10" rx="5" fill="#d3e7f8"/>
+    <rect x="10" y="60" width="48" height="8" rx="4" fill="#434a4e" opacity="0.5"/>
+    <rect x="90" y="42" width="120" height="18" rx="8" fill="#d0dae5"/>
+    <rect x="90" y="70" width="160" height="7" rx="3.5" fill="#363d42" opacity="0.55"/>
+    <rect x="90" y="84" width="140" height="7" rx="3.5" fill="#363d42" opacity="0.55"/>
+    <rect x="90" y="102" width="176" height="42" rx="7" fill="#dee7f2" stroke="#0d181e13"/>
+    <rect x="100" y="112" width="70" height="6" rx="3" fill="#006f91" opacity="0.9"/>
+    <rect x="100" y="126" width="110" height="6" rx="3" fill="#007545" opacity="0.8"/>
+    <rect x="90" y="152" width="176" height="20" rx="10" fill="#f4fbff" stroke="#0d181e24"/>
+    <circle cx="254" cy="162" r="7" fill="#0099ca"/>
+  </g>
+  <g transform="translate(320,24)">
+    <rect width="280" height="180" rx="12" fill="#00071b" stroke="#d8e7f022"/>
+    <rect x="0.5" y="0.5" width="279" height="26" rx="12" fill="#021b33"/>
+    <rect x="0.5" y="14" width="279" height="13" fill="#021b33"/>
+    <circle cx="16" cy="13.5" r="3.5" fill="#3cc1ef"/>
+    <rect x="28" y="10" width="52" height="7" rx="3.5" fill="#bdc6cb" opacity="0.75"/>
+    <rect x="1" y="27" width="76" height="152" fill="#102a29"/>
+    <rect x="10" y="42" width="58" height="10" rx="5" fill="#12365a"/>
+    <rect x="10" y="60" width="48" height="8" rx="4" fill="#abb3b8" opacity="0.5"/>
+    <rect x="90" y="42" width="120" height="18" rx="8" fill="#193045"/>
+    <rect x="90" y="70" width="160" height="7" rx="3.5" fill="#bdc6cb" opacity="0.55"/>
+    <rect x="90" y="84" width="140" height="7" rx="3.5" fill="#bdc6cb" opacity="0.55"/>
+    <rect x="90" y="102" width="176" height="42" rx="7" fill="#000211" stroke="#d8e7f012"/>
+    <rect x="100" y="112" width="70" height="6" rx="3" fill="#009ec1" opacity="0.9"/>
+    <rect x="100" y="126" width="110" height="6" rx="3" fill="#2ca470" opacity="0.8"/>
+    <rect x="90" y="152" width="176" height="20" rx="10" fill="#071726" stroke="#d8e7f022"/>
+    <circle cx="254" cy="162" r="7" fill="#009cca"/>
+  </g><text x="20" y="16" font-family="-apple-system,PingFang SC,sans-serif" font-size="11" fill="#fff" opacity="0.9">冷光 · leng-guang</text></svg>

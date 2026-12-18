@@ -1,0 +1,198 @@
+/* Ink & Paper: thin ink rules and cinnabar seals over stable theme selectors only. */
+
+[data-kettu-region='sidebar'] {
+  border-right: 1px solid var(--border-default);
+}
+
+/* Desktop/Web New session sheet: render vector ink-wash hills and sun/moon while the ink-backdrop
+   option is on; native mobile home uses theme.json's gentle 48px paper-grain tile instead. */
+:root:has([data-theme-bg-region='window'])
+  [data-kettu-region='sheet']:has([data-kettu-region='composer'][data-variant='new']) {
+  background-color: var(--bg-app);
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--bg-app) 90%, transparent),
+      color-mix(in srgb, var(--bg-app) 90%, transparent)
+    ),
+    url('assets/ink-hills-light.svg');
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
+}
+
+:root[data-theme='dark']:has([data-theme-bg-region='window'])
+  [data-kettu-region='sheet']:has([data-kettu-region='composer'][data-variant='new']) {
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--bg-app) 90%, transparent),
+      color-mix(in srgb, var(--bg-app) 90%, transparent)
+    ),
+    url('assets/ink-hills-dark.svg');
+}
+
+/* Desktop/Web only: use the crisp 48px SVG paper grain for window, thread, and sidebar,
+   while theme.json serves crisp 48x48 PNGs for native mobile apps (v0.0.35+ dp-scaled tiling). */
+[data-theme-bg-region='window'] > .kettu-theme-bg__media,
+[data-theme-bg-region='thread'] > .kettu-theme-bg__media,
+[data-theme-bg-region='sidebar'] > .kettu-theme-bg__media {
+  background-image: url('assets/paper-grain-light.svg') !important;
+  background-size: 48px 48px;
+}
+
+:root[data-theme='dark'] [data-theme-bg-region='window'] > .kettu-theme-bg__media,
+:root[data-theme='dark'] [data-theme-bg-region='thread'] > .kettu-theme-bg__media,
+:root[data-theme='dark'] [data-theme-bg-region='sidebar'] > .kettu-theme-bg__media {
+  background-image: url('assets/paper-grain-dark.svg') !important;
+}
+
+/* Keep the 48px sidebar grain legible on desktop without touching theme.json or mobile PNGs. */
+[data-theme-bg-region='sidebar'] > .kettu-theme-bg__media,
+.mx-tweak-mock__sidebar > .mx-tweak-bg > .mx-tweak-bg__media {
+  opacity: 0.85 !important;
+}
+
+/* Match the live preview card (.mx-tweak-stage) to desktop's 48px SVG grain in both modes. */
+.mx-tweak-stage[data-theme='light'] .mx-tweak-mock__main > .mx-tweak-bg > .mx-tweak-bg__media,
+.mx-tweak-stage[data-theme='light'] .mx-tweak-mock__sidebar > .mx-tweak-bg > .mx-tweak-bg__media {
+  background-image: url('assets/paper-grain-light.svg') !important;
+  background-size: 48px 48px;
+}
+
+.mx-tweak-stage[data-theme='dark'] .mx-tweak-mock__main > .mx-tweak-bg > .mx-tweak-bg__media,
+.mx-tweak-stage[data-theme='dark'] .mx-tweak-mock__sidebar > .mx-tweak-bg > .mx-tweak-bg__media {
+  background-image: url('assets/paper-grain-dark.svg') !important;
+  background-size: 48px 48px;
+}
+
+/* Hide the inner thread background inside a session sheet on desktop/web so header, thread,
+   and composer strip all share one continuous sheet grain layer with zero seam or color shift.
+   Keep it in the DOM (opacity: 0) so :has() stays synced with ink-backdrop and paper-dim. */
+[data-kettu-region='sheet'] [data-theme-bg-region='thread'] {
+  opacity: 0 !important;
+}
+
+/* Carry the paper grain across the whole sheet only when thread backdrop is active and veil < 100%. */
+[data-kettu-region='sheet']:has([data-theme-bg-region='thread']):not(
+    :has([data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 1;'])
+  ):not(
+    :has([data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style$='opacity: 1'])
+  ) {
+  background-color: var(--bg-app);
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--bg-app) var(--ink-sheet-veil, 93%), transparent),
+      color-mix(in srgb, var(--bg-app) var(--ink-sheet-veil, 93%), transparent)
+    ),
+    url('assets/paper-grain-light.svg');
+  background-repeat: no-repeat, repeat;
+  background-size: auto, 48px 48px;
+  background-position: 0 0, top left;
+}
+
+:root[data-theme='dark']
+  [data-kettu-region='sheet']:has([data-theme-bg-region='thread']):not(
+    :has([data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 1;'])
+  ):not(
+    :has([data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style$='opacity: 1'])
+  ) {
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--bg-app) var(--ink-sheet-veil, 93%), transparent),
+      color-mix(in srgb, var(--bg-app) var(--ink-sheet-veil, 93%), transparent)
+    ),
+    url('assets/paper-grain-dark.svg');
+}
+
+/* Step the sheet veil along with the paper-dim slider (0.84..0.99). */
+[data-kettu-region='sheet']:has([data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.84']) {
+  --ink-sheet-veil: 92%;
+}
+[data-kettu-region='sheet']:has(
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.88'],
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.89'],
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.9;'],
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.90']
+  ) {
+  --ink-sheet-veil: 95%;
+}
+[data-kettu-region='sheet']:has(
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.91'],
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.92'],
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.93']
+  ) {
+  --ink-sheet-veil: 96.5%;
+}
+[data-kettu-region='sheet']:has(
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.94'],
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.95'],
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.96']
+  ) {
+  --ink-sheet-veil: 98%;
+}
+[data-kettu-region='sheet']:has(
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.97'],
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.98'],
+    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.99']
+  ) {
+  --ink-sheet-veil: 99%;
+}
+
+[data-kettu-slot='message-user-bubble'] {
+  box-shadow: inset 2px 0 0 var(--primary-from);
+}
+
+[data-kettu-slot='message-agent'] {
+  border-left: 1px solid var(--border-subtle);
+  padding-left: 12px;
+}
+
+[data-kettu-slot='code-block'] {
+  border: var(--code-block-border-width) solid var(--border-default);
+}
+
+[data-kettu-slot='composer-send'] {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary-foreground) 22%, transparent);
+}
+
+/* Keep composer tray rows and queued message cards concentrically inset inside large composer radii (e.g. pill). */
+[data-kettu-region='composer'] .ks-tray__stack {
+  padding: max(4px, calc(var(--composer-radius) - 26px))
+    max(4px, calc(var(--composer-radius) - 22px))
+    4px;
+}
+
+[data-kettu-region='composer'] .ks-tray[data-open] .ks-tray__stack {
+  border-radius: var(--composer-radius) var(--composer-radius) 0 0;
+}
+
+[data-kettu-region='composer'] .ks-q__card,
+[data-kettu-region='composer'] .ks-row,
+[data-kettu-region='composer'] .ks-qlist {
+  border-radius: clamp(2px, calc(var(--composer-radius) - 4px), 18px);
+}
+
+[data-kettu-slot='tabs'] {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+[data-kettu-slot='tab'][aria-selected='true'],
+[data-kettu-slot='tab'][data-selected],
+[data-kettu-slot='tab'][data-active] {
+  box-shadow: inset 0 -2px 0 var(--primary-from);
+}
+
+[data-kettu-slot='sidebar-item'][aria-current='page'] {
+  box-shadow: inset 2px 0 0 var(--primary-from);
+}
+
+[data-kettu-slot='subagent-result'] {
+  border-left: 2px solid var(--border-strong);
+}
+
+[data-kettu-slot='subagent-result'][data-state='done'] {
+  border-left-color: var(--success);
+}
+
+[data-kettu-slot='subagent-result'][data-state='failed'] {
+  border-left-color: var(--danger);
+}

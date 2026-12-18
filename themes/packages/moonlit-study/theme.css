@@ -1,0 +1,29 @@
+/* A handful of stars brighten and dim. */
+[data-kettu-region='thread'] > .kettu-theme-bg::after {
+  content: '';
+  position: absolute;
+  background-color: var(--attention);
+  mask: url("assets/stars.svg") repeat 0 0 / 700px 500px;
+  pointer-events: none;
+  inset: 0 0 34%;
+  opacity: 0.16;
+  will-change: opacity;
+  animation: stars-breathe 9s ease-in-out infinite alternate;
+}
+
+html[data-theme='dark'] [data-kettu-region='thread'] > .kettu-theme-bg::after {
+  --stars-high: 0.5;
+}
+
+@keyframes stars-breathe {
+  from {
+    opacity: 0.1;
+  }
+  to {
+    opacity: var(--stars-high, 0.26);
+  }
+}
+
+[data-kettu-slot='sidebar-item'][aria-current='page'] {
+  box-shadow: inset 2px 0 0 var(--attention);
+}

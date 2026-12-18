@@ -1,0 +1,9 @@
+{
+  "name": "yuyu-code-native-plugins",
+  "private": true,
+  "description": "Yuyu Code's native plugins: Dynamic Island and Remote Desktop",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

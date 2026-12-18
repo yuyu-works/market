@@ -1,109 +1,134 @@
-<div align="center">
+# Yuyu Code Marketplace content
 
-<h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/lockup-horizontal-dark.svg">
-    <img src="./assets/lockup-horizontal.svg" alt="Kettu" width="280">
-  </picture>
-  <br>
-  Plugins
-</h1>
+The plugins, skills, workflows and themes in the Marketplace of [Yuyu Code](https://code.anzhiyu.com) (鱼鱼 Code), and the scripts that check and pack them. Some items are written by yuyu-works, most are kept in step with Kettu's three public repositories, and a few come from other authors.
 
-<p>
-  <a href="#official-plugins"><img src="https://img.shields.io/badge/plugins-16%20official-fa5615?style=flat-square&labelColor=3f3f46" alt="16 official plugins (14 Tier 2 + 2 Tier 3)"></a>
-  <a href="#writing-a-plugin"><img src="https://img.shields.io/badge/runtime-QuickJS%20Wasm%20%2B%20Native-0f766e?style=flat-square&labelColor=3f3f46" alt="QuickJS Wasm sandbox and Native Tier 3"></a>
-  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-71717a?style=flat-square&labelColor=3f3f46" alt="Dual License: MIT (Tier 2) / AGPL-3.0 (Tier 3)"></a>
-</p>
+Yuyu Code reads the Marketplace over a read-only API. What it serves is the data package `scripts/pack.mjs` makes from this repository.
 
-<h3>Install once, use across every coding agent.</h3>
+## What is here
 
-<p>
-  Official plugins for the <b>Kettu Marketplace</b> (<code>@kettu-labs</code>) —<br>
-  notifications, issue mentions, agent tools, Bot channels, encrypted sync, semantic memory, remote workspace, and Tier 3 native extensions.
-</p>
+| Folder | Content | From |
+| --- | --- | --- |
+| `plugins/` | 15 sandboxed plugins, one folder each (`plugin.json`, `sh.kettu/main.js`, `assets/icon.png`, `README.md`), and two native ones: `dynamic-island/` (Swift, macOS) and `remote-desktop/` (Rust, macOS and Windows). Tests are in `test/` and `test-support/`, the plugin API's types in `types/` | KettuAI/plugins; `session-board/` and `delivery-team/` are by yuyu-works |
+| `skills/` | 8 skills, each a folder with a `SKILL.md` | yuyu-works |
+| `workflows/` | 20 workflows, each a folder with `workflow.yaml` and `README.md` | KettuAI/workflows, yuyu-works |
+| `themes/` | 22 themes: 12 single files (`themes/<name>.json`) and 10 with a stylesheet or images (`packages/<name>/`), with the catalog `index.json` and `scripts/build-index.mjs`, which writes it | KettuAI/themes, yuyu-works; ported palettes are credited in `themes/NOTICE.md` |
+| `community/` | Items by other authors: 2 plugins and 15 themes, each with its `LICENSE` and a `SOURCE.md` | The author each `SOURCE.md` names |
+| `locales/` | Chinese titles and descriptions of skills and themes | yuyu-works |
+| `scripts/`, `docs/` | Packing, checks and the [data package's format](docs/data-package.md) | yuyu-works |
+| `native-public/` | The README, notices, license and CI of [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) | yuyu-works |
 
-<p>
-  <a href="#official-plugins"><b>Browse Plugins</b></a> ·
-  <a href="#writing-a-plugin">Write a Plugin</a> ·
-  <a href="https://github.com/KettuAI/Kettu">Desktop App</a> ·
-  <a href="https://www.kettu.sh">Website</a> ·
-  <a href="https://www.kettu.sh/docs/">Docs</a> ·
-  <a href="https://kettu.sh/discord">Discord</a> ·
-  <a href="https://t.me/KettuAI">Telegram</a> ·
-  <a href="https://www.kettu.sh/community/">Community</a> ·
-  <a href="./README.zh-CN.md">简体中文</a>
-</p>
+The READMEs and `.github/` folders inside `plugins/`, `workflows/` and `themes/` are upstream's, with as few changes as possible so that merging stays simple. They describe Kettu, not Yuyu Code, and GitHub runs no workflow from them because they are not at the root.
 
-</div>
+## Pack and check
 
-Plugins for [Kettu](https://github.com/KettuAI/Kettu). A plugin is a self-contained folder that brings an external service into Kettu: notices to your phone or group chat, issues you can mention in prompts, tools for your agents, side panels beside a session, or bidirectional Bot channels. Install it once and every coding agent you use gets it.
+You need Node.js 24 and a checkout of [yuyu-works/yuyu-code](https://github.com/yuyu-works/yuyu-code) with its dependencies installed (`pnpm install`). The scripts look for it in `$YUYU_CODE_DIR`, then in `../yuyu-code`.
 
-These plugins are published to the Kettu Marketplace under `@kettu-labs`. Open **Marketplace › Discover › Plugins** in Kettu to install them, and manage installed plugins under **Marketplace › Installed › Plugins**. Every plugin runs in an isolated WebAssembly sandbox and declares the exact capabilities and network origins it needs before installation (and asks again whenever an update requests more).
+```sh
+node scripts/pack.mjs           # check every item, write dist/marketplace.tar
+node scripts/pack.mjs --lock    # record changed items in marketplace.lock.json
+node scripts/serve.mjs          # serve the package on 127.0.0.1 to try it
+```
 
-<a id="official-plugins"></a>
+The pack checks each item with the client's own publish rules, then reads the package back with the client's own API client. The same commit, client checkout and options give the same bytes. [docs/data-package.md](docs/data-package.md) describes the package, the lock file and every endpoint.
 
-## Official Plugins (14 Tier 2 · MIT)
+Tests:
 
-| Plugin                                   | Category      | What it does                                                                                                                                         |
-| :--------------------------------------- | :------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [ntfy](ntfy/README.md)                   | Notifications | Sends the Kettu notices you pick to an ntfy topic on ntfy.sh, and lets you allow or deny a permission request with the buttons on the notification. |
-| [Feishu / Lark](feishu/README.md)        | Notifications | Posts the Kettu notices you pick to a Feishu or Lark group as message cards, through a custom bot, with signature verification.                      |
-| [GitHub Issues](github/README.md)        | Development   | Mention GitHub Issues and PRs, preview reference cards, browse open issues beside your session, and give Bots and agents structured triage tools.   |
-| [Linear](linear/README.md)               | Development   | Mention Linear issues, see them as references in replies, let agents search, read, create and comment on issues, and list the issues assigned to you. |
-| [Sentry](sentry/README.md)               | Development   | Mention Sentry issues, see them as references in replies, let agents list, read and resolve issues, and browse unresolved issues beside the session.  |
-| [Telegram Bot](telegram-bot/README.md)   | Bots          | Bidirectional Telegram Bot channel for Kettu Bots over direct long polling — no public webhook or cloud relay needed.                                |
-| [Feishu / Lark Bot](feishu-bot/README.md) | Bots          | Bidirectional Feishu / Lark Bot channel for Kettu Bots over the official WebSocket long connection with Interactive Card 2.0 replies.                |
-| [Discord Bot](discord-bot/README.md)     | Bots          | Bidirectional Discord Bot channel for Kettu Bots over the official Gateway WebSocket — no public endpoint or cloud relay needed.                     |
-| [GitHub Bot](github-bot/README.md)       | Bots          | Dual-mode GitHub Bot channel: real-time `@kettu-bots` push via Kettu Cloud Connector or direct local PAT conditional polling.                        |
-| [Custom Bridge](custom-bridge/README.md) | Bots          | Reference Bot channel plugin using `network.custom` to connect Kettu Bots to any self-hosted HTTP or WebSocket gateway.                              |
-| [S3 Cloud Sync](sync-s3/README.md)       | Productivity  | Zero-knowledge E2EE Kettu cloud sync backend for AWS S3, Cloudflare R2, MinIO, Aliyun OSS, Tencent COS, and other S3-compatible object storage.      |
-| [WebDAV Cloud Sync](sync-webdav/README.md) | Productivity | Zero-knowledge E2EE Kettu cloud sync backend for WebDAV services (Jianguoyun, Nextcloud, Alist / OpenList, Synology NAS) using a flat file layout.   |
-| [Mem0 Memory](memory-mem0/README.md)     | Productivity  | Pluggable semantic cross-app memory backend for Kettu powered by Mem0 Cloud or a self-hosted Mem0 server across global, project, and Bot layers.    |
-| [Remote Workspace Bridge](remote-workspace/README.md) | Development | Develop a local project using Claude Code on a remote machine (such as a Mac Mini) via E2EE real-time sync and controlled local_exec MCP over Kettu Relay. |
+```sh
+(cd plugins && node --test "test/*.test.mjs")
+YUYU_CODE_DIR=<client checkout> node --test scripts/pack.test.mjs scripts/themes.test.mjs
+node --test scripts/release-native.test.mjs
+```
 
-## Official Native Plugins (2 Tier 3 · AGPL-3.0)
+## Change an item
 
-Tier 3 native plugins are signed, platform-specific binaries distributed via independent Ed25519-verified release channels and managed directly inside Kettu:
+- Keep a change small and in the file it belongs to, so that upstream still merges.
+- Where users see the product's name it is Yuyu Code (鱼鱼 Code). Identifiers the client parses stay as they are: `sh.kettu`, the global `kettu` in plugin scripts, `kettuTheme` and `KETTU_*` variables.
+- Raise the version of a changed item (see Versions), run `node scripts/pack.mjs --lock`, and commit the lock file with the change.
+- Never put keys, tokens, private addresses or anyone's personal details in an item, a test or a commit.
+- Commit messages are in English and follow [Conventional Commits](https://www.conventionalcommits.org), with a title of at most 50 characters and a body that says why.
 
-| Plugin                                        | Platforms       | License                                     | What it does                                                                                                                                      |
-| :-------------------------------------------- | :-------------- | :------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Dynamic Island](dynamic-island/README.md)    | macOS           | [AGPL-3.0](dynamic-island/LICENSE)          | Native Swift HUD anchored to the macOS notch, floating pill cutout, or menu bar showing live turn progress, alerts, and interactive approvals.    |
-| [Remote Desktop](remote-desktop/README.md)    | macOS, Windows  | [AGPL-3.0](remote-desktop/LICENSE)          | Low-latency hardware H.264 screen streaming (`ScreenCaptureKit` + `VideoToolbox` / `DXGI`), adaptive quality control, and native input injection. |
+### Our own items
 
-<a id="writing-a-plugin"></a>
+- A skill is `skills/<name>/SKILL.md`. Its `name` is lowercase with hyphens and the same as the folder, and its `description` is in English.
+- A workflow has its English text and `locales.zh-CN` in `workflow.yaml`, and its own `LICENSE`.
+- The Chinese title and description of a skill or theme go in `locales/zh-CN.json`, under the same path as in the lock file. A description has at most 120 characters in each language.
+- Themes use format 2, with a light and a dark palette and options. After changing one, run `node themes/scripts/build-index.mjs`. A theme that needs `theme.css` or images goes in `themes/packages/<name>/` and not in `index.json`.
 
-## Writing a Plugin
+### Community items
 
-1. Make a folder named for the plugin, in lowercase, with `plugin.json` at its top and a short `README.md` beside it. The listing page renders each plugin's `README.md` as plain text, so leave out Markdown syntax inside individual plugin READMEs.
-2. In `plugin.json`, use the Agent Plugins format and put Kettu's metadata under `extensions["sh.kettu"]`: `format: 1`, `category` (`bots`, `development`, `notifications`, etc.), the script (`./sh.kettu/main.js`), `api: 1`, the settings, tools, views, channels, `botChannels`, and `permissions`. Request only what the plugin uses, with the narrowest origins under `network:`, and provide every title and description in both `en` and `zh-CN`.
-3. Write the script as one JavaScript file (up to 256 KiB) that talks to Kettu through the global `kettu`. It runs in a QuickJS WebAssembly sandbox with no files, shell commands, or arbitrary network access — only the host APIs its permissions allow. The sandbox has no `URL`, `TextEncoder`, `btoa`, or `crypto` globals; use the zero-permission host calls `kettu.call('random.bytes', length)`, `crypto.sha256`, `crypto.hmacSha256`, `encoding.base64Encode`, and `encoding.base64Decode`. Start the file with `// @ts-check`.
-4. Type-check against the plugin API with `npm run typecheck`. `types/index.d.ts` mirrors [`packages/plugin-api/index.d.ts`](https://github.com/KettuAI/Kettu/tree/main/packages/plugin-api) (MIT licensed) from the Kettu repository.
-5. Add unit tests with `node:test` against the fake `kettu` harness in `test/`, and run `npm test`.
-6. Verify inside Kettu: ask an agent to run `marketplace_check` on the folder, or test via **Marketplace › Installed › Plugins › Add plugin** (from folder).
-7. Open a pull request with the new plugin folder.
+- We only carry items whose license allows it. Items with no license or an unclear origin, or that use somebody else's characters, music or trademarks, are not carried, whatever license they state.
+- An item is `community/{plugins,skills,workflows,themes}/<name>/`. `LICENSE` has the full text of its license. `SOURCE.md` starts with `handle`, `author`, `license` (an SPDX name), `source`, `version` and `commit`, or `snapshot` in place of `commit` when the author published no repository, then says what was changed. For a plugin it also says what reading its code found: what it connects to, which permissions it asks for, whether it reads credentials and whether it runs code it fetches.
+- The listing names the original author as the publisher, has `official: false`, and ends its description with the author, license and source. A theme package cannot hold a license file, so the license is in the `notice` of its `theme.json`.
+- Only names that no longer fit the client are changed. Item names and authors stay as they are.
 
-## Open-Source Ecosystem
+If you are the author of an item here and want it corrected or taken down, open an issue and we will do it.
 
-| Repository                                                      | Description                                                                                    |
-| :-------------------------------------------------------------- | :--------------------------------------------------------------------------------------------- |
-| [**KettuAI/Kettu**](https://github.com/KettuAI/Kettu)           | Desktop workbench (macOS, Windows, Linux), headless daemon, and web client                     |
-| [**KettuAI/ios**](https://github.com/KettuAI/ios)               | Native SwiftUI app for iPhone and iPad (iOS 18+)                                               |
-| [**KettuAI/android**](https://github.com/KettuAI/android)       | Native Kotlin & Jetpack Compose app for Android (Android 8.0+)                                 |
-| [**KettuAI/relay**](https://github.com/KettuAI/relay)           | Lightweight Go self-hosted relay server (`kettu-relay`) for end-to-end encrypted remote access |
-| [**KettuAI/plugins**](https://github.com/KettuAI/plugins)       | Official sandboxed plugins for the Kettu Marketplace (`@kettu-labs`) — _this repository_       |
-| [**KettuAI/workflows**](https://github.com/KettuAI/workflows)   | Official multi-agent workflow definitions for the Kettu Marketplace                            |
-| [**KettuAI/themes**](https://github.com/KettuAI/themes)         | Community and official color themes catalog                                                    |
+## Versions
 
-## Community & Contributing
+- A changed item has upstream's version with the patch number raised by one (1.1.1 becomes 1.1.2). Workflows and themes we did not change keep upstream's version.
+- `upstream-versions.json` holds the upstream version each changed item is based on. When upstream releases a new one, merge it, raise the patch number of that version by one and update the file.
+- Native plugins say their version in code too: Dynamic Island in `native-plugin.json` and `helperVersion` in `Sources/Protocol.swift`, Remote Desktop in `native-plugin.json`, `Cargo.toml` and `Cargo.lock`. The tests compare them.
+- After removing an item, adding it to `HELD` in `scripts/pack.mjs` or bringing it back, run `--lock` and commit the lock file. An item that left stays under `retired`, so it gets the same id if it comes back. Do not delete that history or give an old path to a new item.
 
-- **Issues & PRs**: Open an [issue](https://github.com/KettuAI/plugins/issues/new) or pull request in any language.
-- **Community**: Join [Discord (`kettu.sh/discord`)](https://kettu.sh/discord), the [Telegram group (`@KettuAI`)](https://t.me/KettuAI), or get the latest WeChat group QR code at [kettu.sh/community](https://www.kettu.sh/community/).
+## Sync with upstream
 
-<a id="license"></a>
+| Folder | Upstream | Branch | Last commit merged |
+| --- | --- | --- | --- |
+| `plugins/` | https://github.com/KettuAI/plugins | `main` | `d737b7d`, 2026-12-17 |
+| `workflows/` | https://github.com/KettuAI/workflows | `main` | `e296ce9`, 2026-12-13 |
+| `themes/` | https://github.com/KettuAI/themes | `main` | `0499ad1`, 2026-12-13 |
+
+Upstream's history is part of this repository's, so Git finds what was merged last. Our changes up to the first public commit are in that one commit. Add the remotes to a new clone, for fetching only:
+
+```sh
+for r in plugins workflows themes; do
+  git remote add upstream-$r https://github.com/KettuAI/$r.git
+  git config remote.upstream-$r.pushurl DISABLED-read-only
+  git config remote.upstream-$r.tagopt --no-tags
+done
+```
+
+Then, for plugins as an example:
+
+```sh
+git fetch upstream-plugins
+git log --oneline "$(git merge-base HEAD upstream-plugins/main)"..upstream-plugins/main
+git switch -c sync/<date>-plugins
+git merge -X subtree=plugins upstream-plugins/main
+```
+
+A sync has to reach `main` as a merge commit. Squashing or rebasing it loses the point Git merges from next time. Update the table above with it.
+
+GitHub Bot is our own version for now: it can sign in as your own GitHub App, and needs settings upstream has since dropped. When a sync touches it, keep ours.
+
+## Native plugins
+
+Dynamic Island and Remote Desktop are not in the data package. Yuyu Code downloads their binaries from a signed channel and checks them against keys it ships with. Their source is also exported to [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) with each release, by `scripts/export-native.mjs`.
+
+Dynamic Island needs macOS, Node.js 22 and the Xcode command line tools. Remote Desktop also needs stable Rust, on Windows the MSVC build tools, and for a universal macOS binary both targets (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`).
+
+```sh
+cd plugins
+node --test test/dynamic-island.test.mjs
+node dynamic-island/test.mjs
+node dynamic-island/build.mjs release --universal --name yuyu-island-darwin-universal
+
+(cd remote-desktop && cargo test --workspace)
+node remote-desktop/build.mjs release
+KETTU_RD_BIN=release/yuyu-remote-desktop \
+  node --test test/remote-desktop.test.mjs test/remote-desktop-notices.test.mjs
+```
+
+The workflow `native-plugins.yml` does the same on GitHub's runners. It only starts by hand, builds one target at a time (`dynamic-island-mac`, `remote-desktop-mac` or `remote-desktop-win-x64`), uses no secrets and publishes nothing. The unsigned binary and its `SHA256SUMS` are kept for a day as the run's artifact, for testing only.
+
+`node scripts/release-native.mjs --dry-run --out <new folder>` goes through a release's steps on a Mac with ad hoc signing and a throwaway key. Maintainers make the real releases.
+
+After changing `Cargo.lock`, write the third-party notices again with `node plugins/remote-desktop/scripts/third-party-notices.mjs`; a test fails otherwise.
 
 ## License
 
-This repository uses dual licensing by plugin tier:
+There is no single license for the whole repository. [LICENSE.md](LICENSE.md) says which one covers which folder: MIT for most of it, AGPL-3.0-only for the two native plugins, and each community item under its own. The Yuyu Code name, logo and mascot are not licensed.
 
-- **Tier 2 sandboxed plugins, API type definitions, test harness, and repository tooling**: [MIT License](./LICENSE).
-- **Tier 3 native plugins** (`dynamic-island/` and `remote-desktop/`): **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [dynamic-island/LICENSE](./dynamic-island/LICENSE) and [remote-desktop/LICENSE](./remote-desktop/LICENSE).
+## Issues
+
+Bugs in an item and ideas for new ones are welcome as issues. Report a security problem privately, through "Report a vulnerability" on the Security tab.

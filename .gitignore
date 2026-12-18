@@ -1,6 +1,1 @@
-node_modules/
-.DS_Store
-dynamic-island/out/
-remote-desktop/target/
-remote-desktop/out/
-
+/dist/

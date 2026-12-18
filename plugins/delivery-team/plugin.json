@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "delivery-team",
+  "version": "1.0.0",
+  "description": "Take one change from design to acceptance with four roles, three commands and a written handoff between sessions. No script, no account switching.",
+  "author": { "name": "yuyu-works" },
+  "license": "MIT",
+  "keywords": ["yuyu-code", "roles", "handoff", "review", "delivery"],
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "category": "development",
+      "kettu": ">=0.1.72 || 0.0.0",
+      "title": { "en": "Delivery Team", "zh-CN": "交付小队" },
+      "description": {
+        "en": "Take one change from design to acceptance with four roles, three commands and a written handoff between sessions. No script, no account switching.",
+        "zh-CN": "用四个角色、三个命令和一份书面交接，把一处改动从设计带到验收。没有脚本，也不切换账号。"
+      }
+    }
+  }
+}

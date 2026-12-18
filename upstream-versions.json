@@ -1,0 +1,17 @@
+{
+  "plugins/custom-bridge": "1.1.1",
+  "plugins/discord-bot": "1.0.0",
+  "plugins/dynamic-island": "1.0.0",
+  "plugins/feishu": "1.1.1",
+  "plugins/feishu-bot": "1.1.1",
+  "plugins/github": "1.0.0",
+  "plugins/github-bot": "1.2.5",
+  "plugins/linear": "1.1.1",
+  "plugins/memory-mem0": "1.0.0",
+  "plugins/ntfy": "1.1.1",
+  "plugins/remote-desktop": "1.1.1",
+  "plugins/sentry": "1.1.1",
+  "plugins/sync-s3": "1.0.0",
+  "plugins/sync-webdav": "1.0.0",
+  "plugins/telegram-bot": "1.1.1"
+}

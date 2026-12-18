@@ -1,0 +1,93 @@
+format: 1
+name: Controlled repair
+description: Reproduce a problem in a separate copy, approve an exact plan, then get a tested patch that has been checked by another agent.
+when: Fix something risky where you want to approve the plan and see a patch before your checkout changes.
+locales:
+  zh-CN:
+    name: 受控修复
+    description: 在隔离副本里复现，批准具体方案后才动手，拿到测试过、由另一个 Agent 核对过的补丁。
+    when: 要修的地方有风险，想先批准方案、看过补丁，再改自己的工作区时使用。
+    steps:
+      reproduce: 在隔离副本里复现
+      approve: 批准修复方案
+      repair: 在副本里修复
+      verify: 换人核对补丁
+    outcomes:
+      reproduce: { Plan ready: 方案已备好, Not reproduced: 没能复现 }
+      approve: { Repair: 按方案修复, Revise: 改方案, Stop: 不修了 }
+      repair: { Patch ready: 补丁已备好, Plan is wrong: 方案行不通 }
+      verify: { Verified: 核对通过, Rejected: 核对不通过 }
+steps:
+  - id: reproduce
+    name: Reproduce in a separate copy
+    hand_in: note
+    hint: Use an agent that can run the project's tests.
+    prompt: |
+      Leave the user's checkout unchanged. Record its path, HEAD and uncommitted files, then make
+      an independent clone in a new temporary directory at that commit and remove its remotes.
+      Do not copy credentials, login state or production data. If local changes matter, carry them
+      over as a patch and say so.
+      In the copy, reproduce the problem with the smallest input and run one case that should work.
+      Report Plan ready with: the copy's path and base commit, steps with expected and actual
+      results, the cause and the evidence for it, the files and functions to change, what stays
+      untouched, the regression check to add, and how to undo it. Number the changes C1, C2 and so on.
+      If it cannot be reproduced, report Not reproduced with what was tried and what is missing.
+      Do not edit product code in this step.
+    outcomes:
+      - name: Plan ready
+        to: approve
+      - name: Not reproduced
+        end: dropped
+
+  - id: approve
+    name: Approve the repair plan
+    by: you
+    prompt: |
+      看清原因、要改的文件和撤销办法再决定。可以在备注里只批准其中几项，例如 C1。
+      Check the cause, the files to change and how to undo it. Name changes such as C1 in the note to approve only those.
+    outcomes:
+      - name: Repair
+        to: repair
+      - name: Revise
+        to: reproduce
+      - name: Stop
+        end: dropped
+
+  - id: repair
+    name: Repair in the copy
+    hand_in: note
+    hint: The agent that reproduced the problem can do this.
+    prompt: |
+      Work only in the separate copy at the recorded base commit, and only on the changes the user
+      approved. A blank note approves the whole plan; an unclear one approves nothing, so ask.
+      Add the regression check first and watch it fail for the expected reason. Make the smallest
+      change that passes it. Run the related tests, the type check and the build if the project has
+      them. If the plan does not hold, report Plan is wrong with the evidence instead of widening it.
+      Commit in the copy and export the commits with git format-patch. Report Patch ready with the
+      patch path, its SHA-256, the base commit, the files changed, each command with its result and
+      anything left untested. Do not touch the user's checkout, push or publish.
+    outcomes:
+      - name: Patch ready
+        to: verify
+      - name: Plan is wrong
+        to: reproduce
+
+  - id: verify
+    name: Check the patch with fresh eyes
+    review_of: [repair]
+    hand_in: note
+    hint: Choose a different agent from the one that repaired it.
+    prompt: |
+      Work as a different agent from the repair step; if you cannot, report Rejected and say so.
+      Confirm the patch's SHA-256 and base commit, then apply it to a new clean clone, not to the
+      copy the repair used. Run the original reproduction, the new regression check without and with
+      the patch, and the related tests. Compare the diff with the approved changes and look for
+      anything extra. Edit nothing.
+      Report Verified with the evidence and the exact command that would apply the patch to the
+      user's checkout, which you do not run. Otherwise report Rejected with what failed. Do not
+      start another repair.
+    outcomes:
+      - name: Verified
+        end: done
+      - name: Rejected
+        end: dropped

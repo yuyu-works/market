@@ -1,0 +1,813 @@
+/* Iridescence v1.0.5 · Deep-Fidelity Optical Stylesheet for Theme V2 (Plan A)
+ * Combines documented data-kettu-* contracts with targeted real affectUI composer & segment surfaces.
+ */
+
+/* 1. Main Floating Sheet & Side Panels: Subtle Optical Radial Bloom + 1px Top Specular Sheen */
+html[data-theme='dark'] [data-kettu-region='sheet'] {
+  background-color: var(--bg-app);
+  background-image:
+    radial-gradient(64% 46% at 50% 88%, color-mix(in srgb, var(--focus) 14%, transparent), transparent 72%),
+    radial-gradient(46% 34% at 72% 80%, color-mix(in srgb, var(--context-2) 10%, transparent), transparent 68%),
+    linear-gradient(172deg, rgb(255 255 255 / 2.6%) 0%, transparent 26%);
+  box-shadow: var(--elevation-sheet);
+}
+
+html[data-theme='light'] [data-kettu-region='sheet'] {
+  background-color: var(--bg-app);
+  background-image:
+    radial-gradient(62% 44% at 50% 90%, color-mix(in srgb, var(--focus) 11%, transparent), transparent 72%),
+    radial-gradient(44% 34% at 74% 82%, color-mix(in srgb, var(--context-2) 8%, transparent), transparent 68%),
+    linear-gradient(172deg, rgb(255 255 255 / 60%) 0%, transparent 28%);
+  box-shadow: var(--elevation-sheet), inset 0 1px 0 rgb(255 255 255 / 92%);
+}
+
+[data-kettu-region='side-panel'],
+[data-kettu-region='bottom-dock'] {
+  box-shadow: var(--elevation-sheet);
+}
+
+/* 2. Sidebar: Quiet Etched Group Labels + 2px Glowing Optical Capsule Indicator Bar */
+[data-kettu-slot='sidebar-group'] {
+  font-family: var(--font-mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+[data-kettu-slot='sidebar-item'],
+.ui-as-side__item {
+  position: relative;
+  border-radius: var(--sidebar-item-radius);
+  transition: background-color 140ms var(--ease-standard), color 140ms var(--ease-standard);
+}
+
+[data-kettu-slot='sidebar-item'][aria-current='page'],
+.ui-as-side__item[aria-current='page'] {
+  background-color: var(--sidebar-item-active-bg);
+  color: var(--sidebar-item-active-fg);
+  font-weight: 500;
+}
+
+[data-kettu-slot='sidebar-item'][aria-current='page']::before,
+.ui-as-side__item[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 9999px;
+  background-color: var(--attention-dot);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--attention-dot) 55%, transparent);
+  pointer-events: none;
+}
+
+/* 2b. Optical Duotone Project Folder Icons (Plan B + Plan 3 Clean 2-Dot Git Repo) */
+svg.kettu-project-folder > * {
+  opacity: 0;
+}
+
+svg.kettu-project-folder {
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  transition: background-color 160ms var(--ease-standard), opacity 160ms var(--ease-standard);
+}
+
+html[data-theme='light'] svg.kettu-project-folder {
+  background-image: url("assets/icons/light/folder.svg");
+}
+
+html[data-theme='dark'] svg.kettu-project-folder {
+  background-image: url("assets/icons/dark/folder.svg");
+}
+
+html[data-theme='light'] svg.kettu-project-folder[data-repo='true'] {
+  background-image: url("assets/icons/light/folder-repo.svg");
+}
+
+html[data-theme='dark'] svg.kettu-project-folder[data-repo='true'] {
+  background-image: url("assets/icons/dark/folder-repo.svg");
+}
+
+/* Expanded non-repo folder: switch cleanly to optical focus-colored translucent open glass;
+ * Git repo folders keep their steady closed duotone silhouette with clean 2-dot mark in both states. */
+.ui-as-chat-folder[aria-expanded='true'] > svg.kettu-project-folder:not([data-repo='true']) {
+  background-image: none;
+  background-color: var(--focus);
+  -webkit-mask-image: url("assets/icons/mask/folder-open.svg");
+  mask-image: url("assets/icons/mask/folder-open.svg");
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+/* 3. REAL COMPOSER (.ui-ccc__body): Frosted Optical Glass + Signature 1px Prismatic Spectrum Rim */
+.kettu-composer > .ui-ccc > .ui-ccc__body {
+  position: relative;
+  backdrop-filter: blur(var(--blur-surface)) saturate(145%);
+  box-shadow: var(--composer-shadow);
+  transition: box-shadow 180ms var(--ease-standard);
+}
+
+html[data-theme='dark'] .kettu-composer > .ui-ccc > .ui-ccc__body > .ui-ccc__write {
+  background-color: color-mix(in srgb, var(--composer-bg) 88%, transparent);
+  background-image: linear-gradient(172deg, rgb(255 255 255 / 4%) 0%, transparent 42%);
+}
+
+html[data-theme='light'] .kettu-composer > .ui-ccc > .ui-ccc__body > .ui-ccc__write {
+  background-color: color-mix(in srgb, var(--composer-bg) 92%, transparent);
+  background-image: linear-gradient(172deg, rgb(255 255 255 / 95%) 0%, transparent 44%);
+}
+
+/* The 1px 4-stop Iridescence optical border hugging the real composer silhouette */
+.kettu-composer > .ui-ccc > .ui-ccc__body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(120deg, #4c8df6 0%, #9b72cb 36%, #d96570 68%, #f2b84b 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.62;
+  pointer-events: none;
+  z-index: 4;
+  transition: opacity 180ms var(--ease-standard);
+}
+
+.kettu-composer > .ui-ccc > .ui-ccc__body:focus-within::after {
+  opacity: 0.96;
+}
+
+html[data-theme='dark'] .kettu-composer > .ui-ccc > .ui-ccc__body:focus-within {
+  box-shadow:
+    var(--composer-shadow),
+    0 0 28px -8px color-mix(in srgb, var(--focus) 28%, transparent);
+}
+
+html[data-theme='light'] .kettu-composer > .ui-ccc > .ui-ccc__body:focus-within {
+  box-shadow:
+    var(--composer-shadow),
+    0 0 24px -8px color-mix(in srgb, var(--focus) 22%, transparent);
+}
+
+/* 4. Facet Action Buttons (999px Capsule Pills, Inverse Primary, Etched Specular Secondary) */
+[data-kettu-slot='button'][data-variant='default'] {
+  border-radius: var(--button-radius);
+  box-shadow: var(--elevation-primary);
+}
+
+[data-kettu-slot='button'][data-variant='outline'] {
+  border-radius: var(--button-radius);
+  box-shadow: 0 0 0 1px var(--button-outline-border), var(--elevation-control);
+}
+
+html[data-theme='dark'] [data-kettu-slot='button'][data-variant='outline'] {
+  background-color: color-mix(in srgb, var(--bg-raised) 56%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 9.5%), 0 0 0 1px var(--button-outline-border), 0 1px 2px rgb(0 0 0 / 26%);
+}
+
+html[data-theme='light'] [data-kettu-slot='button'][data-variant='outline'] {
+  background-color: var(--button-outline-bg);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 96%), 0 0 0 1px var(--button-outline-border), 0 1px 2px rgb(15 23 42 / 9%);
+}
+
+[data-kettu-slot='button'][data-variant='secondary'],
+[data-kettu-slot='button'][data-variant='destructive'] {
+  border-radius: var(--button-radius);
+}
+
+[data-kettu-slot='button'][data-size='dialog'],
+[data-kettu-slot='button'][data-size='sm'],
+[data-kettu-slot='button'][data-size='xs'] {
+  border-radius: var(--button-radius-sm);
+}
+
+[data-kettu-slot='composer-send']:not(:disabled) {
+  border-radius: 9999px;
+  box-shadow: var(--elevation-primary);
+}
+
+/* 4b. Composer Toolbar Buttons: Compact 26px Frosted Capsules, Quiet Mode Ghost & Glossy Send Orb */
+.kettu-composer .ui-ccc__group {
+  gap: 6px;
+}
+
+.kettu-composer .ui-ccc__group:not(.ui-ccc__group--end) > .ui-ccc__icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  transition:
+    background-color 160ms var(--ease-standard),
+    color 160ms var(--ease-standard),
+    box-shadow 160ms var(--ease-standard),
+    transform 140ms var(--ease-standard);
+}
+
+.kettu-composer .ui-ccc__group > .ui-ccc__icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+html[data-theme='light'] .kettu-composer .ui-ccc__group:not(.ui-ccc__group--end) > .ui-ccc__icon-btn {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-surface) 64%, var(--bg-subtle)) 0%,
+    color-mix(in srgb, var(--bg-subtle) 92%, var(--bg-surface)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 13%, transparent),
+    inset 0 2px 0 rgb(255 255 255 / 90%),
+    0 1px 2px rgb(15 23 42 / 5%);
+  color: var(--icon-default);
+}
+
+html[data-theme='light']
+  .kettu-composer
+  .ui-ccc__group:not(.ui-ccc__group--end)
+  > .ui-ccc__icon-btn:not(:disabled):is(:hover, [aria-expanded='true']) {
+  background: linear-gradient(
+    180deg,
+    var(--bg-surface) 0%,
+    color-mix(in srgb, var(--bg-subtle) 78%, var(--bg-surface)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 21%, transparent),
+    inset 0 2px 0 rgb(255 255 255 / 96%),
+    0 2px 4px rgb(15 23 42 / 8%);
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .kettu-composer .ui-ccc__group:not(.ui-ccc__group--end) > .ui-ccc__icon-btn {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-raised) 92%, rgb(255 255 255 / 6%)) 0%,
+    color-mix(in srgb, var(--bg-raised) 70%, var(--bg-surface)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 11%),
+    inset 0 2px 0 rgb(255 255 255 / 7%),
+    0 1px 2px rgb(0 0 0 / 34%);
+  color: var(--icon-default);
+}
+
+html[data-theme='dark']
+  .kettu-composer
+  .ui-ccc__group:not(.ui-ccc__group--end)
+  > .ui-ccc__icon-btn:not(:disabled):is(:hover, [aria-expanded='true']) {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-raised) 88%, rgb(255 255 255 / 12%)) 0%,
+    var(--bg-raised) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 19%),
+    inset 0 2px 0 rgb(255 255 255 / 11%),
+    0 2px 5px rgb(0 0 0 / 42%);
+  color: var(--text-primary);
+}
+
+.kettu-composer .ui-ccc__group--end > .ui-ccc__icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+}
+
+/* Model picker trigger: frosted outlined capsule pill aligned to 26px */
+.kettu-composer .kettu-model-picker .ui-mdpc__trigger,
+.kettu-composer .ui-ccc__model,
+.kettu-composer .ksw-model-trigger,
+.kettu-composer .kbw-model-btn {
+  height: 26px;
+  padding: 0 9px 0 8px;
+  gap: 5px;
+  border-radius: 9999px;
+  font-weight: 500;
+  --agent-dot-ring: var(--bg-subtle);
+  transition:
+    background-color 160ms var(--ease-standard),
+    color 160ms var(--ease-standard),
+    box-shadow 160ms var(--ease-standard),
+    transform 140ms var(--ease-standard);
+}
+
+html[data-theme='light'] .kettu-composer .kettu-model-picker .ui-mdpc__trigger,
+html[data-theme='light'] .kettu-composer .ui-ccc__model,
+html[data-theme='light'] .kettu-composer .ksw-model-trigger,
+html[data-theme='light'] .kettu-composer .kbw-model-btn {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-surface) 74%, var(--bg-subtle)) 0%,
+    color-mix(in srgb, var(--bg-subtle) 88%, var(--bg-surface)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 14%, transparent),
+    inset 0 2px 0 rgb(255 255 255 / 92%),
+    0 1px 2px rgb(15 23 42 / 5%);
+  color: var(--text-primary);
+}
+
+html[data-theme='light'] .kettu-composer .kettu-model-picker .ui-mdpc__trigger:hover,
+html[data-theme='light'] .kettu-composer .kettu-model-picker[data-open] .ui-mdpc__trigger,
+html[data-theme='light'] .kettu-composer .ui-ccc__model:is(:hover, [aria-expanded='true']),
+html[data-theme='light'] .kettu-composer .ksw-model-trigger:is(:hover, [aria-expanded='true'], [data-popup-open]),
+html[data-theme='light'] .kettu-composer .kbw-model-btn:is(:hover, [aria-expanded='true']) {
+  background: linear-gradient(
+    180deg,
+    var(--bg-surface) 0%,
+    color-mix(in srgb, var(--bg-subtle) 74%, var(--bg-surface)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 22%, transparent),
+    inset 0 2px 0 rgb(255 255 255 / 96%),
+    0 2px 5px rgb(15 23 42 / 8%);
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .kettu-composer .kettu-model-picker .ui-mdpc__trigger,
+html[data-theme='dark'] .kettu-composer .ui-ccc__model,
+html[data-theme='dark'] .kettu-composer .ksw-model-trigger,
+html[data-theme='dark'] .kettu-composer .kbw-model-btn {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-raised) 94%, rgb(255 255 255 / 6%)) 0%,
+    color-mix(in srgb, var(--bg-raised) 72%, var(--bg-surface)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 12%),
+    inset 0 2px 0 rgb(255 255 255 / 7%),
+    0 1px 2px rgb(0 0 0 / 34%);
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .kettu-composer .kettu-model-picker .ui-mdpc__trigger:hover,
+html[data-theme='dark'] .kettu-composer .kettu-model-picker[data-open] .ui-mdpc__trigger,
+html[data-theme='dark'] .kettu-composer .ui-ccc__model:is(:hover, [aria-expanded='true']),
+html[data-theme='dark'] .kettu-composer .ksw-model-trigger:is(:hover, [aria-expanded='true'], [data-popup-open]),
+html[data-theme='dark'] .kettu-composer .kbw-model-btn:is(:hover, [aria-expanded='true']) {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-raised) 88%, rgb(255 255 255 / 12%)) 0%,
+    var(--bg-raised) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 20%),
+    inset 0 2px 0 rgb(255 255 255 / 11%),
+    0 2px 6px rgb(0 0 0 / 44%);
+  color: var(--text-primary);
+}
+
+.kettu-composer .kettu-model-picker .ui-mdpc__trigger .kmp-prov {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 4px;
+  margin-right: 0;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  background-color: color-mix(in srgb, var(--bg-subtle) 85%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+  color: var(--text-secondary);
+}
+
+html[data-theme='light'] .kettu-composer .kettu-model-picker .ui-mdpc__detail:not(.kettu-agent-picker__role-detail),
+html[data-theme='light'] .kettu-composer .ui-ccc__model-detail {
+  color: var(--control-on);
+  font-weight: 600;
+}
+
+html[data-theme='dark'] .kettu-composer .kettu-model-picker .ui-mdpc__detail:not(.kettu-agent-picker__role-detail),
+html[data-theme='dark'] .kettu-composer .ui-ccc__model-detail {
+  color: var(--attention);
+  font-weight: 600;
+}
+
+/* Permission mode & secondary options: airy borderless ghost controls at 26px */
+.kettu-composer .ui-ccc__approval,
+.kettu-composer .kettu-option {
+  height: 26px;
+  padding: 0 9px 0 7px;
+  border-radius: 9999px;
+  background-color: transparent;
+  box-shadow: none;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.kettu-composer .ui-ccc__approval:not([data-tone='alert']):is(:hover, [aria-expanded='true']),
+.kettu-composer .kettu-option:is(:hover, [aria-expanded='true']) {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.kettu-composer .ui-ccc__approval[data-tone='alert'] {
+  color: var(--danger);
+}
+
+.kettu-composer .ui-ccc__approval[data-tone='alert']:is(:hover, [aria-expanded='true']) {
+  background-color: var(--danger-tint);
+  color: var(--danger);
+}
+
+@container (max-width: 400px) {
+  .kettu-composer .ui-ccc__approval:not(.kettu-option) {
+    width: 26px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+/* Send / Stop button: elevated glossy obsidian sphere (light) & platinum sphere (dark) at 26px */
+.kettu-composer .ui-ccc__send,
+.kettu-composer [data-kettu-slot='composer-send'] {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  transition:
+    background 160ms var(--ease-standard),
+    box-shadow 160ms var(--ease-standard),
+    color 160ms var(--ease-standard),
+    transform 140ms var(--ease-standard);
+}
+
+.kettu-composer .ui-ccc__send svg,
+.kettu-composer [data-kettu-slot='composer-send'] svg {
+  width: 14px;
+  height: 14px;
+}
+
+.kettu-composer .kettu-workflow-send {
+  height: 26px;
+}
+
+html[data-theme='light'] .kettu-composer .ui-ccc__send.kettu-send:not(:disabled),
+html[data-theme='light'] .kettu-composer .ui-ccc__send:not(:disabled),
+html[data-theme='light'] [data-kettu-slot='composer-send']:not(:disabled) {
+  background: linear-gradient(180deg, #2d3344 0%, #161923 54%, #0c0e15 100%) !important;
+  color: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 12%),
+    inset 0 1.5px 0 rgb(255 255 255 / 24%),
+    0 2px 5px rgb(15 23 42 / 22%),
+    0 5px 12px -3px rgb(15 23 42 / 28%);
+}
+
+html[data-theme='light'] .kettu-composer .ui-ccc__send.kettu-send:not(:disabled):hover,
+html[data-theme='light'] .kettu-composer .ui-ccc__send:not(:disabled):hover,
+html[data-theme='light'] [data-kettu-slot='composer-send']:not(:disabled):hover {
+  background: linear-gradient(180deg, #394054 0%, #1f2331 54%, #131620 100%) !important;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 16%),
+    inset 0 1.5px 0 rgb(255 255 255 / 30%),
+    0 3px 7px rgb(15 23 42 / 26%),
+    0 7px 16px -4px rgb(15 23 42 / 32%);
+}
+
+html[data-theme='dark'] .kettu-composer .ui-ccc__send.kettu-send:not(:disabled),
+html[data-theme='dark'] .kettu-composer .ui-ccc__send:not(:disabled),
+html[data-theme='dark'] [data-kettu-slot='composer-send']:not(:disabled) {
+  background: linear-gradient(180deg, #ffffff 0%, #eaedf4 58%, #d7dce8 100%) !important;
+  color: #0e0f14;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 30%),
+    inset 0 1.5px 0 #ffffff,
+    0 2px 5px rgb(0 0 0 / 44%),
+    0 5px 14px -3px rgb(0 0 0 / 56%);
+}
+
+html[data-theme='dark'] .kettu-composer .ui-ccc__send.kettu-send:not(:disabled):hover,
+html[data-theme='dark'] .kettu-composer .ui-ccc__send:not(:disabled):hover,
+html[data-theme='dark'] [data-kettu-slot='composer-send']:not(:disabled):hover {
+  background: linear-gradient(180deg, #ffffff 0%, #f3f5fa 58%, #e4e8f2 100%) !important;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 42%),
+    inset 0 1.5px 0 #ffffff,
+    0 3px 7px rgb(0 0 0 / 48%),
+    0 7px 18px -4px rgb(0 0 0 / 62%);
+}
+
+html[data-theme='light'] .kettu-composer .ui-ccc__send.kettu-send:disabled,
+html[data-theme='light'] .kettu-composer .ui-ccc__send:disabled,
+html[data-theme='light'] [data-kettu-slot='composer-send']:disabled {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-surface) 64%, var(--bg-subtle)) 0%,
+    color-mix(in srgb, var(--bg-subtle) 92%, var(--bg-surface)) 100%
+  ) !important;
+  color: var(--text-disabled);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 11%, transparent),
+    inset 0 2px 0 rgb(255 255 255 / 88%);
+}
+
+html[data-theme='dark'] .kettu-composer .ui-ccc__send.kettu-send:disabled,
+html[data-theme='dark'] .kettu-composer .ui-ccc__send:disabled,
+html[data-theme='dark'] [data-kettu-slot='composer-send']:disabled {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-raised) 86%, transparent) 0%,
+    color-mix(in srgb, var(--bg-raised) 62%, var(--bg-surface)) 100%
+  ) !important;
+  color: var(--text-disabled);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 9%),
+    inset 0 2px 0 rgb(255 255 255 / 6%);
+}
+
+@media (pointer: coarse) {
+  .kettu-composer .ui-ccc__group:not(.ui-ccc__group--end) > .ui-ccc__icon-btn,
+  .kettu-composer .ui-ccc__group--end > .ui-ccc__icon-btn,
+  .kettu-composer .ui-ccc__send,
+  .kettu-composer [data-kettu-slot='composer-send'] {
+    width: 34px;
+    height: 34px;
+  }
+  .kettu-composer .kettu-model-picker .ui-mdpc__trigger,
+  .kettu-composer .ui-ccc__model,
+  .kettu-composer .ksw-model-trigger,
+  .kettu-composer .kbw-model-btn,
+  .kettu-composer .ui-ccc__approval,
+  .kettu-composer .kettu-option {
+    height: 34px;
+  }
+}
+
+/* 4c. Image Attachment Remove Button & Dark Media Scrim Icon Contrast Guard */
+.kettu-attachment-remove {
+  background: rgb(15 23 42 / 80%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 20%),
+    0 0 0 1px rgb(255 255 255 / 28%),
+    0 2px 6px rgb(15 23 42 / 36%);
+}
+
+.kettu-attachment-remove:hover,
+.kettu-attachment-remove:focus-visible {
+  background: rgb(15 23 42 / 94%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 26%),
+    0 0 0 1px rgb(255 255 255 / 44%),
+    0 3px 8px rgb(15 23 42 / 46%);
+}
+
+.kettu-attachment-remove svg[data-kettu-theme-icon] {
+  filter: brightness(0) invert(1);
+  opacity: 0.94;
+}
+
+.kettu-attachment-remove:is(:hover, :focus-visible) svg[data-kettu-theme-icon] {
+  opacity: 1;
+}
+
+html[data-theme='light'] [data-media-viewer][data-viewer-surface='media'] svg[data-kettu-theme-icon] {
+  filter: brightness(0) invert(1);
+  opacity: 0.88;
+}
+
+html[data-theme='light'] [data-media-viewer][data-viewer-surface='media'] button:hover svg[data-kettu-theme-icon] {
+  opacity: 1;
+}
+
+/* 4d. Composer Bottom Tray Usage Telemetry (Plan A: Optical Quiet Telemetry) */
+.kettu-composer .ui-as-tray-link.kettu-tray-link--meter {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: -0.02em;
+  padding-inline: 7px;
+  border-radius: 9999px;
+  color: var(--text-secondary);
+  transition:
+    background-color 140ms var(--ease-standard),
+    color 140ms var(--ease-standard);
+}
+
+.kettu-composer
+  .ui-as-tray-link.kettu-tray-link--meter:is(:hover, [data-popup-open], [aria-expanded='true']) {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.kettu-composer .ui-as-tray-link.kettu-tray-link--speed:not(:last-child) {
+  position: relative;
+  padding-right: 10px;
+}
+
+.kettu-composer .ui-as-tray-link.kettu-tray-link--speed:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: 50%;
+  width: 1px;
+  height: 11px;
+  transform: translateY(-50%);
+  background-color: var(--border-default);
+  pointer-events: none;
+}
+
+.kettu-composer .kettu-tray-speed__icon {
+  color: var(--focus);
+  opacity: 0.88;
+}
+
+.kettu-composer .kettu-tray-speed__unit,
+.kettu-composer .kettu-tray-quota__window {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.kettu-composer :is(.kettu-meter-ring, .kettu-tray-quota, .kettu-tray-context) {
+  --meter: var(--context-2);
+  --meter-track: color-mix(in srgb, var(--ink) 13%, transparent);
+}
+
+.kettu-composer :is(.kettu-meter-ring, .kettu-tray-quota, .kettu-tray-context)[data-level='high'] {
+  --meter: var(--warning);
+  --meter-track: color-mix(in srgb, var(--warning) 20%, transparent);
+}
+
+.kettu-composer :is(.kettu-meter-ring, .kettu-tray-quota, .kettu-tray-context)[data-level='full'] {
+  --meter: var(--danger);
+  --meter-track: color-mix(in srgb, var(--danger) 22%, transparent);
+}
+
+.kettu-composer .kettu-tray-quota__bar {
+  width: 24px;
+  height: 4px;
+}
+
+.kettu-composer
+  .kettu-tray-quota:not([data-level='high']):not([data-level='full'])
+  .kettu-tray-quota__fill {
+  background: linear-gradient(120deg, #4c8df6 0%, #9b72cb 36%, #d96570 68%, #f2b84b 100%);
+}
+
+.kettu-composer .kettu-meter-ring__arc {
+  stroke-width: 2.2;
+}
+
+.kettu-composer .kettu-tray-link--meter > .kettu-tray-quota + .kettu-tray-context {
+  margin-left: 8px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border-subtle);
+}
+
+.kettu-composer
+  .kettu-tray--fold[data-fold-7]
+  .kettu-tray-quota:not([data-alert])
+  + .kettu-tray-context {
+  margin-left: 0;
+  padding-left: 0;
+  border-left: 0;
+}
+
+/* Auto-invert custom SVG icons on solid inverse buttons, filled tiles & destructive buttons */
+html[data-theme='light'] [data-kettu-slot='button'][data-variant='default']:not(:disabled) svg[data-kettu-theme-icon],
+html[data-theme='light'] [data-kettu-slot='composer-send']:not(:disabled) svg[data-kettu-theme-icon],
+html[data-theme='light'] [data-kettu-slot='button'][data-variant='destructive']:not(:disabled) svg[data-kettu-theme-icon],
+html[data-theme='light'] .ui-buttonc[data-variant='primary'] svg[data-kettu-theme-icon],
+html[data-theme='light'] .k-mkt-tile[data-filled] svg[data-kettu-theme-icon],
+html[data-theme='light'] .kpv-tile[data-filled] svg[data-kettu-theme-icon],
+html[data-theme='light'] [class*='bg-(--ink)'] svg[data-kettu-theme-icon],
+html[data-theme='light'] [class*='text-(--bg-surface)'] svg[data-kettu-theme-icon] {
+  filter: brightness(0) invert(1);
+}
+
+html[data-theme='dark'] [data-kettu-slot='button'][data-variant='default']:not(:disabled) svg[data-kettu-theme-icon],
+html[data-theme='dark'] [data-kettu-slot='composer-send']:not(:disabled) svg[data-kettu-theme-icon],
+html[data-theme='dark'] .ui-buttonc[data-variant='primary'] svg[data-kettu-theme-icon],
+html[data-theme='dark'] [class*='bg-(--ink)'] svg[data-kettu-theme-icon],
+html[data-theme='dark'] [class*='text-(--bg-surface)'] svg[data-kettu-theme-icon] {
+  filter: brightness(0);
+}
+
+html[data-theme='dark'] [data-kettu-slot='button'][data-variant='destructive']:not(:disabled) svg[data-kettu-theme-icon],
+html[data-theme='dark'] .k-mkt-tile[data-filled] svg[data-kettu-theme-icon],
+html[data-theme='dark'] .kpv-tile[data-filled] svg[data-kettu-theme-icon] {
+  filter: brightness(0) invert(1);
+}
+
+/* 5. REAL SEGMENTED CONTROLS (.ui-segc) & TABS: Facet Sunken Well + Raised Specular Pill */
+.ui-segc[data-variant='tray'],
+[data-kettu-slot='tabs'][data-variant='default'] {
+  border-radius: 9999px;
+  background-color: var(--tab-track-bg);
+}
+
+html[data-theme='dark'] .ui-segc[data-variant='tray'],
+html[data-theme='dark'] [data-kettu-slot='tabs'][data-variant='default'] {
+  box-shadow: inset 0 1px 0 rgb(0 0 0 / 55%), inset 0 2px 5px -2px rgb(0 0 0 / 60%), 0 0 0 1px var(--border-subtle);
+}
+
+html[data-theme='light'] .ui-segc[data-variant='tray'],
+html[data-theme='light'] [data-kettu-slot='tabs'][data-variant='default'] {
+  box-shadow: inset 0 1px 0 rgb(28 30 40 / 6%), inset 0 2px 5px -2px rgb(28 30 40 / 10%), 0 0 0 1px var(--border-subtle);
+}
+
+.ui-segc[data-variant='tray'] .ui-segc__opt,
+.ui-segc[data-variant='tray'] .ui-segc__pill,
+[data-kettu-slot='tabs'][data-variant='default'] [data-kettu-slot='tab'] {
+  border-radius: 9999px;
+}
+
+.ui-segc[data-variant='tray'] .ui-segc__pill {
+  background-color: var(--tab-active-bg);
+  box-shadow: var(--tab-active-shadow);
+}
+
+.ui-segc[data-variant='tray'] .ui-segc__opt[data-active] {
+  background-color: transparent;
+  color: var(--tab-active-fg);
+  box-shadow: none;
+}
+
+.ui-segc[data-variant='buttons'] .ui-segc__opt,
+.ui-segc[data-variant='buttons'] .ui-segc__pill {
+  border-radius: 9999px;
+}
+
+[data-kettu-slot='tabs'][data-variant='default'] [data-kettu-slot='tab'][data-active],
+[data-kettu-slot='tabs'][data-variant='default'] [data-kettu-slot='tab'][aria-selected='true'] {
+  background-color: var(--tab-active-bg);
+  color: var(--tab-active-fg);
+  box-shadow: var(--tab-active-shadow);
+}
+
+/* 6. Optical Switches (Facet 34x19 Cobalt / Terracotta Pill Track) */
+[data-kettu-slot='switch'] {
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 22%);
+}
+
+/* 7. Z0 Sunken Code Blocks, User Bubbles & Z1 Subagent Cards */
+[data-kettu-slot='message-user-bubble'] {
+  box-shadow: var(--message-user-shadow);
+}
+
+[data-kettu-slot='code-block'] {
+  border: var(--code-block-border-width) solid var(--code-block-border);
+  border-radius: var(--code-block-radius);
+}
+
+html[data-theme='dark'] [data-kettu-slot='code-block'] {
+  box-shadow: inset 0 1px 0 rgb(0 0 0 / 55%), inset 0 2px 6px -2px rgb(0 0 0 / 60%);
+}
+
+html[data-theme='light'] [data-kettu-slot='code-block'] {
+  box-shadow: inset 0 1px 0 rgb(28 30 40 / 5%), inset 0 2px 5px -2px rgb(28 30 40 / 8%);
+}
+
+[data-kettu-slot='code-block-header'] {
+  background-color: var(--code-block-header-bg);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+[data-kettu-slot='subagent-result'] {
+  border-radius: var(--subagent-radius);
+  box-shadow: var(--subagent-shadow);
+}
+
+html[data-theme='dark'] [data-kettu-slot='subagent-result'] {
+  background-image: linear-gradient(172deg, rgb(255 255 255 / 3.5%) 0%, transparent 42%);
+}
+
+[data-kettu-slot='subagent-result'][data-state='running'],
+[data-kettu-slot='subagent-result'][data-state='waiting'] {
+  border-left: 2.5px solid var(--focus);
+}
+
+[data-kettu-slot='subagent-result'][data-state='failed'] {
+  border-left: 2.5px solid var(--subagent-failed);
+}
+
+/* 8. Z3 Frosted Glass Popovers, Dialogs & Settings Modal */
+[data-kettu-slot='popover'],
+[data-kettu-slot='dialog'],
+[data-kettu-region='settings'] {
+  backdrop-filter: blur(var(--blur-surface)) saturate(150%);
+}
+
+html[data-theme='dark'] [data-kettu-slot='popover'],
+html[data-theme='dark'] [data-kettu-slot='dialog'] {
+  background-color: rgb(24 24 29 / 91%);
+  background-image: linear-gradient(172deg, rgb(255 255 255 / 3.5%) 0%, transparent 38%);
+  box-shadow: var(--elevation-popover);
+}
+
+html[data-theme='light'] [data-kettu-slot='popover'],
+html[data-theme='light'] [data-kettu-slot='dialog'] {
+  background-color: rgb(255 255 255 / 95%);
+  box-shadow: var(--elevation-popover);
+}
+
+/* 9. Keep topbar seamless over the optical sheet */
+[data-kettu-region='topbar'] {
+  background-color: transparent;
+}

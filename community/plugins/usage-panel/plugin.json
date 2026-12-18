@@ -1,0 +1,96 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "usage-panel",
+  "version": "1.0.0",
+  "description": "Shows cached subscription quota windows and session activity in Yuyu Code's side panel.",
+  "license": "MIT",
+  "keywords": ["usage", "quota", "sessions", "panel"],
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "kettu": ">=0.1.72 || 0.0.0",
+      "category": "productivity",
+      "title": {
+        "en": "Usage Panel",
+        "zh-CN": "用量面板"
+      },
+      "description": {
+        "en": "Shows cached subscription quota windows and session activity in a side panel.",
+        "zh-CN": "在会话侧边栏查看订阅额度快照和会话活跃情况。"
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": ["usage.read", "sessions.summary"],
+      "views": [
+        {
+          "id": "usage",
+          "kind": "detail",
+          "title": {
+            "en": "Usage",
+            "zh-CN": "用量"
+          },
+          "description": {
+            "en": "Quota windows and session activity.",
+            "zh-CN": "订阅额度与会话活跃情况。"
+          },
+          "icon": "chart",
+          "pane": true
+        },
+        {
+          "id": "usage-page",
+          "kind": "detail",
+          "title": {
+            "en": "Usage Panel",
+            "zh-CN": "用量面板"
+          },
+          "description": {
+            "en": "Quota windows and session activity.",
+            "zh-CN": "订阅额度与会话活跃情况。"
+          },
+          "icon": "chart",
+          "page": true
+        },
+        {
+          "id": "usage-30",
+          "kind": "detail",
+          "title": {
+            "en": "Usage, last 30 days",
+            "zh-CN": "用量，近 30 天"
+          },
+          "description": {
+            "en": "Session activity over the last 30 days.",
+            "zh-CN": "近 30 天的会话活跃情况。"
+          },
+          "icon": "calendar"
+        },
+        {
+          "id": "usage-7",
+          "kind": "detail",
+          "title": {
+            "en": "Usage, last 7 days",
+            "zh-CN": "用量，近 7 天"
+          },
+          "description": {
+            "en": "Session activity over the last 7 days.",
+            "zh-CN": "近 7 天的会话活跃情况。"
+          },
+          "icon": "calendar"
+        }
+      ],
+      "actions": [
+        {
+          "id": "open-usage",
+          "title": {
+            "en": "Open Usage Panel",
+            "zh-CN": "打开用量面板"
+          },
+          "description": {
+            "en": "Show the usage pane in the side panel.",
+            "zh-CN": "在侧边栏显示用量面板。"
+          },
+          "icon": "chart"
+        }
+      ]
+    }
+  }
+}

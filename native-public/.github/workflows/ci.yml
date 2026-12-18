@@ -1,0 +1,76 @@
+name: CI
+
+# Tests and builds both plugins on GitHub's runners. Nothing is signed, notarized or published,
+# and no binary leaves the runner.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  dynamic-island:
+    name: Dynamic Island (macOS)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Test
+        run: |
+          node --test test/dynamic-island.test.mjs
+          node dynamic-island/test.mjs
+      - name: Build the universal binary
+        run: |
+          node dynamic-island/build.mjs release --universal --name yuyu-island-darwin-universal
+          lipo -info release/yuyu-island-darwin-universal
+
+  remote-desktop:
+    name: Remote Desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            runner: macos-15
+            binary: yuyu-remote-desktop-darwin-universal
+            flags: --universal
+          - name: Windows x64
+            runner: windows-latest
+            binary: yuyu-remote-desktop-win32-x64.exe
+            flags: ''
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # The runners' own rustup, rather than a third-party setup action.
+      - name: Add the Rust targets
+        if: matrix.name == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Check the third-party notices
+        run: node remote-desktop/scripts/third-party-notices.mjs --check
+      - name: Test
+        working-directory: remote-desktop
+        run: cargo test --workspace
+      - name: Build
+        run: node remote-desktop/build.mjs release ${{ matrix.flags }} --name ${{ matrix.binary }}
+      - name: Test the binary
+        env:
+          KETTU_RD_BIN: release/${{ matrix.binary }}
+        run: node --test test/remote-desktop.test.mjs test/remote-desktop-notices.test.mjs

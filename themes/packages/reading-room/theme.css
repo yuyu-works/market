@@ -1,0 +1,8 @@
+/* A ribbon beside quotes, and a bookmark for the open session. */
+[data-kettu-slot='message-agent'] blockquote {
+  border-left: 3px solid var(--attention);
+}
+
+[data-kettu-slot='sidebar-item'][aria-current='page'] {
+  box-shadow: inset 3px 0 0 var(--attention);
+}

@@ -1,0 +1,454 @@
+{
+  "kettuTheme": 2,
+  "name": "Hangar",
+  "author": "yuyu-works",
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "Graphite panels, safety orange and measuring ticks, like a well-kept workshop.",
+  "options": [
+    {
+      "id": "accent",
+      "type": "choice",
+      "label": {
+        "en": "Accent",
+        "zh-CN": "强调色"
+      },
+      "description": {
+        "en": "Set the color of links, active controls and buttons.",
+        "zh-CN": "调整链接、激活控件和按钮的颜色。"
+      },
+      "default": "original",
+      "choices": [
+        {
+          "value": "original",
+          "label": {
+            "en": "Safety orange",
+            "zh-CN": "安全橙"
+          },
+          "swatch": {
+            "light": "#903808",
+            "dark": "#ff9a52"
+          }
+        },
+        {
+          "value": "alternate",
+          "label": {
+            "en": "Signal blue",
+            "zh-CN": "信号蓝"
+          },
+          "swatch": {
+            "light": "#1c568e",
+            "dark": "#82bdf5"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "attention": "#1c568e",
+                "attention-dot": "#1c568e",
+                "info": "#1c568e",
+                "link": "#1c568e",
+                "link-hover": "#184a7a",
+                "info-tint": "#e4e9ed",
+                "info-tint-hover": "#dbe3e9",
+                "focus": "rgb(28 86 142 / 63%)",
+                "selection": "rgb(28 86 142 / 18%)",
+                "edit-ring": "#1c568e",
+                "edit-selection": "#bbcbd9",
+                "primary-from": "#1c568e",
+                "primary-to": "#1b5388",
+                "primary-hover-from": "#184a7a",
+                "primary-hover-to": "#194d80",
+                "primary-ring": "#1c568e",
+                "control-on": "#1c568e",
+                "switch-on": "#1c568e",
+                "send": "#1c568e",
+                "composer-send-bg": "#1c568e",
+                "heat-hue": "#1c568e",
+                "terminal-selection": "rgb(28 86 142 / 26%)",
+                "sidebar-item-active-bg": "#c8d2db",
+                "tab-indicator": "#1c568e",
+                "code-inline": "#1c568e",
+                "terminal-cursor": "#1c568e"
+              }
+            },
+            "dark": {
+              "colors": {
+                "attention": "#82bdf5",
+                "attention-dot": "#82bdf5",
+                "info": "#82bdf5",
+                "link": "#82bdf5",
+                "link-hover": "#94c6f6",
+                "info-tint": "#1e252b",
+                "info-tint-hover": "#232c34",
+                "focus": "rgb(130 189 245 / 63%)",
+                "selection": "rgb(130 189 245 / 26%)",
+                "edit-ring": "#82bdf5",
+                "edit-selection": "#374b5d",
+                "primary-from": "#82bdf5",
+                "primary-to": "#87c0f5",
+                "primary-hover-from": "#94c6f6",
+                "primary-hover-to": "#8fc4f6",
+                "primary-ring": "#82bdf5",
+                "control-on": "#82bdf5",
+                "switch-on": "#82bdf5",
+                "send": "#5d84a9",
+                "composer-send-bg": "#82bdf5",
+                "heat-hue": "#82bdf5",
+                "terminal-selection": "rgb(130 189 245 / 26%)",
+                "sidebar-item-active-bg": "#212c36",
+                "tab-indicator": "#82bdf5",
+                "code-inline": "#82bdf5",
+                "terminal-cursor": "#82bdf5"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "scene",
+      "type": "toggle",
+      "label": {
+        "en": "Scenery",
+        "zh-CN": "背景画面"
+      },
+      "description": {
+        "en": "Show the drawing behind the conversation; turn off for a plain page.",
+        "zh-CN": "在对话后面显示背景画，关闭后是纯色底。"
+      },
+      "default": true,
+      "whenFalse": {
+        "light": {
+          "backgrounds": {
+            "thread": null
+          }
+        },
+        "dark": {
+          "backgrounds": {
+            "thread": null
+          }
+        }
+      }
+    },
+    {
+      "id": "motion",
+      "type": "toggle",
+      "label": {
+        "en": "Motion",
+        "zh-CN": "动效"
+      },
+      "description": {
+        "en": "Turn off to stop every animation in the app while this theme is on.",
+        "zh-CN": "关闭后，用这个主题时整个应用都不再有动画。"
+      },
+      "default": true,
+      "whenFalse": {
+        "tokens": {
+          "motion-none": "on"
+        }
+      }
+    },
+    {
+      "id": "density",
+      "type": "choice",
+      "label": {
+        "en": "Density",
+        "zh-CN": "界面密度"
+      },
+      "description": {
+        "en": "Choose relaxed spacing or a tighter workspace.",
+        "zh-CN": "选择舒展留白，或更紧凑的行高和间距。"
+      },
+      "default": "relaxed",
+      "choices": [
+        {
+          "value": "relaxed",
+          "label": {
+            "en": "Relaxed",
+            "zh-CN": "舒展"
+          }
+        },
+        {
+          "value": "compact",
+          "label": {
+            "en": "Compact",
+            "zh-CN": "紧凑"
+          },
+          "patch": {
+            "tokens": {
+              "spacing-scale": 0.88,
+              "row-height": 28,
+              "sidebar-row-height": 27,
+              "control-height": 26,
+              "button-height": 30
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "fonts": {
+    "ui": "inter",
+    "prose": "inter",
+    "code": "jetbrains-mono"
+  },
+  "tokens": {
+    "radius": 3,
+    "radius-xs": 1,
+    "radius-sm": 2,
+    "radius-md": 2,
+    "radius-lg": 3,
+    "radius-xl": 4,
+    "radius-2xl": 4,
+    "radius-modal": 4,
+    "radius-dialog": 4,
+    "code-block-radius": 2,
+    "composer-radius": 4,
+    "button-radius": 2,
+    "button-radius-sm": 2,
+    "sidebar-item-radius": 2,
+    "tab-radius": 2,
+    "message-user-radius": 3,
+    "subagent-radius": 3,
+    "message-user-border-width": 1,
+    "composer-border-width": 1,
+    "composer-shadow": "none",
+    "switch-radius": 3,
+    "switch-thumb-radius": 2,
+    "status-dot-radius": 1,
+    "status-dot-halo": 0,
+    "elevation-raised": "none",
+    "scrollbar-radius": 1,
+    "button-font-weight": 600
+  },
+  "light": {
+    "backgrounds": {
+      "thread": {
+        "src": "assets/scene-light.svg",
+        "fit": "cover",
+        "position": "bottom",
+        "opacity": 0.11
+      }
+    },
+    "colors": {
+      "bg-app": "#f3f4f4",
+      "bg-sidebar": "#e2e5e6",
+      "bg-surface": "#fbfcfc",
+      "bg-subtle": "#e8ebec",
+      "bg-raised": "#fbfcfc",
+      "bg-code-inline": "rgb(31 37 40 / 6%)",
+      "bg-code-block": "#eceeef",
+      "bg-hover": "rgb(31 37 40 / 4%)",
+      "bg-selected": "rgb(31 37 40 / 7%)",
+      "queue-back": "#e8ebec",
+      "border-default": "rgb(31 37 40 / 14%)",
+      "border-subtle": "rgb(31 37 40 / 8%)",
+      "border-strong": "rgb(31 37 40 / 24%)",
+      "text-primary": "#1f2528",
+      "text-secondary": "#424a4f",
+      "text-tertiary": "#4e565a",
+      "text-placeholder": "#4e565a",
+      "text-disabled": "#949798",
+      "icon-default": "#4e565a",
+      "attention": "#903808",
+      "attention-dot": "#903808",
+      "info": "#903808",
+      "link": "#903808",
+      "link-hover": "#7c3007",
+      "info-tint": "#ece7e3",
+      "info-tint-hover": "#e8dfda",
+      "focus": "rgb(144 56 8 / 63%)",
+      "selection": "rgb(144 56 8 / 18%)",
+      "edit-ring": "#903808",
+      "edit-selection": "#d9c3b7",
+      "primary-from": "#903808",
+      "primary-to": "#8a3608",
+      "primary-hover-from": "#7c3007",
+      "primary-hover-to": "#823207",
+      "primary-ring": "#903808",
+      "control-on": "#903808",
+      "switch-on": "#903808",
+      "send": "#903808",
+      "composer-send-bg": "#903808",
+      "heat-hue": "#903808",
+      "terminal-selection": "rgb(144 56 8 / 26%)",
+      "sidebar-item-active-bg": "#d7cfc9",
+      "tab-indicator": "#903808",
+      "primary-foreground": "#ffffff",
+      "composer-send-fg": "#ffffff",
+      "danger": "#9e2626",
+      "success": "#275f3e",
+      "merged": "#664679",
+      "warning": "#6c4e05",
+      "danger-tint": "#ede6e6",
+      "danger-border": "#dbbaba",
+      "success-tint": "#e5eae7",
+      "warning-tint": "#eae8e3",
+      "primary-highlight": "rgb(255 255 255 / 15%)",
+      "switch-thumb": "#ffffff",
+      "scrollbar-thumb": "rgb(31 37 40 / 25%)",
+      "scrim": "rgb(0 0 0 / 18%)",
+      "mark": "rgb(108 78 5 / 21%)",
+      "checker": "rgb(31 37 40 / 5%)",
+      "heat-0": "rgb(31 37 40 / 6%)",
+      "message-user-bg": "#e8ebec",
+      "message-user-fg": "#1f2528",
+      "message-user-border": "rgb(31 37 40 / 9%)",
+      "code-block-header-bg": "#e8ebec",
+      "code-block-header-fg": "#424a4f",
+      "code-block-border": "rgb(31 37 40 / 13%)",
+      "composer-bg": "#fbfcfc",
+      "composer-tray-bg": "#e8ebec",
+      "composer-fg": "#1f2528",
+      "sidebar-item-active-fg": "#1f2528",
+      "sidebar-group-fg": "#4e565a",
+      "syntax-keyword": "#903808",
+      "syntax-string": "#275f3e",
+      "syntax-number": "#6c4e05",
+      "syntax-function": "#295686",
+      "syntax-type": "#664679",
+      "syntax-comment": "#4e565a",
+      "code-success": "#275f3e",
+      "code-danger": "#9e2626",
+      "code-inline": "#903808",
+      "diff-add": "rgb(39 95 62 / 8%)",
+      "diff-del": "rgb(158 38 38 / 8%)",
+      "diff-add-word": "rgb(39 95 62 / 16%)",
+      "diff-del-word": "rgb(158 38 38 / 16%)",
+      "terminal-background": "#f3f4f4",
+      "terminal-foreground": "#1f2528",
+      "terminal-cursor": "#903808",
+      "ansi-black": "#1f2528",
+      "ansi-bright-black": "#191e20",
+      "ansi-red": "#9e2626",
+      "ansi-bright-red": "#7e1e1e",
+      "ansi-green": "#275f3e",
+      "ansi-bright-green": "#1f4c32",
+      "ansi-yellow": "#6c4e05",
+      "ansi-bright-yellow": "#563e04",
+      "ansi-blue": "#295686",
+      "ansi-bright-blue": "#21456b",
+      "ansi-magenta": "#664679",
+      "ansi-bright-magenta": "#523861",
+      "ansi-cyan": "#195d64",
+      "ansi-bright-cyan": "#144a50",
+      "ansi-white": "#4e565a",
+      "ansi-bright-white": "#3e4548"
+    }
+  },
+  "dark": {
+    "backgrounds": {
+      "thread": {
+        "src": "assets/scene-dark.svg",
+        "fit": "cover",
+        "position": "bottom",
+        "opacity": 0.11
+      }
+    },
+    "colors": {
+      "bg-app": "#171a1c",
+      "bg-sidebar": "#101214",
+      "bg-surface": "#1f2326",
+      "bg-subtle": "#272c30",
+      "bg-raised": "#1f2326",
+      "bg-code-inline": "rgb(232 235 236 / 6%)",
+      "bg-code-block": "#121517",
+      "bg-hover": "rgb(232 235 236 / 5%)",
+      "bg-selected": "rgb(232 235 236 / 8%)",
+      "queue-back": "#272c30",
+      "border-default": "rgb(232 235 236 / 14%)",
+      "border-subtle": "rgb(232 235 236 / 8%)",
+      "border-strong": "rgb(232 235 236 / 24%)",
+      "text-primary": "#e8ebec",
+      "text-secondary": "#bac2c6",
+      "text-tertiary": "#a9b1b5",
+      "text-placeholder": "#a9b1b5",
+      "text-disabled": "#75787a",
+      "icon-default": "#a9b1b5",
+      "attention": "#ff9a52",
+      "attention-dot": "#ff9a52",
+      "info": "#ff9a52",
+      "link": "#ff9a52",
+      "link-hover": "#ffa86a",
+      "info-tint": "#272320",
+      "info-tint-hover": "#312822",
+      "focus": "rgb(255 154 82 / 63%)",
+      "selection": "rgb(255 154 82 / 26%)",
+      "edit-ring": "#ff9a52",
+      "edit-selection": "#5d402c",
+      "primary-from": "#ff9a52",
+      "primary-to": "#ff9e59",
+      "primary-hover-from": "#ffa86a",
+      "primary-hover-to": "#ffa463",
+      "primary-ring": "#ff9a52",
+      "control-on": "#ff9a52",
+      "switch-on": "#ff9a52",
+      "send": "#ae6d3f",
+      "composer-send-bg": "#ff9a52",
+      "heat-hue": "#ff9a52",
+      "terminal-selection": "rgb(255 154 82 / 26%)",
+      "sidebar-item-active-bg": "#34261d",
+      "tab-indicator": "#ff9a52",
+      "primary-foreground": "#0f1112",
+      "composer-send-fg": "#0f1112",
+      "danger": "#ff9187",
+      "success": "#8ccf9f",
+      "merged": "#cba8e2",
+      "warning": "#eac266",
+      "danger-tint": "#272223",
+      "danger-border": "#583b3a",
+      "success-tint": "#1f2725",
+      "warning-tint": "#262621",
+      "primary-highlight": "rgb(255 255 255 / 15%)",
+      "switch-thumb": "#ffffff",
+      "scrollbar-thumb": "rgb(232 235 236 / 25%)",
+      "scrim": "rgb(0 0 0 / 38%)",
+      "mark": "rgb(234 194 102 / 21%)",
+      "checker": "rgb(232 235 236 / 5%)",
+      "heat-0": "rgb(232 235 236 / 6%)",
+      "message-user-bg": "#272c30",
+      "message-user-fg": "#e8ebec",
+      "message-user-border": "rgb(232 235 236 / 9%)",
+      "code-block-header-bg": "#272c30",
+      "code-block-header-fg": "#bac2c6",
+      "code-block-border": "rgb(232 235 236 / 13%)",
+      "composer-bg": "#1f2326",
+      "composer-tray-bg": "#272c30",
+      "composer-fg": "#e8ebec",
+      "sidebar-item-active-fg": "#e8ebec",
+      "sidebar-group-fg": "#a9b1b5",
+      "syntax-keyword": "#ff9a52",
+      "syntax-string": "#a0d3a6",
+      "syntax-number": "#eac266",
+      "syntax-function": "#99c2ef",
+      "syntax-type": "#cfafe5",
+      "syntax-comment": "#a9b1b5",
+      "code-success": "#8ccf9f",
+      "code-danger": "#ff9187",
+      "code-inline": "#ff9a52",
+      "diff-add": "rgb(140 207 159 / 10%)",
+      "diff-del": "rgb(255 145 135 / 10%)",
+      "diff-add-word": "rgb(140 207 159 / 20%)",
+      "diff-del-word": "rgb(255 145 135 / 20%)",
+      "terminal-background": "#171a1c",
+      "terminal-foreground": "#e8ebec",
+      "terminal-cursor": "#ff9a52",
+      "ansi-black": "#4b4e50",
+      "ansi-bright-black": "#6f7173",
+      "ansi-red": "#ff9187",
+      "ansi-bright-red": "#ffa79f",
+      "ansi-green": "#8ccf9f",
+      "ansi-bright-green": "#a3d9b2",
+      "ansi-yellow": "#eac266",
+      "ansi-bright-yellow": "#eece85",
+      "ansi-blue": "#8fbdec",
+      "ansi-bright-blue": "#a5caf0",
+      "ansi-magenta": "#cba8e2",
+      "ansi-bright-magenta": "#d5b9e8",
+      "ansi-cyan": "#7fcdd3",
+      "ansi-bright-cyan": "#99d7dc",
+      "ansi-white": "#a9b1b5",
+      "ansi-bright-white": "#bac1c4"
+    }
+  }
+}

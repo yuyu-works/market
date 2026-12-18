@@ -1,0 +1,154 @@
+{
+  "skills/progress-updates": {
+    "title": "进度汇报",
+    "description": "长任务中用一句话说清已验证的进展、下一步和遇到的阻碍。"
+  },
+  "skills/requirements-brief": {
+    "title": "需求文档",
+    "description": "用具体场景问清想法，写出开发范围、边界条件和逐条可测的验收标准。"
+  },
+  "skills/code-review": {
+    "title": "代码审查",
+    "description": "按影响大小列出改动带来的问题，附文件行号、触发条件和修复建议，略过格式偏好。"
+  },
+  "skills/release-notes": {
+    "title": "发布说明",
+    "description": "核对两个版本间的提交和最终差异，写出用户能感知的变化和升级注意事项。"
+  },
+  "skills/troubleshooting": {
+    "title": "排查问题",
+    "description": "先复现，再逐项排除原因，留下证据、最小修法和防止复发的测试。"
+  },
+  "skills/chinese-copy-editing": {
+    "title": "中文文案校对",
+    "description": "精简按钮、提示和报错文案，保留变量、产品术语和用户需要知道的后果。"
+  },
+  "themes/themes/warm-parchment.json": {
+    "title": "暖纸",
+    "description": "米白纸面配炭灰字，陶土色标出链接和操作，也可换成橄榄绿。"
+  },
+  "themes/themes/xuan-paper.json": {
+    "title": "宣纸",
+    "description": "宣纸白与松烟黑相衬，朱砂点出当前操作，可换成石青色。"
+  },
+  "themes/themes/wisteria-bloom.json": {
+    "title": "藤萝",
+    "description": "淡紫色铺底，灰紫色分隔侧栏与正文，可用紫藤或青瓷色强调操作。"
+  },
+  "themes/themes/vesper-dusk.json": {
+    "title": "Vesper 暮橙",
+    "description": "移植 Vesper 的橙色和薄荷绿，搭配近黑夜色与自配的浅色版。"
+  },
+  "themes/themes/everforest.json": {
+    "title": "Everforest 常青林",
+    "description": "移植 Everforest 的浅麦色和林间灰绿，可在苔绿与湖蓝之间切换。"
+  },
+  "community/themes/wisteria-mist": {
+    "title": "紫藤薄雾",
+    "description": "紫藤雾色的浅深双模式主题，浅色清透柔和，深色沉静护眼。"
+  },
+  "community/themes/ink-paper": {
+    "title": "墨韵",
+    "description": "宣纸浅色与松烟墨深色，朱砂点睛，衬线正文配水墨远山，纸纹和输入框布局可调。"
+  },
+  "community/themes/iridescence": {
+    "title": "虹彩",
+    "description": "黑曜与冷晶两套光学质感，输入框带一道棱镜细边，另有暖色配色、毛玻璃和密度选项。"
+  },
+  "community/themes/vesper": {
+    "title": "Vesper",
+    "description": "中性的 #101010 深色和暖白浅色，桃、薄荷、兰三种强调色，深色画布可换成纯黑或炭灰。"
+  },
+  "community/themes/claude-warm": {
+    "title": "Claude Warm（非官方）",
+    "description": "受 Claude 启发的暖象牙与炭黑配色，赤陶色强调，界面紧凑。非官方主题，与 Anthropic 无关。"
+  },
+  "community/themes/atelier": {
+    "title": "工坊",
+    "description": "纯黑机身与釉瓷白两套仪器质感，边缘光带、点阵停止键和柔和提示音，可换衬线正文。"
+  },
+  "community/themes/glacier-cyan": {
+    "title": "冰川青",
+    "description": "清爽的冰川青浅深双模式主题，冷灰石板底配青色强调。"
+  },
+  "community/themes/bauhaus": {
+    "title": "构成",
+    "description": "构成主义红与暖纸底：直角、粗描边、零阴影的硬朗双模式主题。"
+  },
+  "community/themes/neon": {
+    "title": "霓虹",
+    "description": "霓虹夜航：紫夜底色配青绿荧光，发光阴影可以一键收成安静的中性。"
+  },
+  "community/themes/tai-qing": {
+    "title": "苔青",
+    "description": "苔绿主色的低饱和纸感主题，圆润组件配苔藓纹理、定制图标和轻音效，8 项外观可调。"
+  },
+  "community/themes/leng-guang": {
+    "title": "冷光",
+    "description": "冷光蓝仪表风：浅色清透，深色玻璃拟态透出桌面，青蓝荧光描边。"
+  },
+  "community/themes/shi-mo": {
+    "title": "石墨",
+    "description": "中性灰阶的沉静双模式主题，没有彩色底噪，专注阅读。"
+  },
+  "community/themes/shi-qing": {
+    "title": "石青",
+    "description": "青瓷灰蓝的淡雅双模式主题，像雨后天青，长读不腻。"
+  },
+  "community/themes/shi-huang": {
+    "title": "石黄",
+    "description": "暖陶土色的纸感双模式主题，低饱和护眼，圆润温和。"
+  },
+  "community/themes/shi-xia": {
+    "title": "石霞",
+    "description": "暮色霞紫的柔和双模式主题，灰粉低饱和，温柔护眼。"
+  },
+  "themes/packages/tidal-drift": {
+    "title": "潮汐",
+    "description": "青瓷蓝与深港水色，对话底部有缓缓起伏的潮线，可换珊瑚色强调。"
+  },
+  "themes/packages/night-meadow": {
+    "title": "夏夜草地",
+    "description": "夏夜深绿里有微光缓缓飘过，浅色是清晨的草地，可换成萤黄或薄荷强调。"
+  },
+  "themes/packages/garnet": {
+    "title": "石榴石",
+    "description": "酒红与近黑，黄铜细线配方正边角，端庄安静，强调色可换成黄铜。"
+  },
+  "themes/packages/encore": {
+    "title": "返场",
+    "description": "舞台青与洋红，输入框上沿有一排均衡器，智能体干活时才会跳动。"
+  },
+  "themes/packages/hangar": {
+    "title": "机库",
+    "description": "石墨面板、安全橙和刻度线，像收拾得很整齐的工坊，适合久看代码。"
+  },
+  "themes/packages/letterpress-bloom": {
+    "title": "花笺",
+    "description": "玫瑰粉与矢车菊蓝的信笺，缝线边框，页角压着几枝小花，正文用衬线字体。"
+  },
+  "themes/packages/moonlit-study": {
+    "title": "月下书房",
+    "description": "靛蓝夜色里有一弯月和几颗缓慢明灭的星，浅色是月光照着的纸。"
+  },
+  "themes/packages/dusk-radio": {
+    "title": "落日电台",
+    "description": "日落后的焦橙与梅紫，远处一轮落日，智能体干活时输入框上沿的电平表会起落。"
+  },
+  "themes/packages/plain-slate": {
+    "title": "素岩",
+    "description": "严格中性的工作台：灰阶底面、细边框、一点克制的强调色，没有多余装饰。"
+  },
+  "themes/packages/reading-room": {
+    "title": "阅览室",
+    "description": "奶油纸页、胡桃木与酒瓶绿，宽松的衬线正文，适合长时间阅读和写作。"
+  },
+  "skills/diagram-rebuild": {
+    "title": "把图重画成可编辑文件",
+    "description": "把截图、照片或 PDF 里的图重画成 draw.io、Visio 或 SVG，框、字、连线都能单独修改。"
+  },
+  "skills/isolated-review-setup": {
+    "title": "隔离环境审查",
+    "description": "建一份用完就删的仓库副本，让别的 Agent 审查或试修，结果以报告或补丁交回，不碰你的工作区。"
+  }
+}

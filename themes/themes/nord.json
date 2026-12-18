@@ -1,0 +1,374 @@
+{
+  "kettuTheme": 2,
+  "name": "Nord",
+  "author": "Arctic Ice Studio",
+  "version": "1.1.0",
+  "license": "MIT",
+  "source": "https://github.com/nordtheme/nord",
+  "description": "Arctic, north-bluish color palette with Snow Storm light and Polar Night dark.",
+  "options": [
+    {
+      "id": "accent",
+      "type": "choice",
+      "label": {
+        "en": "Accent color",
+        "zh-CN": "强调色"
+      },
+      "description": {
+        "en": "Choose a Nord Frost or Aurora hue for links, focus rings, and active controls.",
+        "zh-CN": "选择极光或冰霜色系作为链接、聚焦边框和激活控件的强调色。"
+      },
+      "default": "frost",
+      "choices": [
+        {
+          "value": "frost",
+          "label": {
+            "en": "Frost",
+            "zh-CN": "冰霜蓝"
+          },
+          "swatch": {
+            "light": "#42638c",
+            "dark": "#88c0d0"
+          }
+        },
+        {
+          "value": "glacier",
+          "label": {
+            "en": "Glacier",
+            "zh-CN": "冰川青"
+          },
+          "swatch": {
+            "light": "#2c6b6b",
+            "dark": "#8fbcbb"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "info": "#2c6b6b",
+                "link": "#2c6b6b",
+                "link-hover": "#215555",
+                "info-tint": "#e3ecee",
+                "info-tint-hover": "#dae6e8",
+                "focus": "rgb(69 111 111 / 65%)",
+                "edit-ring": "#3d7a7a",
+                "edit-selection": "#b6d2d2",
+                "heat-hue": "#456f6f",
+                "control-on": "#2c6b6b",
+                "switch-on": "#3d8282",
+                "send": "#2c6b6b"
+              }
+            },
+            "dark": {
+              "colors": {
+                "info": "#96c5c4",
+                "link": "#96c5c4",
+                "link-hover": "#b0d6d5",
+                "info-tint": "#36404b",
+                "info-tint-hover": "#3c4854",
+                "focus": "rgb(143 188 187 / 60%)",
+                "edit-ring": "#8fbcbb",
+                "edit-selection": "#516e74",
+                "heat-hue": "#8fbcbb",
+                "control-on": "#7baaa9",
+                "switch-on": "#5d9493",
+                "send": "#539797"
+              }
+            }
+          }
+        },
+        {
+          "value": "aurora",
+          "label": {
+            "en": "Aurora",
+            "zh-CN": "极光紫"
+          },
+          "swatch": {
+            "light": "#6f4d69",
+            "dark": "#d8b1d1"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "info": "#6f4d69",
+                "link": "#6f4d69",
+                "link-hover": "#593b54",
+                "info-tint": "#eae7ef",
+                "info-tint-hover": "#e3dfea",
+                "focus": "rgb(180 142 173 / 75%)",
+                "edit-ring": "#8b6384",
+                "edit-selection": "#d5c2d2",
+                "heat-hue": "#8b6384",
+                "control-on": "#6f4d69",
+                "switch-on": "#8c6585",
+                "send": "#6f4d69"
+              }
+            },
+            "dark": {
+              "colors": {
+                "info": "#d8b1d1",
+                "link": "#d8b1d1",
+                "link-hover": "#e6c9e1",
+                "info-tint": "#3e3e4f",
+                "info-tint-hover": "#48475c",
+                "focus": "rgb(216 177 209 / 60%)",
+                "edit-ring": "#d8b1d1",
+                "edit-selection": "#685870",
+                "heat-hue": "#b48ead",
+                "control-on": "#c299bb",
+                "switch-on": "#af7da8",
+                "send": "#af7da8"
+              }
+            }
+          }
+        },
+        {
+          "value": "amber",
+          "label": {
+            "en": "Amber",
+            "zh-CN": "暖琥珀"
+          },
+          "swatch": {
+            "light": "#9a5641",
+            "dark": "#de947c"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "info": "#8f4e3a",
+                "link": "#8f4e3a",
+                "link-hover": "#753d2c",
+                "info-tint": "#eee9ea",
+                "info-tint-hover": "#e8e0e1",
+                "focus": "rgb(208 135 112 / 75%)",
+                "edit-ring": "#b36750",
+                "edit-selection": "#e2c3b9",
+                "heat-hue": "#d08770",
+                "control-on": "#9a5641",
+                "switch-on": "#b86b53",
+                "send": "#9a5641"
+              }
+            },
+            "dark": {
+              "colors": {
+                "info": "#eda892",
+                "link": "#eda892",
+                "link-hover": "#f5bfa9",
+                "info-tint": "#3c3944",
+                "info-tint-hover": "#44404c",
+                "focus": "rgb(222 148 124 / 60%)",
+                "edit-ring": "#de947c",
+                "edit-selection": "#6e5656",
+                "heat-hue": "#d08770",
+                "control-on": "#de947c",
+                "switch-on": "#ce7559",
+                "send": "#ce7559"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "deep-night",
+      "type": "toggle",
+      "label": {
+        "en": "Deep Polar Night",
+        "zh-CN": "更深的极夜背景"
+      },
+      "description": {
+        "en": "Darken Polar Night surfaces for stronger contrast in dim rooms.",
+        "zh-CN": "加深深色模式下的背景层级，提升暗光环境阅读对比度。"
+      },
+      "default": false,
+      "whenTrue": {
+        "dark": {
+          "colors": {
+            "bg-app": "#242933",
+            "bg-sidebar": "#1e222b",
+            "bg-surface": "#2b303c",
+            "bg-subtle": "#323846",
+            "bg-code-inline": "#323846",
+            "bg-code-block": "#272c37",
+            "bg-hover": "#323846",
+            "bg-selected": "#3b4252",
+            "queue-back": "#242933",
+            "terminal-background": "#1e222b"
+          }
+        }
+      }
+    }
+  ],
+  "light": {
+    "code": "github-light-default",
+    "colors": {
+      "bg-app": "#eceff4",
+      "bg-sidebar": "#e5e9f0",
+      "bg-surface": "#eceff4",
+      "bg-subtle": "#d8dee9",
+      "bg-code-inline": "#d8dee9",
+      "bg-code-block": "#e5e9f0",
+      "bg-hover": "#d8dee9",
+      "bg-selected": "#c9cfda",
+      "queue-back": "#e5e9f0",
+      "border-default": "rgb(46 52 64 / 11.5%)",
+      "border-subtle": "rgb(46 52 64 / 7%)",
+      "border-strong": "rgb(46 52 64 / 20.5%)",
+      "text-primary": "#2e3440",
+      "text-secondary": "#3b4252",
+      "text-tertiary": "#4c566a",
+      "text-placeholder": "#5b6882",
+      "text-disabled": "#8d99af",
+      "icon-default": "#4c566a",
+      "attention": "#9a5641",
+      "attention-dot": "#d08770",
+      "danger": "#9e444e",
+      "success": "#576f41",
+      "merged": "#6f4d69",
+      "info": "#42638c",
+      "warning": "#816424",
+      "link": "#42638c",
+      "link-hover": "#32527a",
+      "danger-tint": "#eae8ed",
+      "danger-border": "#e3d3d8",
+      "success-tint": "#e8ecee",
+      "info-tint": "#e3e8f0",
+      "warning-tint": "#ecedee",
+      "info-tint-hover": "#dfe5ee",
+      "focus": "rgb(94 129 172 / 71.5%)",
+      "selection": "rgb(94 129 172 / 23.5%)",
+      "edit-ring": "#5e81ac",
+      "edit-selection": "#b7c6d9",
+      "primary-from": "#434c5e",
+      "primary-to": "#2e3440",
+      "primary-hover-from": "#4c566a",
+      "primary-hover-to": "#3b4252",
+      "primary-ring": "#2e3440",
+      "primary-highlight": "rgb(255 255 255 / 16%)",
+      "primary-foreground": "#eceff4",
+      "scrollbar-thumb": "rgb(46 52 64 / 23.5%)",
+      "scrim": "rgb(46 52 64 / 10%)",
+      "viewer-scrim": "rgb(46 52 64 / 92%)",
+      "mark": "rgb(235 203 139 / 68%)",
+      "checker": "rgb(46 52 64 / 6.5%)",
+      "agent-opencode": "#768096",
+      "agent-other": "#b2b8c2",
+      "heat-hue": "#5e81ac",
+      "heat-0": "rgb(46 52 64 / 7%)",
+      "context-1": "#5e81ac",
+      "context-2": "#64908f",
+      "context-3": "#b48ead",
+      "context-4": "#d08770",
+      "context-5": "#7c9666",
+      "context-6": "#bf616a",
+      "context-7": "#7b869c",
+      "terminal-background": "#e5e9f0",
+      "terminal-foreground": "#2e3440",
+      "terminal-cursor": "#2e3440",
+      "terminal-selection": "#d8dee9",
+      "ansi-black": "#3b4252",
+      "ansi-red": "#9e444e",
+      "ansi-green": "#576f41",
+      "ansi-yellow": "#816424",
+      "ansi-blue": "#42638c",
+      "ansi-magenta": "#6f4d69",
+      "ansi-cyan": "#456f6f",
+      "ansi-white": "#4c566a",
+      "ansi-bright-black": "#616e88",
+      "ansi-bright-red": "#bf616a",
+      "ansi-bright-green": "#a3be8c",
+      "ansi-bright-yellow": "#ebcb8b",
+      "ansi-bright-blue": "#81a1c1",
+      "ansi-bright-magenta": "#b48ead",
+      "ansi-bright-cyan": "#88c0d0",
+      "ansi-bright-white": "#9aa5bb"
+    }
+  },
+  "dark": {
+    "code": "nord",
+    "colors": {
+      "bg-app": "#2e3440",
+      "bg-sidebar": "#292e3a",
+      "bg-surface": "#353b49",
+      "bg-subtle": "#3b4252",
+      "bg-code-inline": "#3b4252",
+      "bg-code-block": "#323845",
+      "bg-hover": "#3b4252",
+      "bg-selected": "#434c5e",
+      "queue-back": "#2e3440",
+      "border-default": "rgb(236 239 244 / 9.5%)",
+      "border-subtle": "rgb(236 239 244 / 6%)",
+      "border-strong": "rgb(236 239 244 / 16%)",
+      "text-primary": "#eceff4",
+      "text-secondary": "#d8dee9",
+      "text-tertiary": "#aaafba",
+      "text-placeholder": "#a1a6b0",
+      "text-disabled": "#616e88",
+      "icon-default": "#aaafba",
+      "attention": "#de947c",
+      "attention-dot": "#d08770",
+      "danger": "#f6939a",
+      "success": "#a3be8c",
+      "merged": "#d8b1d1",
+      "info": "#88c0d0",
+      "warning": "#ebcb8b",
+      "link": "#88c0d0",
+      "link-hover": "#88c0d0",
+      "danger-tint": "#3c3d4b",
+      "danger-border": "#564451",
+      "success-tint": "#3c434d",
+      "info-tint": "#3a4351",
+      "warning-tint": "#40444d",
+      "info-tint-hover": "#3e4a58",
+      "focus": "rgb(136 192 208 / 60%)",
+      "selection": "rgb(136 192 208 / 25.5%)",
+      "edit-ring": "#88c0d0",
+      "edit-selection": "#556f7e",
+      "primary-from": "#f5f8fd",
+      "primary-to": "#d8dee9",
+      "primary-hover-from": "#ffffff",
+      "primary-hover-to": "#e5e9f0",
+      "primary-ring": "#d0d2d7",
+      "primary-highlight": "rgb(255 255 255 / 70%)",
+      "primary-foreground": "#2e3440",
+      "control-on": "#88c0d0",
+      "switch-on": "#6da8c4",
+      "send": "#5494b9",
+      "scrollbar-thumb": "rgb(236 239 244 / 22%)",
+      "scrim": "rgb(46 52 64 / 10%)",
+      "viewer-scrim": "rgb(46 52 64 / 92%)",
+      "mark": "rgb(235 203 139 / 31%)",
+      "checker": "rgb(236 239 244 / 6.5%)",
+      "agent-opencode": "#9fa5af",
+      "agent-other": "#4c566a",
+      "heat-hue": "#88c0d0",
+      "heat-0": "rgb(236 239 244 / 6.5%)",
+      "context-1": "#81a1c1",
+      "context-2": "#8fbcbb",
+      "context-3": "#b48ead",
+      "context-4": "#ebcb8b",
+      "context-5": "#a3be8c",
+      "context-6": "#bf616a",
+      "context-7": "#8d929d",
+      "terminal-background": "#292e3a",
+      "terminal-foreground": "#d8dee9",
+      "terminal-cursor": "#d8dee9",
+      "terminal-selection": "#4c566a",
+      "ansi-black": "#3b4252",
+      "ansi-red": "#bf616a",
+      "ansi-green": "#a3be8c",
+      "ansi-yellow": "#ebcb8b",
+      "ansi-blue": "#81a1c1",
+      "ansi-magenta": "#b48ead",
+      "ansi-cyan": "#88c0d0",
+      "ansi-white": "#e5e9f0",
+      "ansi-bright-black": "#4c566a",
+      "ansi-bright-red": "#bf616a",
+      "ansi-bright-green": "#a3be8c",
+      "ansi-bright-yellow": "#ebcb8b",
+      "ansi-bright-blue": "#81a1c1",
+      "ansi-bright-magenta": "#b48ead",
+      "ansi-bright-cyan": "#8fbcbb",
+      "ansi-bright-white": "#eceff4"
+    }
+  }
+}

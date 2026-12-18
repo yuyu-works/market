@@ -1,0 +1,477 @@
+{
+  "kettuTheme": 2,
+  "name": "Vesper",
+  "author": "Rauno Freiberg (adapted for Kettu)",
+  "version": "1.0.1",
+  "license": "MIT",
+  "description": "Pure neutral #101010 dark and warm alabaster light theme inspired by Rauno Freiberg's Vesper. Full 113-token coverage with Peach, Mint, and Orchid accents, OLED to Soft dark canvases, calm semantics, matched syntax colors, and a 16-color terminal.",
+  "options": [
+    {
+      "id": "accent",
+      "type": "choice",
+      "label": {
+        "en": "Accent color",
+        "zh-CN": "强调色"
+      },
+      "description": {
+        "en": "Switch primary buttons, focus rings, and active controls across Vesper's signature palette.",
+        "zh-CN": "在 Vesper 标志性三色之间切换主按钮、聚焦边框与激活控件的强调色。"
+      },
+      "default": "peach",
+      "choices": [
+        {
+          "value": "peach",
+          "label": {
+            "en": "Peach",
+            "zh-CN": "暖桃橙"
+          },
+          "swatch": {
+            "light": "#a35216",
+            "dark": "#ffc799"
+          }
+        },
+        {
+          "value": "mint",
+          "label": {
+            "en": "Mint",
+            "zh-CN": "薄荷青"
+          },
+          "swatch": {
+            "light": "#0d6b58",
+            "dark": "#99ffe4"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "attention": "#0d6b58",
+                "attention-dot": "#0f7e68",
+                "focus": "rgb(13 107 88 / 38%)",
+                "selection": "rgb(15 126 104 / 20%)",
+                "edit-ring": "#0d6b58",
+                "edit-selection": "#c4ebe2",
+                "primary-from": "#0d6b58",
+                "primary-to": "#0d6b58",
+                "primary-hover-from": "#0a5949",
+                "primary-hover-to": "#0a5949",
+                "primary-ring": "#0d6b58",
+                "switch-on": "#0d6b58",
+                "control-on": "#0d6b58",
+                "send": "#0d6b58",
+                "heat-hue": "#0f7e68",
+                "terminal-cursor": "#0d6b58",
+                "terminal-selection": "rgb(15 126 104 / 22%)"
+              }
+            },
+            "dark": {
+              "colors": {
+                "attention": "#99ffe4",
+                "attention-dot": "#99ffe4",
+                "focus": "rgb(153 255 228 / 38%)",
+                "selection": "rgb(153 255 228 / 24%)",
+                "edit-ring": "#99ffe4",
+                "edit-selection": "#264a42",
+                "primary-from": "#99ffe4",
+                "primary-to": "#99ffe4",
+                "primary-hover-from": "#b3ffeb",
+                "primary-hover-to": "#b3ffeb",
+                "primary-ring": "#99ffe4",
+                "switch-on": "#99ffe4",
+                "control-on": "#99ffe4",
+                "send": "#148872",
+                "heat-hue": "#99ffe4",
+                "terminal-cursor": "#99ffe4",
+                "terminal-selection": "rgb(153 255 228 / 24%)"
+              }
+            }
+          }
+        },
+        {
+          "value": "orchid",
+          "label": {
+            "en": "Orchid",
+            "zh-CN": "浅粉紫"
+          },
+          "swatch": {
+            "light": "#872b8f",
+            "dark": "#fbadff"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "attention": "#872b8f",
+                "attention-dot": "#9e36a8",
+                "focus": "rgb(135 43 143 / 38%)",
+                "selection": "rgb(158 54 168 / 18%)",
+                "edit-ring": "#872b8f",
+                "edit-selection": "#ebd2ee",
+                "primary-from": "#872b8f",
+                "primary-to": "#872b8f",
+                "primary-hover-from": "#722279",
+                "primary-hover-to": "#722279",
+                "primary-ring": "#872b8f",
+                "switch-on": "#872b8f",
+                "control-on": "#872b8f",
+                "send": "#872b8f",
+                "heat-hue": "#9e36a8",
+                "terminal-cursor": "#872b8f",
+                "terminal-selection": "rgb(158 54 168 / 20%)"
+              }
+            },
+            "dark": {
+              "colors": {
+                "attention": "#fbadff",
+                "attention-dot": "#fbadff",
+                "focus": "rgb(251 173 255 / 38%)",
+                "selection": "rgb(251 173 255 / 24%)",
+                "edit-ring": "#fbadff",
+                "edit-selection": "#4b324e",
+                "primary-from": "#fbadff",
+                "primary-to": "#fbadff",
+                "primary-hover-from": "#fcc4ff",
+                "primary-hover-to": "#fcc4ff",
+                "primary-ring": "#fbadff",
+                "switch-on": "#fbadff",
+                "control-on": "#fbadff",
+                "send": "#a64fae",
+                "heat-hue": "#fbadff",
+                "terminal-cursor": "#fbadff",
+                "terminal-selection": "rgb(251 173 255 / 24%)"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "dark-canvas",
+      "type": "choice",
+      "label": {
+        "en": "Dark canvas",
+        "zh-CN": "深色画布"
+      },
+      "description": {
+        "en": "Tune dark-mode surface elevation from classic #101010 Vesper to OLED black or soft charcoal.",
+        "zh-CN": "调节深色模式背景深浅，在经典 #101010、深邃纯黑与柔和炭灰之间切换。"
+      },
+      "default": "vesper",
+      "choices": [
+        {
+          "value": "vesper",
+          "label": {
+            "en": "Vesper",
+            "zh-CN": "原版中性黑"
+          },
+          "swatch": {
+            "light": "#faf9f7",
+            "dark": "#101010"
+          }
+        },
+        {
+          "value": "oled",
+          "label": {
+            "en": "OLED",
+            "zh-CN": "深邃纯黑"
+          },
+          "swatch": {
+            "light": "#faf9f7",
+            "dark": "#080808"
+          },
+          "patch": {
+            "dark": {
+              "colors": {
+                "bg-app": "#080808",
+                "bg-sidebar": "#0f0f0f",
+                "bg-surface": "#141414",
+                "bg-subtle": "#1a1a1a",
+                "bg-code-inline": "#1a1a1a",
+                "bg-code-block": "#141414",
+                "bg-hover": "#1a1a1a",
+                "bg-selected": "#222222",
+                "bg-raised": "#1a1a1a",
+                "queue-back": "#080808",
+                "toast": "#141414",
+                "primary-foreground": "#080808",
+                "switch-thumb": "#080808",
+                "terminal-background": "#080808"
+              }
+            }
+          }
+        },
+        {
+          "value": "soft",
+          "label": {
+            "en": "Soft",
+            "zh-CN": "柔和炭灰"
+          },
+          "swatch": {
+            "light": "#faf9f7",
+            "dark": "#161616"
+          },
+          "patch": {
+            "dark": {
+              "colors": {
+                "bg-app": "#161616",
+                "bg-sidebar": "#1c1c1c",
+                "bg-surface": "#212121",
+                "bg-subtle": "#272727",
+                "bg-code-inline": "#272727",
+                "bg-code-block": "#242424",
+                "bg-hover": "#272727",
+                "bg-selected": "#303030",
+                "bg-raised": "#272727",
+                "queue-back": "#161616",
+                "text-tertiary": "#969696",
+                "text-placeholder": "#8e8e8e",
+                "danger": "#ec6a6a",
+                "danger-tint": "#2c1d1d",
+                "success-tint": "#1d281b",
+                "info-tint": "#1d262f",
+                "warning-tint": "#2b2519",
+                "info-tint-hover": "#232f3b",
+                "toast": "#212121",
+                "terminal-background": "#161616"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "light": {
+    "code": "assets/code-vesper-light.json",
+    "colors": {
+      "bg-app": "#faf9f7",
+      "bg-sidebar": "#f2f0ec",
+      "bg-surface": "#ffffff",
+      "bg-subtle": "#eae7e1",
+      "bg-code-inline": "#efeae2",
+      "bg-code-block": "#f2f0ec",
+      "bg-hover": "#e6e2db",
+      "bg-selected": "#dcd7ce",
+      "bg-raised": "#ffffff",
+      "queue-back": "#f2f0ec",
+      "border-default": "rgb(22 22 22 / 11%)",
+      "border-subtle": "rgb(22 22 22 / 6.5%)",
+      "border-strong": "rgb(22 22 22 / 20%)",
+      "text-primary": "#161616",
+      "text-secondary": "#3b3a38",
+      "text-tertiary": "#55534f",
+      "text-placeholder": "#63605b",
+      "text-disabled": "#8f8b84",
+      "icon-default": "#55534f",
+      "attention": "#9a4e16",
+      "attention-dot": "#c2621d",
+      "danger": "#b4231e",
+      "success": "#2e6b21",
+      "merged": "#7e2885",
+      "info": "#1d588e",
+      "warning": "#875800",
+      "link": "#1d588e",
+      "link-hover": "#15416b",
+      "danger-tint": "#f8eceb",
+      "danger-border": "#e5c1be",
+      "success-tint": "#ebf3e8",
+      "info-tint": "#e9f0f6",
+      "warning-tint": "#f7f1e1",
+      "info-tint-hover": "#dee8f1",
+      "focus": "rgb(154 78 22 / 38%)",
+      "selection": "rgb(194 98 29 / 20%)",
+      "edit-ring": "#9a4e16",
+      "edit-selection": "#f2d6be",
+      "primary-from": "#a35216",
+      "primary-to": "#a35216",
+      "primary-hover-from": "#8d4511",
+      "primary-hover-to": "#8d4511",
+      "primary-ring": "#a35216",
+      "primary-highlight": "transparent",
+      "primary-foreground": "#ffffff",
+      "switch-on": "#a35216",
+      "switch-thumb": "#ffffff",
+      "track": "#d8d3ca",
+      "control-on": "#9a4e16",
+      "send": "#a35216",
+      "scrollbar-thumb": "rgb(22 22 22 / 20%)",
+      "scrim": "rgb(16 16 16 / 28%)",
+      "viewer-scrim": "rgb(16 16 16 / 92%)",
+      "toast": "#161616",
+      "toast-foreground": "#ffffff",
+      "toast-success": "#7aae66",
+      "toast-warning": "#f3c949",
+      "toast-info": "#6a9fcb",
+      "toast-muted": "#8e8e8e",
+      "mark": "rgb(234 179 8 / 32%)",
+      "checker": "rgb(22 22 22 / 6%)",
+      "agent-opencode": "#55534f",
+      "agent-pi": "#9a4e16",
+      "agent-other": "#8f8b84",
+      "heat-hue": "#b86424",
+      "heat-0": "rgb(22 22 22 / 6%)",
+      "context-1": "#1d4ed8",
+      "context-2": "#b45309",
+      "context-3": "#15803d",
+      "context-4": "#7e22ce",
+      "context-5": "#be123c",
+      "context-6": "#0369a1",
+      "context-7": "#6e6b66",
+      "limit-ok": "#2e6b21",
+      "limit-warn": "#875800",
+      "limit-bad": "#b4231e",
+      "usage-green": "#2e6b21",
+      "usage-blue": "#1d4ed8",
+      "usage-orange": "#b86424",
+      "usage-red": "#b4231e",
+      "syntax-keyword": "#872b8f",
+      "syntax-string": "#0d6b58",
+      "syntax-number": "#9a4e16",
+      "syntax-function": "#9a4e16",
+      "syntax-type": "#854e08",
+      "syntax-comment": "#73706a",
+      "diff-add": "rgb(102 232 123 / 12%)",
+      "diff-add-word": "rgb(102 232 123 / 22%)",
+      "diff-del": "rgb(245 145 130 / 20%)",
+      "diff-del-word": "rgb(245 145 130 / 25%)",
+      "code-success": "#0d6b58",
+      "code-danger": "#b4231e",
+      "code-inline": "#8a4412",
+      "terminal-background": "#f2f0ec",
+      "terminal-foreground": "#161616",
+      "terminal-cursor": "#9a4e16",
+      "terminal-selection": "rgb(194 98 29 / 22%)",
+      "ansi-black": "#161616",
+      "ansi-red": "#b4231e",
+      "ansi-green": "#2e6b21",
+      "ansi-yellow": "#875800",
+      "ansi-blue": "#1d588e",
+      "ansi-magenta": "#872b8f",
+      "ansi-cyan": "#0d6b58",
+      "ansi-white": "#6e6b66",
+      "ansi-bright-black": "#55534f",
+      "ansi-bright-red": "#cc2e28",
+      "ansi-bright-green": "#13806a",
+      "ansi-bright-yellow": "#a16a06",
+      "ansi-bright-blue": "#266cad",
+      "ansi-bright-magenta": "#9e36a8",
+      "ansi-bright-cyan": "#16808a",
+      "ansi-bright-white": "#161616"
+    }
+  },
+  "dark": {
+    "code": "assets/code-vesper-dark.json",
+    "colors": {
+      "bg-app": "#101010",
+      "bg-sidebar": "#1a1a1a",
+      "bg-surface": "#1d1d1d",
+      "bg-subtle": "#222222",
+      "bg-code-inline": "#222222",
+      "bg-code-block": "#222222",
+      "bg-hover": "#222222",
+      "bg-selected": "#272727",
+      "bg-raised": "#222222",
+      "queue-back": "#101010",
+      "border-default": "rgb(255 255 255 / 8%)",
+      "border-subtle": "rgb(255 255 255 / 6%)",
+      "border-strong": "rgb(255 255 255 / 12%)",
+      "text-primary": "#ffffff",
+      "text-secondary": "#bebebe",
+      "text-tertiary": "#8e8e8e",
+      "text-placeholder": "#848484",
+      "text-disabled": "#686868",
+      "icon-default": "#8e8e8e",
+      "attention": "#ffc799",
+      "attention-dot": "#ffc799",
+      "danger": "#e65e5e",
+      "success": "#7aae66",
+      "merged": "#c084fc",
+      "info": "#6a9fcb",
+      "warning": "#f3c949",
+      "link": "#6a9fcb",
+      "link-hover": "#8bb8dc",
+      "danger-tint": "#261818",
+      "danger-border": "#4f2a2a",
+      "success-tint": "#172215",
+      "info-tint": "#172028",
+      "warning-tint": "#252014",
+      "info-tint-hover": "#1d2833",
+      "focus": "rgb(255 199 153 / 38%)",
+      "selection": "rgb(255 199 153 / 26%)",
+      "edit-ring": "#ffc799",
+      "edit-selection": "#4e4034",
+      "primary-from": "#ffc799",
+      "primary-to": "#ffc799",
+      "primary-hover-from": "#ffd1ab",
+      "primary-hover-to": "#ffd1ab",
+      "primary-ring": "#ffc799",
+      "primary-highlight": "transparent",
+      "primary-foreground": "#101010",
+      "switch-on": "#ffc799",
+      "switch-thumb": "#101010",
+      "track": "#2f2f2f",
+      "control-on": "#ffc799",
+      "send": "#b86424",
+      "scrollbar-thumb": "rgb(255 255 255 / 18%)",
+      "scrim": "rgb(0 0 0 / 64%)",
+      "viewer-scrim": "rgb(10 10 10 / 92%)",
+      "toast": "#1d1d1d",
+      "toast-foreground": "#ffffff",
+      "toast-success": "#7aae66",
+      "toast-warning": "#f3c949",
+      "toast-info": "#6a9fcb",
+      "toast-muted": "#8e8e8e",
+      "mark": "rgb(234 179 8 / 35%)",
+      "checker": "rgb(255 255 255 / 6%)",
+      "agent-opencode": "#a0a0a0",
+      "agent-pi": "#ffc799",
+      "agent-other": "#686868",
+      "heat-hue": "#ffc799",
+      "heat-0": "rgb(255 255 255 / 6%)",
+      "context-1": "#60a5fa",
+      "context-2": "#fbbf24",
+      "context-3": "#34d399",
+      "context-4": "#c084fc",
+      "context-5": "#fb7185",
+      "context-6": "#38bdf8",
+      "context-7": "#8e8e8e",
+      "limit-ok": "#7aae66",
+      "limit-warn": "#f3c949",
+      "limit-bad": "#e65e5e",
+      "usage-green": "#7aae66",
+      "usage-blue": "#60a5fa",
+      "usage-orange": "#ffc799",
+      "usage-red": "#e65e5e",
+      "syntax-keyword": "#fbadff",
+      "syntax-string": "#99ffe4",
+      "syntax-number": "#ffc799",
+      "syntax-function": "#ffc799",
+      "syntax-type": "#ffc799",
+      "syntax-comment": "#7c7c7c",
+      "diff-add": "rgb(30 134 56 / 16%)",
+      "diff-add-word": "rgb(30 134 56 / 24%)",
+      "diff-del": "rgb(255 0 0 / 12%)",
+      "diff-del-word": "rgb(255 0 0 / 20%)",
+      "code-success": "#99ffe4",
+      "code-danger": "#f85149",
+      "code-inline": "#d5c2b2",
+      "terminal-background": "#101010",
+      "terminal-foreground": "#ffffff",
+      "terminal-cursor": "#ffc799",
+      "terminal-selection": "rgb(255 199 153 / 26%)",
+      "ansi-black": "#272727",
+      "ansi-red": "#f85149",
+      "ansi-green": "#7aae66",
+      "ansi-yellow": "#ffc799",
+      "ansi-blue": "#6a9fcb",
+      "ansi-magenta": "#fbadff",
+      "ansi-cyan": "#99ffe4",
+      "ansi-white": "#bebebe",
+      "ansi-bright-black": "#7c7c7c",
+      "ansi-bright-red": "#ff8080",
+      "ansi-bright-green": "#99ffe4",
+      "ansi-bright-yellow": "#ffd9b8",
+      "ansi-bright-blue": "#8ec0e6",
+      "ansi-bright-magenta": "#fcc7ff",
+      "ansi-bright-cyan": "#b8ffec",
+      "ansi-bright-white": "#ffffff"
+    }
+  },
+  "notice": "MIT License Copyright (c) 2023 Rauno Freiberg (Vesper). Copyright (c) 2026 matrixc7 (theme package) Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+}

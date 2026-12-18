@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 228"><rect width="620" height="228" fill="#6f7a70"/>
+  <g transform="translate(20,24)">
+    <rect width="280" height="180" rx="12" fill="#dee0e2" stroke="#0f171f24"/>
+    <rect x="0.5" y="0.5" width="279" height="26" rx="12" fill="#e2e4e6"/>
+    <rect x="0.5" y="14" width="279" height="13" fill="#e2e4e6"/>
+    <circle cx="16" cy="13.5" r="3.5" fill="#707478"/>
+    <rect x="28" y="10" width="52" height="7" rx="3.5" fill="#484a4b" opacity="0.75"/>
+    <rect x="1" y="27" width="76" height="152" fill="#cfd1d3"/>
+    <rect x="10" y="42" width="58" height="10" rx="5" fill="#0f171f10"/>
+    <rect x="10" y="60" width="48" height="8" rx="4" fill="#505253" opacity="0.5"/>
+    <rect x="90" y="42" width="120" height="18" rx="8" fill="#cecfd1"/>
+    <rect x="90" y="70" width="160" height="7" rx="3.5" fill="#484a4b" opacity="0.55"/>
+    <rect x="90" y="84" width="140" height="7" rx="3.5" fill="#484a4b" opacity="0.55"/>
+    <rect x="90" y="102" width="176" height="42" rx="7" fill="#d7d9db" stroke="#0f171f13"/>
+    <rect x="100" y="112" width="70" height="6" rx="3" fill="#2c6671" opacity="0.9"/>
+    <rect x="100" y="126" width="110" height="6" rx="3" fill="#3f6653" opacity="0.8"/>
+    <rect x="90" y="152" width="176" height="20" rx="10" fill="#e7e9ea" stroke="#0f171f24"/>
+    <circle cx="254" cy="162" r="7" fill="#818589"/>
+  </g>
+  <g transform="translate(320,24)">
+    <rect width="280" height="180" rx="12" fill="#2d2e2f" stroke="#dbe6f222"/>
+    <rect x="0.5" y="0.5" width="279" height="26" rx="12" fill="#38393b"/>
+    <rect x="0.5" y="14" width="279" height="13" fill="#38393b"/>
+    <circle cx="16" cy="13.5" r="3.5" fill="#aeb1b6"/>
+    <rect x="28" y="10" width="52" height="7" rx="3.5" fill="#cbced0" opacity="0.75"/>
+    <rect x="1" y="27" width="76" height="152" fill="#212324"/>
+    <rect x="10" y="42" width="58" height="10" rx="5" fill="#dbe6f212"/>
+    <rect x="10" y="60" width="48" height="8" rx="4" fill="#b8bbbd" opacity="0.5"/>
+    <rect x="90" y="42" width="120" height="18" rx="8" fill="#4a4b4d"/>
+    <rect x="90" y="70" width="160" height="7" rx="3.5" fill="#cbced0" opacity="0.55"/>
+    <rect x="90" y="84" width="140" height="7" rx="3.5" fill="#cbced0" opacity="0.55"/>
+    <rect x="90" y="102" width="176" height="42" rx="7" fill="#2b2c2d" stroke="#dbe6f212"/>
+    <rect x="100" y="112" width="70" height="6" rx="3" fill="#669faa" opacity="0.9"/>
+    <rect x="100" y="126" width="110" height="6" rx="3" fill="#749f88" opacity="0.8"/>
+    <rect x="90" y="152" width="176" height="20" rx="10" fill="#343536" stroke="#dbe6f222"/>
+    <circle cx="254" cy="162" r="7" fill="#8d9195"/>
+  </g><text x="20" y="16" font-family="-apple-system,PingFang SC,sans-serif" font-size="11" fill="#fff" opacity="0.9">石墨 · shi-mo</text></svg>

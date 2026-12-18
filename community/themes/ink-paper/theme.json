@@ -1,0 +1,493 @@
+{
+  "kettuTheme": 2,
+  "name": "Ink & Paper",
+  "author": "Oct1AtJoe",
+  "version": "1.0.12",
+  "license": "MIT",
+  "description": "墨韵：宣纸浅色与松烟墨深色主题，朱砂点睛，衬线正文与水墨背景。 Rice-paper light and pine-soot ink dark themes with cinnabar accents, serif prose.",
+  "options": [
+    {
+      "id": "prose-serif",
+      "type": "toggle",
+      "label": {
+        "en": "Serif prose",
+        "zh-CN": "正文衬线"
+      },
+      "description": {
+        "en": "Set replies and headings in Source Serif; turn off for Inter.",
+        "zh-CN": "对话正文与标题使用 Source Serif 衬线字体，关闭后恢复 Inter。"
+      },
+      "default": true,
+      "whenFalse": {
+        "fonts": {
+          "prose": "inter",
+          "heading": "inter"
+        }
+      }
+    },
+    {
+      "id": "composer-style",
+      "type": "choice",
+      "label": {
+        "en": "Composer layout",
+        "zh-CN": "输入框布局"
+      },
+      "description": {
+        "en": "Choose the shape and framing of the message composer.",
+        "zh-CN": "切换输入框的形状、边框与阴影，布局本身不变。"
+      },
+      "default": "classic",
+      "choices": [
+        {
+          "value": "classic",
+          "label": {
+            "en": "Classic card",
+            "zh-CN": "经典卡片"
+          },
+          "swatch": {
+            "light": "#fbf7ec",
+            "dark": "#211b16"
+          },
+          "patch": {
+            "tokens": {
+              "composer-radius": 14,
+              "composer-border-width": 1,
+              "composer-min": 56,
+              "composer-shadow": "0 0 0 1px rgb(169 142 104 / 18%), 0 2px 6px -2px rgb(42 33 24 / 12%)"
+            }
+          }
+        },
+        {
+          "value": "bound",
+          "label": {
+            "en": "Thread-bound frame",
+            "zh-CN": "线装方框"
+          },
+          "swatch": {
+            "light": "#e6d7bb",
+            "dark": "#46382c"
+          },
+          "patch": {
+            "tokens": {
+              "composer-radius": 2,
+              "composer-border-width": 1.5,
+              "composer-min": 56,
+              "composer-shadow": "none"
+            },
+            "light": {
+              "colors": {
+                "composer-border": "#a98e68"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-border": "#7d6650"
+              }
+            }
+          }
+        },
+        {
+          "value": "pill",
+          "label": {
+            "en": "Floating pill",
+            "zh-CN": "悬浮药丸"
+          },
+          "swatch": {
+            "light": "#fffaf0",
+            "dark": "#2a221b"
+          },
+          "patch": {
+            "tokens": {
+              "composer-radius": 32,
+              "composer-border-width": 0,
+              "composer-min": 60,
+              "composer-shadow": "0 10px 24px -14px rgb(42 33 24 / 35%), 0 2px 4px -2px rgb(42 33 24 / 12%)"
+            },
+            "dark": {
+              "tokens": {
+                "composer-shadow": "0 12px 28px -14px rgb(0 0 0 / 65%), 0 0 0 1px rgb(237 226 207 / 8%)"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "density",
+      "type": "choice",
+      "label": {
+        "en": "Interface density",
+        "zh-CN": "界面密度"
+      },
+      "description": {
+        "en": "Relaxed spacing or a tighter, more compact workspace.",
+        "zh-CN": "舒展留白或更紧凑的行高与间距。"
+      },
+      "default": "relaxed",
+      "choices": [
+        {
+          "value": "relaxed",
+          "label": {
+            "en": "Relaxed",
+            "zh-CN": "舒展"
+          },
+          "patch": {
+            "tokens": {
+              "spacing-scale": 1,
+              "row-height": 32,
+              "sidebar-row-height": 30
+            }
+          }
+        },
+        {
+          "value": "compact",
+          "label": {
+            "en": "Compact",
+            "zh-CN": "紧凑"
+          },
+          "patch": {
+            "tokens": {
+              "spacing-scale": 0.86,
+              "row-height": 28,
+              "sidebar-row-height": 26,
+              "control-height": 26,
+              "button-height": 30
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "paper-dim",
+      "type": "range",
+      "label": {
+        "en": "Paper grain veil",
+        "zh-CN": "纸纹遮罩"
+      },
+      "description": {
+        "en": "Lower reveals more rice-paper fiber grain in the conversation area; higher brings the paper closer to a plain sheet with crisper text.",
+        "zh-CN": "调低透出更多对话区宣纸纤维纹理；调高更接近纯纸色、文字更清晰。"
+      },
+      "default": 0.84,
+      "min": 0.84,
+      "max": 1,
+      "step": 0.01,
+      "unit": "%",
+      "target": "backgrounds.thread.overlayOpacity"
+    },
+    {
+      "id": "ink-backdrop",
+      "type": "toggle",
+      "label": {
+        "en": "Ink-wash backdrops",
+        "zh-CN": "水墨背景"
+      },
+      "description": {
+        "en": "Show paper grain and distant ink-wash hills behind the interface.",
+        "zh-CN": "显示宣纸纹理与淡墨远山背景，关闭后回到纯色底。"
+      },
+      "default": true,
+      "whenFalse": {
+        "light": {
+          "backgrounds": {
+            "window": null,
+            "thread": null,
+            "sidebar": null
+          }
+        },
+        "dark": {
+          "backgrounds": {
+            "window": null,
+            "thread": null,
+            "sidebar": null
+          }
+        }
+      }
+    }
+  ],
+  "fonts": {
+    "ui": "inter",
+    "prose": "source-serif-4",
+    "code": "jetbrains-mono",
+    "heading": "source-serif-4"
+  },
+  "tokens": {
+    "radius": 5,
+    "radius-card": 8,
+    "line-height-prose": 1.78,
+    "line-height-ui": 1.45,
+    "letter-spacing-heading": 0.01,
+    "letter-spacing-title": 0.02,
+    "composer-radius": 14,
+    "composer-border-width": 1,
+    "composer-min": 56,
+    "composer-shadow": "0 0 0 1px rgb(169 142 104 / 18%), 0 2px 6px -2px rgb(42 33 24 / 12%)",
+    "message-user-radius": 8,
+    "message-user-border-width": 1,
+    "code-block-radius": 6,
+    "code-block-border-width": 1,
+    "button-radius": 6,
+    "sidebar-item-radius": 6,
+    "motion-scale": 0.8
+  },
+  "icons": {
+    "files": {
+      "default": "assets/icons/file-default.svg",
+      "ts": "assets/icons/file-code.svg",
+      "tsx": "assets/icons/file-code.svg",
+      "js": "assets/icons/file-code.svg",
+      "jsx": "assets/icons/file-code.svg",
+      "mjs": "assets/icons/file-code.svg",
+      "cjs": "assets/icons/file-code.svg",
+      "rs": "assets/icons/file-code.svg",
+      "go": "assets/icons/file-code.svg",
+      "json": "assets/icons/file-json.svg",
+      "md": "assets/icons/file-markdown.svg",
+      "mdx": "assets/icons/file-markdown.svg",
+      "css": "assets/icons/file-style.svg",
+      "scss": "assets/icons/file-style.svg",
+      "less": "assets/icons/file-style.svg",
+      "html": "assets/icons/file-web.svg",
+      "htm": "assets/icons/file-web.svg",
+      "vue": "assets/icons/file-web.svg",
+      "svelte": "assets/icons/file-web.svg",
+      "svg": "assets/icons/file-image.svg",
+      "png": "assets/icons/file-image.svg",
+      "jpg": "assets/icons/file-image.svg",
+      "jpeg": "assets/icons/file-image.svg",
+      "webp": "assets/icons/file-image.svg",
+      "gif": "assets/icons/file-image.svg",
+      "yml": "assets/icons/file-config.svg",
+      "yaml": "assets/icons/file-config.svg",
+      "toml": "assets/icons/file-config.svg",
+      "sh": "assets/icons/file-config.svg"
+    },
+    "folders": {
+      "default": "assets/icons/folder.svg",
+      "open": "assets/icons/folder-open.svg"
+    }
+  },
+  "light": {
+    "backgrounds": {
+      "window": {
+        "src": "assets/paper-grain-light.png",
+        "fit": "tile",
+        "position": "top left",
+        "opacity": 0.5,
+        "overlay": "#f6f0e2",
+        "overlayOpacity": 0.9
+      },
+      "thread": {
+        "src": "assets/paper-grain-light.png",
+        "fit": "tile",
+        "position": "top left",
+        "opacity": 0.5,
+        "overlay": "#f6f0e2",
+        "overlayOpacity": 0.84
+      },
+      "sidebar": {
+        "src": "assets/paper-grain-light.png",
+        "fit": "tile",
+        "position": "top left",
+        "opacity": 0.4,
+        "overlay": "#efe6d2",
+        "overlayOpacity": 0.86
+      }
+    },
+    "colors": {
+      "bg-app": "#f6f0e2",
+      "bg-sidebar": "#efe6d2",
+      "bg-surface": "#fbf7ec",
+      "bg-subtle": "#f0e8d6",
+      "bg-hover": "#e8dcc3",
+      "bg-selected": "#ddd0b3",
+      "bg-raised": "#fffaf0",
+      "bg-code-inline": "#eadfc9",
+      "bg-code-block": "#f1e9d8",
+      "text-primary": "#211a14",
+      "text-secondary": "#4a3a2c",
+      "text-tertiary": "#5f4c3b",
+      "text-placeholder": "#705c48",
+      "text-disabled": "#8a7460",
+      "icon-default": "#554331",
+      "border-default": "#cdbb9e",
+      "border-subtle": "#e0d2b8",
+      "border-strong": "#a98e68",
+      "primary-from": "#9c2f1f",
+      "primary-to": "#842517",
+      "primary-hover-from": "#842517",
+      "primary-hover-to": "#6e1e12",
+      "primary-foreground": "#fff8ec",
+      "primary-ring": "#c98a74",
+      "primary-highlight": "#e8c9bf",
+      "focus": "#9c2f1f",
+      "attention": "#9c2f1f",
+      "attention-dot": "#b03a24",
+      "link": "#8f2a1a",
+      "link-hover": "#6e1e12",
+      "danger": "#a62626",
+      "danger-tint": "#f7e0d8",
+      "danger-border": "#e3b3a4",
+      "success": "#2b6a44",
+      "success-tint": "#e3efdf",
+      "warning": "#8a5300",
+      "warning-tint": "#f7ead1",
+      "info": "#285f86",
+      "info-tint": "#e1ebf2",
+      "info-tint-hover": "#d5e4ef",
+      "merged": "#6a4570",
+      "selection": "#e3d2b3",
+      "edit-ring": "#9c2f1f",
+      "edit-selection": "#f0d9c4",
+      "switch-on": "#9c2f1f",
+      "switch-thumb": "#fff8ec",
+      "track": "#d9c9ae",
+      "control-on": "#9c2f1f",
+      "send": "#9c2f1f",
+      "scrollbar-thumb": "#b9a688",
+      "scrim": "rgb(42 33 24 / 32%)",
+      "viewer-scrim": "rgb(20 16 12 / 92%)",
+      "toast": "#2a2118",
+      "toast-foreground": "#f8f1e2",
+      "tooltip-bg": "#2a2118",
+      "tooltip-fg": "#f8f1e2",
+      "tooltip-border": "#4a3a2c",
+      "mark": "#f3dfa8",
+      "checker": "#e6dbc6",
+      "code-inline": "#8f2a1a",
+      "syntax-keyword": "#9c2f1f",
+      "syntax-string": "#3d6b45",
+      "syntax-number": "#7a4a00",
+      "syntax-function": "#2c5c7a",
+      "syntax-type": "#6a4570",
+      "syntax-comment": "#7b6854",
+      "diff-add": "#dcecd8",
+      "diff-add-word": "#bfe0b8",
+      "diff-del": "#f6ded8",
+      "diff-del-word": "#efc3ba",
+      "code-success": "#2b6a44",
+      "code-danger": "#a62626",
+      "message-user-bg": "#efe1c8",
+      "message-user-fg": "#211a14",
+      "message-user-border": "#d6c3a3",
+      "composer-bg": "#fbf7ec",
+      "composer-border": "#cebb9d",
+      "composer-fg": "#211a14",
+      "composer-tray-bg": "#f0e8d6",
+      "composer-send-bg": "#9c2f1f",
+      "composer-send-fg": "#fff8ec"
+    }
+  },
+  "dark": {
+    "backgrounds": {
+      "window": {
+        "src": "assets/paper-grain-dark.png",
+        "fit": "tile",
+        "position": "top left",
+        "opacity": 0.45,
+        "overlay": "#171310",
+        "overlayOpacity": 0.9
+      },
+      "thread": {
+        "src": "assets/paper-grain-dark.png",
+        "fit": "tile",
+        "position": "top left",
+        "opacity": 0.45,
+        "overlay": "#171310",
+        "overlayOpacity": 0.84
+      },
+      "sidebar": {
+        "src": "assets/paper-grain-dark.png",
+        "fit": "tile",
+        "position": "top left",
+        "opacity": 0.4,
+        "overlay": "#100d0b",
+        "overlayOpacity": 0.86
+      }
+    },
+    "colors": {
+      "bg-app": "#171310",
+      "bg-sidebar": "#100d0b",
+      "bg-surface": "#211b16",
+      "bg-subtle": "#1b1612",
+      "bg-hover": "#2a221b",
+      "bg-selected": "#362c22",
+      "bg-raised": "#2a221b",
+      "bg-code-inline": "#251e18",
+      "bg-code-block": "#120f0c",
+      "text-primary": "#ede2cf",
+      "text-secondary": "#c9b79d",
+      "text-tertiary": "#a8947b",
+      "text-placeholder": "#a08c74",
+      "text-disabled": "#7d6d5b",
+      "icon-default": "#b9a389",
+      "border-default": "#3f3328",
+      "border-subtle": "#2e251d",
+      "border-strong": "#5a4838",
+      "primary-from": "#d9794f",
+      "primary-to": "#c6643c",
+      "primary-hover-from": "#e08a62",
+      "primary-hover-to": "#d3734a",
+      "primary-foreground": "#1a120c",
+      "primary-ring": "#7a4a33",
+      "primary-highlight": "#5c3a2b",
+      "focus": "#e08a60",
+      "attention": "#e08a60",
+      "attention-dot": "#e59a72",
+      "link": "#e8a06f",
+      "link-hover": "#f3bd96",
+      "danger": "#ef7d7d",
+      "danger-tint": "#33201d",
+      "danger-border": "#5e3530",
+      "success": "#78c796",
+      "success-tint": "#1c2e23",
+      "warning": "#e5b663",
+      "warning-tint": "#322a1a",
+      "info": "#84b8de",
+      "info-tint": "#1a2833",
+      "info-tint-hover": "#203242",
+      "merged": "#c79bd1",
+      "selection": "#44382b",
+      "edit-ring": "#e08a60",
+      "edit-selection": "#4a372a",
+      "switch-on": "#d9794f",
+      "switch-thumb": "#1a120c",
+      "track": "#3f3328",
+      "control-on": "#e08a60",
+      "send": "#d9794f",
+      "scrollbar-thumb": "#5a4838",
+      "scrim": "rgb(8 6 5 / 55%)",
+      "viewer-scrim": "rgb(8 7 6 / 94%)",
+      "toast": "#2c231b",
+      "toast-foreground": "#f3e9d7",
+      "tooltip-bg": "#2c231b",
+      "tooltip-fg": "#f3e9d7",
+      "tooltip-border": "#4a3a2c",
+      "mark": "#59461f",
+      "checker": "#2a221b",
+      "code-inline": "#f0b386",
+      "syntax-keyword": "#e88a66",
+      "syntax-string": "#93c47d",
+      "syntax-number": "#e5b663",
+      "syntax-function": "#84b8de",
+      "syntax-type": "#c79bd1",
+      "syntax-comment": "#9a8772",
+      "diff-add": "#1d3024",
+      "diff-add-word": "#294a36",
+      "diff-del": "#3a211e",
+      "diff-del-word": "#57302a",
+      "code-success": "#78c796",
+      "code-danger": "#ef7d7d",
+      "message-user-bg": "#2b221b",
+      "message-user-fg": "#ede2cf",
+      "message-user-border": "#46382c",
+      "composer-bg": "#211b16",
+      "composer-border": "#46382c",
+      "composer-fg": "#ede2cf",
+      "composer-tray-bg": "#1b1612",
+      "composer-send-bg": "#d9794f",
+      "composer-send-fg": "#1a120c"
+    }
+  },
+  "notice": "MIT License Copyright (c) 2026 Oct1AtJoe Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+}

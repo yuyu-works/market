@@ -1,0 +1,25 @@
+/* Tune Inter UI/prose and code sizing for a crisp, compact Claude Code layout */
+html:root {
+  --prose-scale: 1;
+}
+
+html:root,
+html:root[data-text-size="default"] {
+  --prose-size: 13.5px;
+  --thread-prose-size: 13px;
+}
+
+html:root[data-text-size="small"] {
+  --prose-size: 12.5px;
+  --thread-prose-size: 12px;
+}
+
+html:root[data-text-size="large"] {
+  --prose-size: 14.5px;
+  --thread-prose-size: 14px;
+}
+
+html:root {
+  --ui-size: 12.5px;
+  --text-code: 11.5px;
+}

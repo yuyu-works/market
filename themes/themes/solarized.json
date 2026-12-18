@@ -1,0 +1,380 @@
+{
+  "kettuTheme": 2,
+  "name": "Solarized",
+  "author": "Ethan Schoonover",
+  "version": "1.1.0",
+  "license": "MIT",
+  "source": "https://github.com/altercation/solarized",
+  "description": "Precision colors for machines and people, with an optional high-contrast text mode.",
+  "options": [
+    {
+      "id": "high-contrast",
+      "type": "toggle",
+      "label": {
+        "en": "Higher text contrast",
+        "zh-CN": "增强正文对比度"
+      },
+      "description": {
+        "en": "Deepen body and secondary text tones to pass WCAG AA contrast while keeping Solarized hues.",
+        "zh-CN": "保留 Solarized 色相，同时提升主次文字对比度以达到 WCAG AA 标准。"
+      },
+      "default": false,
+      "whenTrue": {
+        "light": {
+          "colors": {
+            "text-primary": "#2f454c",
+            "text-secondary": "#435960",
+            "text-tertiary": "#4d646b",
+            "text-placeholder": "#546b72",
+            "icon-default": "#4d646b",
+            "terminal-foreground": "#2f454c"
+          }
+        },
+        "dark": {
+          "colors": {
+            "text-primary": "#c7d3d0",
+            "text-secondary": "#a9b7b6",
+            "text-tertiary": "#9baaa9",
+            "text-placeholder": "#93a3a3",
+            "icon-default": "#9baaa9",
+            "terminal-foreground": "#c7d3d0"
+          }
+        }
+      }
+    },
+    {
+      "id": "accent",
+      "type": "choice",
+      "label": {
+        "en": "Accent color",
+        "zh-CN": "强调色"
+      },
+      "description": {
+        "en": "Pick a Solarized accent hue for links, focus rings, and active controls.",
+        "zh-CN": "从 Solarized 经典强调色中选择链接与激活控件主色。"
+      },
+      "default": "blue",
+      "choices": [
+        {
+          "value": "blue",
+          "label": {
+            "en": "Blue",
+            "zh-CN": "经典蓝"
+          },
+          "swatch": {
+            "light": "#0167a4",
+            "dark": "#49a9f2"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "en": "Cyan",
+            "zh-CN": "青绿"
+          },
+          "swatch": {
+            "light": "#0e756e",
+            "dark": "#2aa198"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "info": "#0a6962",
+                "link": "#0a6962",
+                "link-hover": "#06524c",
+                "info-tint": "#edf1e0",
+                "info-tint-hover": "#e5ecda",
+                "focus": "rgb(42 161 152 / 70%)",
+                "edit-ring": "#1d877f",
+                "edit-selection": "#c3ded5",
+                "heat-hue": "#2aa198",
+                "control-on": "#0e756e",
+                "switch-on": "#1d8c84",
+                "send": "#0e756e"
+              }
+            },
+            "dark": {
+              "colors": {
+                "info": "#42bfb5",
+                "link": "#42bfb5",
+                "link-hover": "#64d2c9",
+                "info-tint": "#04363e",
+                "info-tint-hover": "#073d46",
+                "focus": "rgb(55 181 171 / 65%)",
+                "edit-ring": "#42bfb5",
+                "edit-selection": "#105559",
+                "heat-hue": "#2aa198",
+                "control-on": "#35b0a6",
+                "switch-on": "#299d94",
+                "send": "#299d94"
+              }
+            }
+          }
+        },
+        {
+          "value": "violet",
+          "label": {
+            "en": "Violet",
+            "zh-CN": "紫罗兰"
+          },
+          "swatch": {
+            "light": "#5355a6",
+            "dark": "#949cf3"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "info": "#4d4f9e",
+                "link": "#4d4f9e",
+                "link-hover": "#3d3f82",
+                "info-tint": "#f2eedf",
+                "info-tint-hover": "#eae6da",
+                "focus": "rgb(108 113 196 / 70%)",
+                "edit-ring": "#6c71c4",
+                "edit-selection": "#d5d3e6",
+                "heat-hue": "#6c71c4",
+                "control-on": "#5355a6",
+                "switch-on": "#686bbf",
+                "send": "#5355a6"
+              }
+            },
+            "dark": {
+              "colors": {
+                "info": "#9ca4f7",
+                "link": "#9ca4f7",
+                "link-hover": "#b8bdf9",
+                "info-tint": "#113244",
+                "info-tint-hover": "#16394e",
+                "focus": "rgb(148 156 243 / 65%)",
+                "edit-ring": "#9ca4f7",
+                "edit-selection": "#2c3d68",
+                "heat-hue": "#848ce8",
+                "control-on": "#8c94ec",
+                "switch-on": "#7f85dc",
+                "send": "#7f85dc"
+              }
+            }
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "en": "Orange",
+            "zh-CN": "日落橙"
+          },
+          "swatch": {
+            "light": "#ba3d00",
+            "dark": "#f06d3e"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "info": "#ad3800",
+                "link": "#ad3800",
+                "link-hover": "#8c2d00",
+                "info-tint": "#f9ecd6",
+                "info-tint-hover": "#f4e2c7",
+                "focus": "rgb(203 75 22 / 65%)",
+                "edit-ring": "#cb4b16",
+                "edit-selection": "#efc7ad",
+                "heat-hue": "#cb4b16",
+                "control-on": "#ba3d00",
+                "switch-on": "#d44d15",
+                "send": "#ba3d00"
+              }
+            },
+            "dark": {
+              "colors": {
+                "info": "#f4885f",
+                "link": "#f4885f",
+                "link-hover": "#f8a383",
+                "info-tint": "#143139",
+                "info-tint-hover": "#1a3840",
+                "focus": "rgb(240 122 79 / 65%)",
+                "edit-ring": "#f4885f",
+                "edit-selection": "#543836",
+                "heat-hue": "#cb4b16",
+                "control-on": "#e66a3c",
+                "switch-on": "#e16938",
+                "send": "#e16938"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "light": {
+    "code": "solarized-light",
+    "colors": {
+      "bg-app": "#fdf6e3",
+      "bg-sidebar": "#eee8d5",
+      "bg-surface": "#fdf6e3",
+      "bg-subtle": "#e6e0cd",
+      "bg-code-inline": "#e6e0cd",
+      "bg-code-block": "#eee8d5",
+      "bg-hover": "#e6e0cd",
+      "bg-selected": "#ded8c5",
+      "queue-back": "#eee8d5",
+      "border-default": "rgb(88 110 117 / 16%)",
+      "border-subtle": "rgb(88 110 117 / 10%)",
+      "border-strong": "rgb(88 110 117 / 27.5%)",
+      "text-primary": "#4c6168",
+      "text-secondary": "#657b83",
+      "text-tertiary": "#657b83",
+      "text-placeholder": "#657b83",
+      "text-disabled": "#93a1a1",
+      "icon-default": "#657b83",
+      "attention": "#ba3d00",
+      "attention-dot": "#cb4b16",
+      "danger": "#c51119",
+      "success": "#606e00",
+      "merged": "#5355a6",
+      "info": "#0167a4",
+      "warning": "#836300",
+      "link": "#0167a4",
+      "link-hover": "#00568a",
+      "danger-tint": "#fbecda",
+      "danger-border": "#f6cfbf",
+      "success-tint": "#f6f0d5",
+      "info-tint": "#f0f0e2",
+      "warning-tint": "#f9efd5",
+      "info-tint-hover": "#eaece1",
+      "focus": "rgb(38 139 210 / 70.5%)",
+      "selection": "rgb(38 139 210 / 22%)",
+      "edit-ring": "#268bd2",
+      "edit-selection": "#c9dcdf",
+      "primary-from": "#586e75",
+      "primary-to": "#44595f",
+      "primary-hover-from": "#5e747b",
+      "primary-hover-to": "#4c6168",
+      "primary-ring": "#4c6168",
+      "primary-highlight": "rgb(255 255 255 / 16%)",
+      "primary-foreground": "#fdf6e3",
+      "scrollbar-thumb": "rgb(88 110 117 / 32%)",
+      "scrim": "rgb(0 43 54 / 10%)",
+      "viewer-scrim": "rgb(0 43 54 / 92%)",
+      "mark": "rgb(181 137 0 / 21.5%)",
+      "checker": "rgb(88 110 117 / 9%)",
+      "agent-opencode": "#657b83",
+      "agent-other": "#93a1a1",
+      "heat-hue": "#268bd2",
+      "heat-0": "rgb(88 110 117 / 10%)",
+      "context-1": "#268bd2",
+      "context-2": "#2aa198",
+      "context-3": "#6c71c4",
+      "context-4": "#b58900",
+      "context-5": "#859900",
+      "context-6": "#d33682",
+      "context-7": "#657b83",
+      "terminal-background": "#eee8d5",
+      "terminal-foreground": "#657b83",
+      "terminal-cursor": "#657b83",
+      "terminal-selection": "rgb(38 139 210 / 22%)",
+      "ansi-black": "#073642",
+      "ansi-red": "#dc322f",
+      "ansi-green": "#859900",
+      "ansi-yellow": "#b58900",
+      "ansi-blue": "#268bd2",
+      "ansi-magenta": "#d33682",
+      "ansi-cyan": "#2aa198",
+      "ansi-white": "#eee8d5",
+      "ansi-bright-black": "#002b36",
+      "ansi-bright-red": "#cb4b16",
+      "ansi-bright-green": "#586e75",
+      "ansi-bright-yellow": "#657b83",
+      "ansi-bright-blue": "#839496",
+      "ansi-bright-magenta": "#6c71c4",
+      "ansi-bright-cyan": "#93a1a1",
+      "ansi-bright-white": "#fdf6e3"
+    }
+  },
+  "dark": {
+    "code": "solarized-dark",
+    "colors": {
+      "bg-app": "#002b36",
+      "bg-sidebar": "#00252f",
+      "bg-surface": "#04313c",
+      "bg-subtle": "#073642",
+      "bg-code-inline": "#073642",
+      "bg-code-block": "#022e3a",
+      "bg-hover": "#073642",
+      "bg-selected": "#113e4a",
+      "queue-back": "#002b36",
+      "border-default": "rgb(147 161 161 / 16.5%)",
+      "border-subtle": "rgb(147 161 161 / 10.5%)",
+      "border-strong": "rgb(147 161 161 / 26.5%)",
+      "text-primary": "#98a6a6",
+      "text-secondary": "#839496",
+      "text-tertiary": "#839496",
+      "text-placeholder": "#839496",
+      "text-disabled": "#586e75",
+      "icon-default": "#839496",
+      "attention": "#f06d3e",
+      "attention-dot": "#cb4b16",
+      "danger": "#ff685d",
+      "success": "#8ea31a",
+      "merged": "#949cf3",
+      "info": "#49a9f2",
+      "warning": "#bf921a",
+      "link": "#49a9f2",
+      "link-hover": "#49a9f2",
+      "danger-tint": "#0f313b",
+      "danger-border": "#383139",
+      "success-tint": "#0c3738",
+      "info-tint": "#063645",
+      "warning-tint": "#0f3638",
+      "info-tint-hover": "#083d50",
+      "focus": "rgb(38 139 210 / 83%)",
+      "selection": "rgb(38 139 210 / 15%)",
+      "edit-ring": "#268bd2",
+      "edit-selection": "#093e52",
+      "primary-from": "#a0aeae",
+      "primary-to": "#899797",
+      "primary-hover-from": "#aab8b8",
+      "primary-hover-to": "#93a1a1",
+      "primary-ring": "#7e8b8b",
+      "primary-highlight": "rgb(255 255 255 / 70%)",
+      "primary-foreground": "#04313c",
+      "control-on": "#49a9f2",
+      "switch-on": "#3694d5",
+      "send": "#3694d5",
+      "scrollbar-thumb": "rgb(147 161 161 / 37%)",
+      "scrim": "rgb(0 43 54 / 10%)",
+      "viewer-scrim": "rgb(0 43 54 / 92%)",
+      "mark": "rgb(181 137 0 / 16%)",
+      "checker": "rgb(147 161 161 / 12.5%)",
+      "agent-opencode": "#93a1a1",
+      "agent-other": "#586e75",
+      "heat-hue": "#268bd2",
+      "heat-0": "rgb(147 161 161 / 11.5%)",
+      "context-1": "#268bd2",
+      "context-2": "#2aa198",
+      "context-3": "#6c71c4",
+      "context-4": "#b58900",
+      "context-5": "#859900",
+      "context-6": "#d33682",
+      "context-7": "#839496",
+      "terminal-background": "#00252f",
+      "terminal-foreground": "#839496",
+      "terminal-cursor": "#839496",
+      "terminal-selection": "#073642",
+      "ansi-black": "#073642",
+      "ansi-red": "#dc322f",
+      "ansi-green": "#859900",
+      "ansi-yellow": "#b58900",
+      "ansi-blue": "#268bd2",
+      "ansi-magenta": "#d33682",
+      "ansi-cyan": "#2aa198",
+      "ansi-white": "#eee8d5",
+      "ansi-bright-black": "#002b36",
+      "ansi-bright-red": "#cb4b16",
+      "ansi-bright-green": "#586e75",
+      "ansi-bright-yellow": "#657b83",
+      "ansi-bright-blue": "#839496",
+      "ansi-bright-magenta": "#6c71c4",
+      "ansi-bright-cyan": "#93a1a1",
+      "ansi-bright-white": "#fdf6e3"
+    }
+  }
+}

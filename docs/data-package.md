@@ -1,0 +1,288 @@
+# The Marketplace data package
+
+`scripts/pack.mjs` packs this repository's sandboxed plugins, skills, workflows and themes into a read-only data package, from which the account service answers Yuyu Code's Marketplace requests. This document describes the package's format and every endpoint the service has to implement. `scripts/lib/market-handler.mjs` is the reference implementation, and `scripts/check-server.mjs` checks a running service with the client's own code, see "Check an implementation".
+
+## Make a package
+
+You need:
+
+- Node.js 24. The script loads the client's TypeScript sources with Node's type stripping, and starts itself again with `--experimental-transform-types`.
+- A checkout of the client, `yuyu-works/yuyu-code`, with its dependencies installed (`pnpm install`). It defaults to `$YUYU_CODE_DIR`, else `../yuyu-code` beside this repository; `--client <folder>` names another.
+
+```sh
+node scripts/pack.mjs           # writes dist/marketplace/, dist/marketplace.tar, dist/marketplace.tar.sha256
+node scripts/pack.mjs --lock    # updates marketplace.lock.json after items changed
+```
+
+`--out <folder>` replaces `dist/`. The script does this, in order:
+
+1. Copies the files git tracks, or would track, to a temporary folder, and stops on a symbolic link. It does not pack while `plugins/`, `skills/`, `workflows/`, `themes/`, `community/`, `locales/`, `scripts/` or the lock file have uncommitted changes. `--allow-dirty` skips that check and records `dirty: true` in the manifest; such a package cannot be made again from a commit and should not go live.
+2. Finds the items. `plugins/<name>/` with a `plugin.json` is a sandboxed plugin (`agent-plugin`); one with a `native-plugin.json` is a native plugin and is not packed. `skills/<name>/` with a `SKILL.md` is a skill (`skill`). `workflows/<name>/` with a `workflow.yaml` is a workflow (`workflow`). `themes/themes/<name>.json` is a theme (`theme`), put in a folder of its own as `theme.json`, which is the package the client makes when it publishes a theme; `themes/packages/<name>/` is a theme package as it is. `community/<kind>/<name>/` is a community item, with a `LICENSE` and a `SOURCE.md`. `SOURCE.md` is not packed; the author, license and source in it go in the listing, see "Community items" in the README. Plugins, skills and workflows keep their own `LICENSE` or get a copy of the one in the folder above. A theme package may only hold `theme.json`, `theme.css` and `assets/`, so themes get none.
+3. Checks each item with the client's publish check (`checkFolder` in `src/agent-host/marketplace/publish-check.ts`). The app version is the one in the client's `package.json`, against which a plugin's `extensions["sh.kettu"].kettu` range is checked; `--app-version <version>` packs for another.
+4. Compares the items with `marketplace.lock.json`, see "The lock file".
+5. Writes the package, then reads it back with the client's API client (`src/main/market-api.ts`) through the reference implementation. Every listing has to parse to exactly what was written. Every filter of the directory is paged to the end. Every file's size and SHA-256 have to match. Plugins are read with the plugin reader, skills with `skillInfo`, workflows with the workflow parser and themes with the theme validator, and icons have to show. The agent host's Marketplace service (`src/agent-host/marketplace/community.ts`) also goes through the directory, the workflow catalog and every listing, signed out and through the read-only calls of `src/main/yuyu/market.ts`, and downloads and installs every plugin, skill and workflow. Skills go into a temporary folder with the client's `MarketSkillsService` and are removed after the check; the user's own skills are not touched.
+6. Packs `marketplace.tar` (POSIX ustar, not compressed) and writes its SHA-256.
+
+Any problem stops the script with exit code 1 and one line for each, naming the item, the file and the reason (the client's own words for the publish check).
+
+The same commit, client checkout and options give the same bytes every time: files and archive entries are sorted by path, every archive entry has the source commit's time and a fixed mode and owner, JSON keys are in a fixed order, and the current time is never written. It is not compressed because the zlib in Node is Chromium's, and builds can differ in what they write for the same input. Compress it in transit if you need to.
+
+What is not packed:
+
+- The native plugins `dynamic-island` and `remote-desktop`, which go through the signed native plugin channel.
+- The items `HELD` names in `scripts/pack.mjs`. They are checked like the others and left out.
+
+### The lock file
+
+`marketplace.lock.json` holds, by path in the repository, each item's listing id, the highest version locked, the digest of that version's files and when it was updated. `listings` has the items that are packed, `retired` those that were packed once and have since been removed or added to `HELD`. Entries look the same in both.
+
+```json
+{
+  "format": 2,
+  "listings": {
+    "plugins/ntfy": {
+      "id": "j24p5aivpk",
+      "version": "1.1.2",
+      "files": "<SHA-256 of this version's list of files>",
+      "updatedAt": "2026-12-16T01:56:39Z"
+    }
+  },
+  "retired": {}
+}
+```
+
+- The lock's format is 2; the package's `formatVersion` is still 1. A format 1 lock can be read and becomes format 2 the first time `--lock` runs. Older scripts refuse format 2, so they cannot drop the retired entries. Keep the file and its history, and restore it from Git if it is lost.
+- A listing id never changes once written: it is how the client knows what it installed. The id of a new item comes from its path: the first 50 bits of `sha256("yuyu-works/market:<path>")`, five bits a character from `abcdefghijklmnopqrstuvwxyz234567`. If an id in `listings` or `retired` is the same, `#1`, `#2` and so on is added to the path. Every computer gets the same id.
+- `files` is the SHA-256 of the version's list of files, `{"files":[...]}`, serialized with a line end. The files of a version cannot change: the client looks at the version number to see whether there is an update, and the service may cache a version's files for good.
+- A normal pack only takes what `listings` has. After adding, removing or bringing back an item, or changing its files or version, run `--lock` first. Both modes check that no path or id is in both groups.
+- A new item takes the version its `plugin.json` or theme file says. Skills, workflows and themes that say none start at `1.0.0` and get the next patch version when their files change. An item that says its version has to raise it first when its files change (see "Versions" in the README), or `--lock` stops. New items, and those whose version changed, get the time `--lock` ran as `updatedAt` (UTC, to the second).
+- Removing an item or adding it to `HELD` and running `--lock` moves its entry to `retired`, and no listing or version file is written for it. When the same path comes back, `--lock` moves the entry back with the same id. With the same files it keeps its version and time; with other files it goes on from the highest version it had. A version cannot go down, and files cannot change under the same version. A path stays with its item: give a new item a new one.
+- Put the lock file in the same pull request as the items. `YUYU_CODE_DIR=<client folder> node --test scripts/pack.test.mjs` tests removing and bringing back, in a temporary folder.
+
+## What is in a package
+
+```
+marketplace/
+  manifest.json
+  directory.json
+  standings.json
+  listings/<id>.json
+  versions/<id>/<version>.json
+  blobs/<sha256>
+```
+
+The JSON files are UTF-8, indented by two spaces, with one line end at the end.
+
+### manifest.json
+
+```json
+{
+  "formatVersion": 1,
+  "source": { "repository": "yuyu-works/market", "commit": "<40-digit commit>", "dirty": false },
+  "client": { "commit": "<client commit it was checked with>", "dirty": false, "appVersion": "0.0.0" },
+  "publisher": "yuyu-works",
+  "listings": [
+    { "key": "plugins/ntfy", "id": "j24p5aivpk", "kind": "agent-plugin", "slug": "ntfy", "version": "1.1.2" }
+  ],
+  "icons": { "<sha256>": "image/png" },
+  "held": [],
+  "skipped": [{ "key": "plugins/dynamic-island", "reason": "..." }]
+}
+```
+
+- `formatVersion`: this document describes `1`. It goes up when the format changes in a way that breaks readers, and the service only loads versions it knows.
+- `source`: the commit of this repository the package was made from. A package with `dirty` set should not go live.
+- `client`: the client commit and app version it was checked with, for tracing only.
+- `listings`: each item's path and listing id, sorted by path, for looking into problems; no endpoint needs it. A community item also has `origin`, `{"author", "license", "source"}`, from its `SOURCE.md`. The service checks community items with it and does not return it.
+- `icons`: each icon's SHA-256 and MIME type (`image/png`, `image/webp` or `image/jpeg`).
+- `held`, `skipped`: the items that were not packed, those `HELD` names and the native plugins, each with its `key` and `reason`.
+
+### directory.json
+
+`{"items": [listing, ...]}`: all listings, sorted by name (see "Sorting"), then by id. The directory endpoint filters, sorts and pages them in memory.
+
+### listings/&lt;id&gt;.json
+
+`{"listing": listing}`, as `GET /listings/{id}` answers it, and the same as the item in `directory.json`.
+
+### versions/&lt;id&gt;/&lt;version&gt;.json
+
+`{"files": [{"path": "sh.kettu/main.js", "size": 12345, "sha256": "..."}]}`, as `GET /listings/{id}/versions/{version}` answers it.
+
+`path` is separated by `/` and has passed the client's path check: no part is empty, `.`, `..` or `.git`, has any of `\ : * ? " < > | #` or a control character, ends in a dot or a space, or is a name Windows reserves, and no two paths are the same when case is ignored. A version has at most 400 files and 10 MB.
+
+### standings.json
+
+`{"standings": {"<id>": {"state": "listed", "current": "<version>", "versions": ["<version>"]}}}`: the state of each listing, sorted by id.
+
+### blobs/&lt;sha256&gt;
+
+The raw bytes of version files and icons, named by the SHA-256 of their content in lowercase hexadecimal, with each content stored once. When loading a package, check that each file's name is the SHA-256 of its content, and that everything the version lists and `icons` name is there.
+
+## A listing
+
+The service takes two kinds of item. Official: its path is not under `community/`, `handle` is `yuyu-works`, `official` is `true` and there is no `origin`. Community: its path is under `community/`, `official` is `false`, `handle` does not look official, `origin` has all three fields (`source` is an https address), `about` and the `about` of each language name the author, license and source, and there is no `verified` or `trust`. One item that fits neither makes the whole package refused.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | Listing id, 10 characters of `[a-z2-7]` |
+| `handle` | string | Publisher. Ours is `yuyu-works`; a community item has the `handle` in its `SOURCE.md`, never an official name such as `yuyu-works` or `kettu-labs` |
+| `slug` | string | Made from the name (the client's `toHandle`), unique in the package |
+| `name` | string | Name shown, in English, at most 80 characters |
+| `kind` | string | `agent-plugin`, `skill`, `workflow` or `theme` |
+| `description` | string | One line, at most 120 characters; a longer one ends at its first sentence or a word |
+| `about` | string, optional | Plugins, skills and themes: the full description when it does not fit one line. Workflows: `README.md`. At most 4000 characters |
+| `category` | string, optional | A plugin's category: `bots`, `notifications`, `development` or `productivity` today |
+| `tags` | string[], optional | A plugin's `extensions["sh.kettu"].tags` |
+| `locales` | object, optional | `{title, description, about}` by language (`en`, `zh-CN` and so on), under the same rules; what is missing is left out |
+| `runtimeTier` | 1, 2 or 3, optional | Plugins only: 1 declares things, 2 has a sandboxed script, 3 is native. All plugins here are 2 or lower |
+| `visibility` | string | Always `public` |
+| `official` | boolean | `true` when `handle` is `yuyu-works`, `false` for community items. The service takes an item only when the two agree |
+| `version` | string | Current version |
+| `versions` | string[] | Versions that can be downloaded; a package only has the current one |
+| `icon` | object or null | Plugins only: `{"url": "/api/v1/marketplace/icons/<sha256>.png", "sha256": "...", "type": "image/png"}` |
+| `theme` | object, optional | Themes only: `{modes, preview, parts, contrast, css}`, from which the theme card is drawn without downloading the package |
+| `adds` | `{label, items}[]`, optional | What installing it adds. Skills: `skills`, with the name in `SKILL.md`. Workflows: `steps`, `waits`, `servers`, `skills`. Plugins: `skills`, `servers`, `commands`, `roles`, `workflows`, `themes`, `templates`, and `script` (the permissions its script asks for) when there is one |
+| `installs` | integer | 0 in the package; the service may put its own count here (see "Counting") |
+| `updatedAt` | string | ISO 8601 UTC, from the lock file |
+
+The English name and description of skills and themes are read by the client's publish check. The Chinese ones come from `locales/zh-CN.json`, by the item's path, and go in the listing's `locales`; that file is not part of what is downloaded. Delete an item's translation with the item. Workflows have their translations in their own `locales`.
+
+The client ignores fields it does not know. A package with skills is still format 1, so check that the service takes the kind `skill` before loading one. A skill's `icon` is `null`, and it has no `runtimeTier`.
+
+## Endpoints
+
+All paths are under `/api/v1/marketplace`, after the account service's address the client is set up with.
+
+Rules for all of them:
+
+- JSON answers have `content-type: application/json; charset=utf-8`. Every error is `{"error": "<code>", "message": "<text for people>"}`: the client decides by `error` and may show `message` to the user. It takes a 404 without `error` as `not_found`.
+- **Never redirect.** The client sends every request with `redirect: 'error'`, so any 3xx, also one that adds a slash or goes from http to https, reads as "cannot connect".
+- The public endpoints (directory, listing, standings, version, file, icon) need no sign-in. A signed-in client also sends `Authorization: Bearer <token>`; public endpoints ignore it and must not answer 401 when it has expired.
+- Only counting and reporting need a sign-in. Without a valid token they answer 401 `{"error":"unauthorized"}`.
+- An unknown path answers 404 `not_found`; a known path with the wrong method answers 405 `{"error":"method_not_allowed"}`.
+- The package is read-only. Publishing (`/publisher`, `/mine`, uploading a version, changing or deleting a listing) is not part of what this document describes.
+
+### GET /directory
+
+Every query parameter is optional, and an empty string counts as not given:
+
+| Parameter | Values | If invalid |
+| --- | --- | --- |
+| `q` | Search text, at most 200 characters after trimming | 400 `invalid` |
+| `kind` | `skill`, `workflow`, `mcp-server`, `agent-plugin`, `theme` | 400 `invalid` |
+| `category` | At most 64 characters | 400 `invalid` |
+| `publisher` | At most 64 characters | 400 `invalid` |
+| `sort` | `popular` (default), `recent`, `official` | 400 `invalid` |
+| `runtimeTier` | `1`, `2`, `3` | 400 `invalid` |
+| `cursor` | `next` from the page before | 400 `invalid_cursor` |
+
+Filters; a listing has to pass every one given:
+
+- `kind`: the same as `listing.kind`. `mcp-server` is valid, but no item is one today, so it finds nothing.
+- `category`: exactly `listing.category`, with case. A listing without a category does not match.
+- `publisher`: the same as `listing.handle` once lowercased.
+- `runtimeTier`: the same number as `listing.runtimeTier`. A listing without it (skills, workflows, themes) does not match.
+- `q`: trimmed and lowercased, it matches as one piece of text found anywhere in any of these, lowercased too: `name`, `description`, `handle`, `slug`, each of `tags`, and each language's `title` and `description`. It is not split into words.
+
+#### Sorting
+
+Each order is complete, so the result is always the same:
+
+- `popular`: `installs` from high to low, then name, then id.
+- `recent`: `updatedAt` from new to old (these ISO strings compare as they are), then name, then id.
+- `official`: those with `official` set first, then `installs` from high to low, then name, then id.
+- By name means `name` lowercased, by code point, not by a language's rules. Ids are by code point too.
+
+#### Pages
+
+- A page has 24 items. Any fixed number from 1 to 100 works: the client only looks at `next`.
+- The answer is `{"items": [listing, ...], "next": "<cursor>"}`, with `next` `null` on the last page. With no result, `items` is `[]` and `next` is `null`.
+- A cursor means nothing to the client. It may only have `[A-Za-z0-9+/=_-]` and 1 to 256 characters, which the client checks. The reference implementation uses `<offset>-<12 hexadecimal digits>`: the first 12 of `sha256(<source commit> + "\0" + <query>)`, where the query is `q` (trimmed, lowercased), `kind`, `category`, `publisher` (lowercased), `sort` (`popular` when not given) and `runtimeTier`, joined by `\0`.
+- A cursor has to belong to the request's other parameters and the package that is loaded. If it does not, or cannot be read, the answer is 400 `{"error":"invalid_cursor"}`. The client then keeps what it already shows, and reads from the first page again when the user refreshes.
+- The client drops an id it has seen when it joins pages. Reading the workflow catalog, it reports an error when a `next` repeats.
+
+### GET /listings/{id}
+
+- 200 `{"listing": listing}`, which is `listings/<id>.json`.
+- An id that does not match `^[a-z2-7]{10}$` or is not in the package: 404 `{"error":"not_found","message":"..."}`. The client takes it as gone.
+
+### POST /listings/standings
+
+The body is `{"ids": ["<id>", ...]}`. The client asks for the state of many installed items at once with it.
+
+- `ids` that is no array, has more than 100 entries or anything that is no string: 400 `invalid`. The client never sends more than 100.
+- The answer is `{"standings": {"<id>": <state>, ...}}`, with only the ids that are well formed; others are left out, and the client ignores them too.
+- In the package: the entry in `standings.json`, `{"state":"listed","current":"<version>","versions":[...]}`.
+- Well formed but not in the package: `{"state":"gone"}`.
+- Taken down: `{"state":"taken-down"}`, see "Taking a listing down".
+- The client offers an update to `current` when it is higher than the installed version, or when the installed version is not in `versions`.
+- When this endpoint answers 404 or 405, the client asks `GET /listings/{id}` one by one, which takes many more requests.
+
+### GET /listings/{id}/versions/{version}
+
+- 200, with the content of `versions/<id>/<version>.json`.
+- No such listing, or `version` is not in its `versions`: 404 `not_found`.
+- Check that `version` is in `versions` before reading the file. Never join the `version` from the URL into a path.
+
+### GET /listings/{id}/versions/{version}/files/{path}
+
+- The client splits a file's path at `/`, runs `encodeURIComponent` on each part and joins them with `/` again. The service takes what follows `/files/`, splits it at `/`, decodes each part (404 when it cannot be decoded or then has a `/`), joins them with `/`, and looks for an entry in this version's `files` with exactly that `path`.
+- Found: 200 with the raw bytes of `blobs/<sha256>`, and `content-type: application/octet-stream`, `content-length` and `x-content-sha256: <sha256>`. The client compares the size, the SHA-256 and that header, and refuses to install when one differs.
+- No such listing, version or file: 404 `not_found`.
+- Only read a blob whose SHA-256 came from the version's list. With no URL path turned into a path on disk, there is no way out of the folder.
+
+### GET /icons/{sha256}.{ext}
+
+- When `{sha256}` is in `manifest.icons` and `{ext}` fits its type (`png` for `image/png`, `webp` for `image/webp`, `jpg` for `image/jpeg`): 200 with `blobs/<sha256>`, its `content-type`, `content-length` and `x-content-sha256`.
+- Otherwise 404 `not_found`.
+- The client only asks for icons whose address starts with `/api/v1/marketplace/` and whose parts only have `[A-Za-z0-9._~-]`. It sends `accept: image/png, image/webp, image/jpeg`, reads at most 512 KB and compares the SHA-256.
+
+### POST /listings/{id}/installs (signed in)
+
+The body is `{"version": "<version>", "reason": "install"}`, with `install` or `update` as the reason. A signed-in client sends it once after installing or updating, and only logs a failure.
+
+- Not signed in: 401 `unauthorized`.
+- No such listing: 404 `not_found`.
+- `version` is not in the listing's `versions`, or another `reason`: 400 `invalid`.
+- Done: 204. 200 with a JSON object is fine too; the client does not read it.
+
+### POST /listings/{id}/reports (signed in)
+
+The body is `{"message": "<1 to 4000 characters>"}`, a user's report about a listing.
+
+- Not signed in: 401 `unauthorized`. No such listing: 404 `not_found`. An empty or too long `message`: 400 `invalid`.
+- Done: 204. Keep the account, listing, text and time, and tell the maintainers.
+
+## Counting
+
+`installs` is 0 in the package. A service that counts should count each account once for a listing and put the number in the `installs` it answers, in both the directory and the listing; the orders `popular` and `official` follow it. A service may also leave `installs` at 0, and those orders then go by name.
+
+## Taking a listing down
+
+This is optional. The package has no state for it. To take a listing down at once, without a new package, a service can keep its own list:
+
+- The listing, version and file endpoints answer `{"error":"taken_down","message":"..."}`, with status 410 (the client only looks at `error`).
+- The directory leaves it out.
+- The standings endpoint answers `{"state":"taken-down"}`, and the client marks an installed copy as taken down.
+
+The lasting way is to remove the item here, or add it to `HELD`, and load a new package.
+
+## Loading a new package
+
+- Check the SHA-256 of `marketplace.tar`, unpack it, check `formatVersion` and every blob, then switch to it in one step.
+- Listing ids stay the same from package to package. For an id the new one does not have, the listing endpoint answers 404 and the standings endpoint `gone`.
+- Files under the same version are always the same (the lock file sees to it), so version files and icons can be cached for long: the reference implementation sends `cache-control: public, max-age=31536000, immutable`. The directory, listings and standings change, and it sends `no-cache` for them.
+- A cursor from the old package answers 400 on the new one, as intended.
+
+## Check an implementation
+
+```sh
+node scripts/pack.mjs                                     # makes dist/marketplace
+node scripts/check-server.mjs http://127.0.0.1:8080       # the service's address, without /api/v1/marketplace
+node scripts/check-server.mjs http://127.0.0.1:8080 --token <a test account's token>
+```
+
+`check-server.mjs` runs on a running service the checks the pack runs: it parses every answer with the client's API client and compares it field by field with the package (except `installs`), pages every filter to the end, downloads and compares every file and icon, checks each version as its kind installs, then tries what is not there, a made-up cursor and counting without a sign-in. With `--token` it really counts an install and sends a report, so only use it on a test service.
+
+To try a package on your own computer: `node scripts/serve.mjs [dist/marketplace] [--port 8787]`, which listens on 127.0.0.1 only.

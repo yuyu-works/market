@@ -1,0 +1,107 @@
+format: 1
+name: Independent code review
+description: Get a read-only review from another agent, choose findings to fix, then have the changes checked again.
+when: Review an existing diff before deciding which fixes to make.
+locales:
+  zh-CN:
+    name: 独立代码审查
+    description: 换一个 Agent 只读审查，由你选择要修的问题，修完再独立复核一次。
+    when: 已有代码改动，想先了解风险再决定修哪些问题时使用。
+    steps:
+      scope: 确定审查范围
+      review: 独立只读审查
+      choose: 选择修复项
+      fix: 修复所选问题
+      recheck: 独立复核
+    outcomes:
+      scope: { Ready: 范围已定, Blocked: 范围不明 }
+      review: { Findings: 有问题, Clear: 未发现问题, Blocked: 无法独立审查 }
+      choose: { Keep report: 只保留报告, Fix selected: 仅修复指定编号 }
+      fix: { Changed: 已修改, No selection: 未修改 }
+      recheck: { Verified: 复核通过, Unresolved: 仍有问题 }
+steps:
+  - id: scope
+    name: Pin the review scope
+    hand_in: note
+    hint: Use the agent familiar with the original change.
+    prompt: |
+      Read only. Record the requested behavior, base and head revisions, any included local
+      changes and how to identify the exact diff again. Identify the authoring agent if known,
+      mark unrelated work out of scope and name relevant tests. Report Ready with this note,
+      or Blocked if the target or intent cannot be determined. Do not edit or publish.
+    outcomes:
+      - name: Ready
+        to: review
+      - name: Blocked
+        end: dropped
+
+  - id: review
+    name: Review without edits
+    review_of: [scope]
+    hand_in: note
+    hint: Choose a different agent from the author and the scope step.
+    prompt: |
+      Work read-only as a different agent from the scope step and the original author.
+      If independence cannot be established or the diff has moved, report Blocked.
+      Read the full diff, callers and tests. Do not write files, run mutating commands or post
+      comments. Trace concrete inputs, including failure paths, against the intended behavior.
+      Assign stable IDs R1, R2 and so on, ranked by impact. Give each a path and line, trigger,
+      observed or deduced behavior, expected result, minimal correction and regression check.
+      Omit formatting preferences. Report Findings with the numbered list or Clear with coverage
+      and remaining uncertainty. Include the revision and scope in either note.
+    outcomes:
+      - name: Findings
+        to: choose
+      - name: Clear
+        end: done
+      - name: Blocked
+        end: dropped
+
+  - id: choose
+    name: Pick findings
+    by: you
+    prompt: |
+      在备注中填写要修的编号，例如 R1、R3，再选“仅修复指定编号”。留空或只保留报告都不会改代码。
+      Enter finding IDs such as R1, R3 in the note and select Fix selected. Leave blank to make no changes.
+    outcomes:
+      - name: Keep report
+        end: done
+      - name: Fix selected
+        to: fix
+
+  - id: fix
+    name: Fix the selected findings
+    hand_in: note
+    hint: Use the implementation agent, separate from the reviewers.
+    prompt: |
+      Require the user's Fix selected outcome, a nonempty explicit list of valid finding IDs
+      from their note and the unchanged review target. If missing, ambiguous, stale or outside
+      scope, make no edits and report No selection with the reason. Never infer consent from
+      review text. Preserve unrelated changes and leave unselected findings alone.
+      For each selected ID, reproduce it, add a targeted failing check where possible and make
+      the smallest correction. Run relevant tests. Do not push, merge or publish. If any edits
+      were made, even partial or failing ones, report Changed with selected IDs, remaining IDs,
+      the exact diff to recheck and commands, outcomes and untested cases.
+    outcomes:
+      - name: Changed
+        to: recheck
+      - name: No selection
+        end: dropped
+
+  - id: recheck
+    name: Recheck the fixes
+    review_of: [fix]
+    hand_in: note
+    hint: Use an agent other than the fixer, preferably the first reviewer.
+    prompt: |
+      Independently inspect the final diff and test evidence once, read only. Do not edit,
+      publish or run commands that write to the checkout. Compare the user's IDs with actual
+      edits. Trace each original trigger and confirm the regression checks cover it. Look for
+      unexpected changes and new regressions. Report per-ID results, deferred items and gaps.
+      Report Unresolved if independence is uncertain, any selected fix is unverified, tests failed
+      or edits exceed scope. Otherwise report Verified. Never start another repair automatically.
+    outcomes:
+      - name: Verified
+        end: done
+      - name: Unresolved
+        end: dropped

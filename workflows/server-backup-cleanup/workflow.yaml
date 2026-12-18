@@ -1,0 +1,123 @@
+format: 1
+name: Server backup and cleanup
+description: Test an off-site restore, approve cache and release cleanup separately, then check service health.
+when: Reclaim disk space on a server that has an independent backup and a known rollback target.
+locales:
+  zh-CN:
+    name: 服务器备份和清理
+    description: 先验证异地备份能恢复，缓存和旧版本分别等你批准，最后检查服务健康。
+    when: 服务器需要腾空间，且有独立备份和可回滚的版本时使用。
+    steps:
+      restore: 验证异地恢复
+      select-cache: 确认缓存清单
+      clear-cache: 清理获批缓存
+      select-releases: 确认旧版本清单
+      prune-releases: 清理获批旧版本
+      health: 核对服务健康
+    outcomes:
+      restore: { Verified: 恢复通过, Blocked: 无法确认 }
+      select-cache: { Skip: 跳过缓存, Approve cache: 批准清理所列缓存, Stop: 停止清理 }
+      clear-cache: { Checked: 核对通过, Halt: 停止清理 }
+      select-releases: { Skip: 跳过旧版本, Approve releases: 批准删除所列旧版本 }
+      prune-releases: { Finished: 已清理, Halt: 已停止 }
+      health: { Healthy: 健康, Investigate: 需要排查 }
+steps:
+  - id: restore
+    name: Test off-site recovery
+    hand_in: note
+    prompt: |
+      Confirm the authorized host, service, retention policy and recovery point. Record baseline
+      service status, a read-only health probe, recent error rate, free space and active deployments.
+      Require a healthy, idle service. Verify a recent backup on independent storage covers this host,
+      its persistent data and configuration. Check its timestamp, scope and checksum. Restore it into
+      a fresh isolated target without overwriting anything. Validate a sample read and compare counts
+      against its manifest. Never restore onto the live server, expose secrets or delete test data.
+      If anything is missing or fails, report Blocked with the evidence. Never clean up on this path.
+
+      On success, record the backup ID, recovery evidence and location of the retained test copy.
+      Prepare TWO separate numbered lists of disposable cache entries and retired releases. Give
+      canonical absolute paths, stable identities, sizes and reasons. Exclude links, mounts, writes in
+      progress, data, logs, backups, live and rollback versions, retained versions and anything in use.
+      Show what stays, proposed exact operations and estimated savings. Treat an empty list as a skip.
+      Report Verified only with these lists and the baseline. Do not delete anything.
+    outcomes:
+      - name: Verified
+        to: select-cache
+      - name: Blocked
+        end: dropped
+
+  - id: select-cache
+    name: Approve cache list
+    by: you
+    prompt: |
+      检查恢复证据和缓存清单。只批准本次列明的缓存，或在备注写明允许清理的编号。清单为空或不确定就跳过。
+      Review the restore evidence and cache list. Approve this exact cache list or specify a subset by ID. Skip if unsure.
+    outcomes:
+      - name: Skip
+        to: select-releases
+      - name: Approve cache
+        to: clear-cache
+      - name: Stop
+        to: health
+
+  - id: clear-cache
+    name: Clear approved cache
+    hand_in: note
+    prompt: |
+      Require the user's explicit Approve cache outcome for this run and the exact cache list.
+      Respect any narrower set in the note. Before each operation recheck the host, restore evidence,
+      service health, idle state, canonical path, identity and disposability. On ambiguity, missing
+      evidence, drift, a link, a mount or any failure, stop immediately and report Halt.
+      Clear only the approved cache entries, one by one, without wildcards or broad pruning.
+      Never touch releases. Record completed and skipped IDs, bytes freed and the health probe.
+      If healthy, repeat the original release list unchanged with the protected versions for the
+      next decision. Report Checked. Never retry a deletion under an earlier approval.
+    outcomes:
+      - name: Checked
+        to: select-releases
+      - name: Halt
+        to: health
+
+  - id: select-releases
+    name: Approve release list
+    by: you
+    prompt: |
+      核对保留的运行版、回滚版和待删旧版本。仅批准清单中的旧版本，或在备注写编号缩小范围。清单为空或有疑问就跳过。
+      Check the protected releases. Approve only the listed retired releases or narrow by ID. Skip if unsure.
+    outcomes:
+      - name: Skip
+        to: health
+      - name: Approve releases
+        to: prune-releases
+
+  - id: prune-releases
+    name: Remove approved releases
+    hand_in: note
+    prompt: |
+      Require a fresh Approve releases outcome and the original release list. Apply any narrower
+      selection in the user's note. Before each removal recheck the host, backup, healthy service,
+      absence of deployment, canonical path, identity, retention and live references. Protect active,
+      rollback, mounted, linked, in-use and persistent content. Never act on cache approval here.
+      Remove only exact approved retired versions individually. Never use wildcards, prune unrelated
+      files or retry under an old approval. On any doubt, change or failure stop and report Halt.
+      Record actual IDs, outcomes and space recovered, even on partial failure.
+    outcomes:
+      - name: Finished
+        to: health
+      - name: Halt
+        to: health
+
+  - id: health
+    name: Verify service health
+    hand_in: note
+    prompt: |
+      Read only. Repeat the baseline probe and compare status, live release, recent errors and free
+      space. Confirm the backup and rollback targets still exist. Report approvals, skipped entries,
+      removals, space delta and any unresolved failures. Never delete, restart or roll back.
+      Report Investigate on degraded or unknown health or any interrupted operation. Give the first
+      failing check and a recovery proposal for the user. Otherwise report Healthy.
+    outcomes:
+      - name: Healthy
+        end: done
+      - name: Investigate
+        end: dropped

@@ -1,0 +1,27 @@
+// Product icon from Yuyu Code's build/icon.ico. build.rs fills in the Cargo package version.
+1 ICON "yuyu.ico"
+
+1 VERSIONINFO
+FILEVERSION @VERSION_NUMBERS@
+PRODUCTVERSION @VERSION_NUMBERS@
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Yuyu Works\0"
+      VALUE "FileDescription", "Yuyu Code Remote Desktop\0"
+      VALUE "FileVersion", "@VERSION@\0"
+      VALUE "InternalName", "yuyu-remote-desktop\0"
+      VALUE "OriginalFilename", "yuyu-remote-desktop.exe\0"
+      VALUE "ProductName", "Yuyu Code\0"
+      VALUE "ProductVersion", "@VERSION@\0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END

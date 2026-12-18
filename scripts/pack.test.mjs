@@ -1,0 +1,253 @@
+// YUYU_CODE_DIR=<client checkout> node --test scripts/pack.test.mjs
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+
+const repo = path.resolve(import.meta.dirname, '..')
+const client = path.resolve(process.env.YUYU_CODE_DIR ?? path.join(repo, '..', 'yuyu-code'))
+const lock = 'marketplace.lock.json'
+const plugin = 'plugins/ntfy'
+const workflow = 'workflows/fix-a-bug'
+const theme = 'themes/themes/nord.json'
+const held = 'plugins/custom-bridge'
+
+// Run the real CLI with a small set of listings. The local clone supplies HEAD for the manifest;
+// only the temporary copy sees the removals, changes and lock writes.
+function fixture(t) {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'market-lock-test-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const file = (name) => path.join(root, name)
+  execFileSync('git', ['clone', '-q', '--local', '--shared', '--no-checkout', repo, root])
+  for (const name of ['scripts', 'plugins/LICENSE', 'workflows/LICENSE', held, plugin, workflow, theme]) {
+    cpSync(path.join(repo, name), file(name), { recursive: true })
+  }
+  // The copy holds one item back, whatever HELD has here.
+  const script = file('scripts/pack.mjs')
+  const source = readFileSync(script, 'utf8')
+  const holding = source.replace(/^const HELD = \{[^}]*\}$/m, `const HELD = { '${held}': 'for this test' }`)
+  assert.notEqual(holding, source)
+  writeFileSync(script, holding)
+  const read = (name = lock) => JSON.parse(readFileSync(file(name), 'utf8'))
+  const write = (name, data) => writeFileSync(file(name), JSON.stringify(data, null, 2) + '\n')
+  const run = (update, expectedError) => {
+    const args = ['scripts/pack.mjs', '--client', client, update ? '--lock' : '--allow-dirty']
+    const state = () => existsSync(file(lock)) ? readFileSync(file(lock), 'utf8') : null
+    const before = state()
+    const result = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' })
+    assert.equal(result.status, expectedError ? 1 : 0, result.stderr || result.stdout)
+    if (expectedError) assert.match(result.stderr, expectedError)
+    if (expectedError || !update) assert.equal(state(), before)
+    if (!expectedError) return read()
+  }
+  write(lock, { format: 1, listings: {} })
+  return {
+    file,
+    read,
+    write,
+    update: (error) => run(true, error),
+    pack: (error) => run(false, error),
+    remove: (key) => renameSync(file(key), file(path.basename(key))),
+    restore: (key) => renameSync(file(path.basename(key)), file(key)),
+  }
+}
+
+test('skills install with a license, localized listing and stable identity across edits', (t) => {
+  const { file, read, write, pack, update } = fixture(t)
+  const key = 'skills/progress-updates'
+  for (const source of ['skills/LICENSE', key]) {
+    cpSync(path.join(repo, source), file(source), { recursive: true })
+  }
+  const locale = 'locales/zh-CN.json'
+  mkdirSync(file('locales'))
+  const chinese = JSON.parse(readFileSync(path.join(repo, locale), 'utf8'))[key]
+  update(/missing translation/)
+  write(locale, { [key]: chinese })
+  const { id, version } = update().listings[key]
+  assert.equal(version, '1.0.0')
+  pack()
+  const dir = 'dist/marketplace'
+  const { listing } = read(`${dir}/listings/${id}.json`)
+  assert.equal(listing.kind, 'skill')
+  assert.equal(listing.slug, 'progress-updates')
+  assert.deepEqual(listing.locales['zh-CN'], chinese)
+  assert.deepEqual(listing.adds, [{ label: 'skills', items: [listing.slug] }])
+  const { files } = read(`${dir}/versions/${id}/${version}.json`)
+  assert.deepEqual(files.map((item) => item.path).sort(), ['LICENSE', 'SKILL.md'])
+  for (const item of files) {
+    const source = item.path === 'LICENSE' ? 'skills/LICENSE' : `${key}/SKILL.md`
+    assert.deepEqual(readFileSync(file(`${dir}/blobs/${item.sha256}`)), readFileSync(file(source)))
+  }
+  appendFileSync(file(`${key}/SKILL.md`), '\nExtra example.\n')
+  pack(/changed since 1\.0\.0/)
+  const changed = update().listings[key]
+  assert.equal(changed.version, '1.0.1')
+  assert.equal(changed.id, id)
+  write(locale, { [key]: { ...chinese, description: '字'.repeat(121) } })
+  update(/listing limits/)
+  write(locale, { 'skills/missing': chinese })
+  update(/no matching skill/)
+})
+
+test('removing and restoring the same files preserves the whole record and reserves its id', (t) => {
+  const { update, pack, read, write, file, remove, restore } = fixture(t)
+  const initial = update()
+  assert.equal(initial.format, 2)
+  // The first id candidate for the new plugin already belongs to an item now held back.
+  const previous = initial.listings[plugin]
+  delete initial.listings[plugin]
+  initial.listings[held] = previous
+  write(lock, { format: 1, listings: initial.listings })
+  const active = update()
+  assert.deepEqual(active.retired, { [held]: previous })
+  const entry = active.listings[plugin]
+  assert.notEqual(entry.id, previous.id)
+
+  remove(plugin)
+  pack(/no longer packed/)
+  const retired = update()
+  assert.deepEqual(retired.retired, { [held]: previous, [plugin]: entry })
+  assert.equal(retired.listings[plugin], undefined)
+  assert.deepEqual(update(), retired)
+  pack()
+  const dir = 'dist/marketplace'
+  const manifest = read(`${dir}/manifest.json`)
+  assert.deepEqual(manifest.listings.map(({ key }) => key), [theme, workflow])
+  assert.ok(manifest.held.some(({ key }) => key === held))
+  for (const { id } of Object.values(retired.retired)) {
+    assert.ok(!read(`${dir}/directory.json`).items.some((item) => item.id === id))
+    assert.equal(read(`${dir}/standings.json`).standings[id], undefined)
+    assert.ok(!existsSync(file(`${dir}/listings/${id}.json`)))
+    assert.ok(!existsSync(file(`${dir}/versions/${id}`)))
+  }
+  restore(plugin)
+  pack(/is retired/)
+  assert.deepEqual(update(), active)
+  pack()
+  assert.equal(read(`${dir}/listings/${entry.id}.json`).listing.version, entry.version)
+})
+
+test('restored plugins and versioned themes must advance their versions on change', (t) => {
+  const { update, pack, read, write, file, remove, restore } = fixture(t)
+  const manifest = `${plugin}/plugin.json`
+  const original = read(manifest)
+  const first = update().listings
+  remove(plugin)
+  remove(theme)
+  update()
+  restore(theme)
+  appendFileSync(file(theme), '\n')
+  update(/raise the version in the theme file/)
+  write(theme, { ...read(theme), version: '9.0.0' })
+  restore(plugin)
+  appendFileSync(file(`${plugin}/README.md`), '\nNew content.\n')
+  pack(/raise the version/)
+  update(/raise the version/)
+  write(manifest, { ...original, version: '0.0.1' })
+  update(/raise the version/)
+  write(manifest, { ...original, version: '9.0.0' })
+  pack(/is not locked yet/)
+  const current = update().listings
+  for (const key of [plugin, theme]) {
+    assert.equal(current[key].id, first[key].id)
+    assert.equal(current[key].version, '9.0.0')
+    assert.notEqual(current[key].files, first[key].files)
+  }
+  pack()
+  remove(plugin)
+  assert.deepEqual(update().retired[plugin], current[plugin])
+  restore(plugin)
+  write(manifest, original)
+  update(/changed since 9\.0\.0/)
+})
+
+test('restored workflows and unversioned themes increment from the last locked version', (t) => {
+  const { update, read, write, file, remove, restore, pack } = fixture(t)
+  const nord = read(theme)
+  delete nord.version
+  write(theme, nord)
+  const first = update().listings
+  for (const version of ['1.0.1', '1.0.2']) {
+    remove(workflow)
+    remove(theme)
+    update()
+    restore(workflow)
+    restore(theme)
+    appendFileSync(file(`${workflow}/README.md`), '\n')
+    appendFileSync(file(theme), '\n')
+    pack(/is retired/)
+    const next = update()
+    for (const key of [workflow, theme]) {
+      assert.equal(next.listings[key].version, version)
+      assert.equal(next.listings[key].id, first[key].id)
+      assert.notEqual(next.listings[key].files, first[key].files)
+    }
+    assert.deepEqual(next.retired, {})
+  }
+  pack()
+})
+
+test('neither mode discards missing, malformed or conflicting history', (t) => {
+  const { update, pack, write, file } = fixture(t)
+  const initial = update()
+  const entry = initial.listings[plugin]
+  for (const [retired, error] of [
+    [null, /format 2/],
+    [{ [plugin]: entry }, /both listed and retired/],
+    [{ [held]: entry }, /same id/],
+    [{ [held]: { ...entry, files: '' } }, /invalid/],
+    [{ [held]: { ...entry, version: 'not-a-version' } }, /invalid/],
+  ]) {
+    write(lock, { ...initial, retired })
+    pack(error)
+    update(error)
+  }
+  rmSync(file(lock))
+  pack(/is missing/)
+  update(/is missing/)
+})
+
+test('community items keep their author and are never official', (t) => {
+  const { file, read, write, pack, update } = fixture(t)
+  const key = 'community/themes/glacier-cyan'
+  cpSync(path.join(repo, key), file(key), { recursive: true })
+  const chinese = JSON.parse(readFileSync(path.join(repo, 'locales/zh-CN.json'), 'utf8'))[key]
+  mkdirSync(file('locales'))
+  write('locales/zh-CN.json', { [key]: chinese })
+  const { id, version } = update().listings[key]
+  pack()
+  const { listing } = read(`dist/marketplace/listings/${id}.json`)
+  assert.deepEqual([listing.handle, listing.official], ['why-miss', false])
+  assert.match(listing.about, /Community item\. By Hong \(@why-miss\).*under MIT/)
+  assert.match(listing.locales['zh-CN'].about, /社区条目。作者 Hong/)
+  const { origin } = read('dist/marketplace/manifest.json').listings[0]
+  assert.deepEqual([origin.author, origin.license], ['Hong', 'MIT'])
+  assert.ok(listing.about.includes(origin.source))
+  const files = read(`dist/marketplace/versions/${id}/${version}.json`).files.map((item) => item.path)
+  assert.deepEqual(files, ['theme.json'])
+  const source = `${key}/SOURCE.md`
+  const text = readFileSync(file(source), 'utf8')
+  for (const [from, to, error] of [
+    [/^handle: .*$/m, 'handle: yuyu-works', /official one/],
+    [/^license: .*$/m, 'license: none', /no usable license/],
+    [/^snapshot: .*$/m, 'snapshot: main', /commit or snapshot/],
+  ]) {
+    writeFileSync(file(source), text.replace(from, to))
+    pack(error)
+  }
+  writeFileSync(file(source), text)
+  rmSync(file(`${key}/LICENSE`))
+  pack(/has no LICENSE/)
+})

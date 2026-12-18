@@ -1,0 +1,35 @@
+/* The meter sits on the composer's top edge: it moves only while the send button offers Stop. */
+[data-kettu-region='composer']::before {
+  content: '';
+  position: absolute;
+  top: -15px;
+  right: 18px;
+  width: 110px;
+  height: 14px;
+  background-color: var(--attention);
+  mask: url("assets/equalizer.svg") no-repeat 0 0 / 1320px 14px;
+  opacity: 0.4;
+  pointer-events: none;
+  transition: opacity 240ms var(--ease-standard);
+  animation: meter-play 1500ms steps(12) infinite;
+  animation-play-state: paused;
+}
+
+[data-kettu-region='composer']:has([data-kettu-slot='composer-send'][data-stop])::before {
+  opacity: 0.9;
+  animation-play-state: running;
+}
+
+@keyframes meter-play {
+  to {
+    mask-position: -1320px 0;
+  }
+}
+
+[data-kettu-slot='sidebar-item'][aria-current='page'] {
+  box-shadow: inset 3px 0 0 var(--attention);
+}
+
+[data-kettu-slot='message-user-bubble'] {
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--merged) 50%, transparent);
+}

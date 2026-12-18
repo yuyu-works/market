@@ -1,0 +1,122 @@
+name: Native plugins
+
+# Builds one native plugin for testing, only when started by hand. It tests and builds as the
+# release workflows under plugins/.github/workflows/ do (GitHub never runs those: it reads
+# workflows only from the repository root), on the same runners, but with no certificate, no
+# notarization, no update signing key and no secrets, and it publishes nothing: the binary and its
+# checksum leave the runner only as this run's artifact, kept for a day. Remote Desktop compiles
+# OpenH264 from source and links it in, as upstream does; its BSD license, with those of the Rust
+# crates, is in THIRD_PARTY_NOTICES.md, which the binary prints with --licenses and which goes
+# beside it in the artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Plugin and platform to build
+        type: choice
+        required: true
+        options:
+          - dynamic-island-mac
+          - remote-desktop-mac
+          - remote-desktop-win-x64
+
+run-name: Native plugin ${{ inputs.target }} from ${{ github.ref_name }}
+
+permissions:
+  contents: read
+
+# A newer run of the same target and branch replaces one still building.
+concurrency:
+  group: native-plugins-${{ github.ref }}-${{ inputs.target }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: plugins
+
+jobs:
+  build:
+    name: ${{ inputs.target }}
+    runs-on: >-
+      ${{ fromJSON('{"dynamic-island-mac": "macos-15", "remote-desktop-mac": "macos-15",
+      "remote-desktop-win-x64": "windows-latest"}')[inputs.target] }}
+    # A run takes a few minutes; a hung one stops here instead of after 6 hours.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Test Dynamic Island
+        if: inputs.target == 'dynamic-island-mac'
+        run: |
+          node --test test/dynamic-island.test.mjs
+          node dynamic-island/test.mjs
+      - name: Build Dynamic Island
+        if: inputs.target == 'dynamic-island-mac'
+        run: |
+          node dynamic-island/build.mjs release --universal --name yuyu-island-darwin-universal
+          lipo -info release/yuyu-island-darwin-universal
+
+      # The runners' own rustup, rather than a third-party setup action. Builds are rare, so
+      # nothing is cached.
+      - name: Add the Rust targets
+        if: inputs.target == 'remote-desktop-mac'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Show the Rust toolchain
+        if: startsWith(inputs.target, 'remote-desktop-')
+        run: cargo --version
+      - name: Check the third-party notices
+        if: startsWith(inputs.target, 'remote-desktop-')
+        run: node remote-desktop/scripts/third-party-notices.mjs --check
+      - name: Test Remote Desktop
+        if: startsWith(inputs.target, 'remote-desktop-')
+        working-directory: plugins/remote-desktop
+        run: cargo test --workspace
+      - name: Build Remote Desktop for macOS
+        if: inputs.target == 'remote-desktop-mac'
+        run: |
+          node remote-desktop/build.mjs release --universal --name yuyu-remote-desktop-darwin-universal
+          lipo -info release/yuyu-remote-desktop-darwin-universal
+          echo "KETTU_RD_BIN=release/yuyu-remote-desktop-darwin-universal" >> "$GITHUB_ENV"
+      - name: Build Remote Desktop for Windows
+        if: inputs.target == 'remote-desktop-win-x64'
+        run: |
+          node remote-desktop/build.mjs release --name yuyu-remote-desktop-win32-x64.exe
+          echo "KETTU_RD_BIN=release/yuyu-remote-desktop-win32-x64.exe" >> "$GITHUB_ENV"
+      - name: Test the Remote Desktop binary
+        if: startsWith(inputs.target, 'remote-desktop-')
+        run: |
+          node --test test/remote-desktop.test.mjs test/remote-desktop-notices.test.mjs
+          cp remote-desktop/THIRD_PARTY_NOTICES.md release/
+
+      # Only the binary leaves the runner, with its checksum, which the run's summary shows too,
+      # and Remote Desktop's notices.
+      - name: Checksum the binary
+        id: binary
+        run: |
+          shopt -s nullglob
+          cd release
+          files=(yuyu-*)
+          if [ "${#files[@]}" = 0 ]; then
+            echo '::error::The build wrote no binary into plugins/release/'
+            exit 1
+          fi
+          if command -v sha256sum > /dev/null; then
+            sha256sum -- "${files[@]}" > SHA256SUMS
+          else
+            shasum -a 256 -- "${files[@]}" > SHA256SUMS
+          fi
+          printf '```\n%s\n```\n' "$(cat SHA256SUMS)" >> "$GITHUB_STEP_SUMMARY"
+          echo "commit=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ inputs.target }}-${{ steps.binary.outputs.commit }}
+          path: |
+            plugins/release/yuyu-*
+            plugins/release/SHA256SUMS
+            plugins/release/THIRD_PARTY_NOTICES.md
+          retention-days: 1
+          if-no-files-found: error

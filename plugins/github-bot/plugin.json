@@ -1,0 +1,161 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "github-bot",
+  "version": "1.2.10",
+  "description": "Bidirectional GitHub Bot channel for Yuyu Code Bots over direct local polling, as your own GitHub App or with a PAT.",
+  "author": { "name": "Kettu" },
+  "license": "MIT",
+  "keywords": ["github", "bot", "issues", "pull-requests", "triage", "channel"],
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "category": "bots",
+      "kettu": ">=0.1.50 || 0.0.0",
+      "title": { "en": "GitHub Bot", "zh-CN": "GitHub Bot 渠道" },
+      "description": {
+        "en": "Connect Yuyu Code Bots to GitHub Issues by polling directly from this computer, as your own GitHub App or with a personal token.",
+        "zh-CN": "将鱼鱼 Code Bots 接入 GitHub Issue：在本机直连轮询，用自己的 GitHub App 或个人 Token 说话。"
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": [
+        "bots.bridge",
+        "tools",
+        "network:api.github.com"
+      ],
+      "tools": [
+        {
+          "name": "search_issues",
+          "description": "Searches issues in the repository a Bot is connected to as a GitHub App, for duplicates, backlog sweeps and demand rankings. Each line has state, labels, 👍 count and comment count. Pull requests are left out.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "query": { "type": "string", "description": "Words and GitHub search qualifiers, such as 'pairing timeout is:open' or 'is:open label:needs-info updated:<2026-01-01'. Empty lists every issue." },
+              "repo": { "type": "string", "description": "owner/repo; needed only when several repositories are connected." },
+              "sort": { "type": "string", "enum": ["best-match", "reactions", "created", "updated"], "description": "'reactions' puts the most 👍 first." },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "How many to return (20 by default)." }
+            }
+          }
+        },
+        {
+          "name": "read_issue",
+          "description": "Reads one issue with its labels, 👍 count, body and latest 30 comments. What people wrote, the title included, is wrapped as untrusted data.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "issue": { "type": "string", "description": "12, #12, owner/repo#12 or the issue's address." }
+            },
+            "required": ["issue"]
+          }
+        },
+        {
+          "name": "add_comment",
+          "description": "Posts a public comment on an issue as the GitHub App. Everyone can read it. @names in it are wrapped in backticks so they notify no one. Refuses pull requests.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "issue": { "type": "string", "description": "12, #12, owner/repo#12 or the issue's address." },
+              "body": { "type": "string", "description": "The comment in Markdown." }
+            },
+            "required": ["issue", "body"]
+          }
+        },
+        {
+          "name": "update_issue",
+          "description": "Adds or removes labels on an issue, sets its type (Bug, Feature or Task), or closes or reopens it, as the GitHub App. Takes only labels the repository has, never 'ready' (the user's dispatcher sets that). An issue carries one impact label (impact:critical, impact:major, impact:normal or impact:minor); a new one replaces the old. If the type cannot be set, it says why and the labels still apply. Refuses pull requests.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "issue": { "type": "string", "description": "12, #12, owner/repo#12 or the issue's address." },
+              "add_labels": { "type": "string", "description": "Comma-separated labels to add." },
+              "remove_labels": { "type": "string", "description": "Comma-separated labels to remove." },
+              "type": { "type": "string", "enum": ["Bug", "Feature", "Task"], "description": "The issue type, instead of labels like 'enhancement' or 'question'." },
+              "state": { "type": "string", "enum": ["open", "closed"], "description": "Closes or reopens the issue." },
+              "reason": { "type": "string", "enum": ["completed", "not_planned", "duplicate"], "description": "Why it is closed; 'completed' by default." }
+            },
+            "required": ["issue"]
+          }
+        }
+      ],
+      "botChannels": [
+        {
+          "id": "github",
+          "shortLabel": "GH",
+          "title": { "en": "GitHub", "zh-CN": "GitHub" },
+          "description": {
+            "en": "Direct local polling of your repositories' issues and comments, as your own GitHub App or with a personal token.",
+            "zh-CN": "在本机直连轮询仓库的 Issue 与评论，用自己的 GitHub App 或个人 Token 说话。"
+          },
+          "howToAsk": "@{{handle}} <task>",
+          "capabilities": {
+            "direct": false,
+            "group": true,
+            "pairing": false,
+            "scopes": true,
+            "replyModes": ["summary", "full"]
+          },
+          "connection": {
+            "noun": { "en": "GitHub bot", "zh-CN": "GitHub 机器人" },
+            "help": {
+              "en": "Enter your repositories, then a GitHub App's ID and private key so replies show the App's name, or a token so they show your own. This computer polls GitHub directly.",
+              "zh-CN": "填仓库，再填 GitHub App 的 App ID 和私钥（回复显示成 App 的名字），或者只填 Token（回复显示成你自己）。由本机直连轮询 GitHub。"
+            },
+            "fields": [
+              {
+                "key": "repos",
+                "type": "string",
+                "required": true,
+                "title": { "en": "Repositories", "zh-CN": "负责仓库" },
+                "description": {
+                  "en": "owner/repo list separated by commas, e.g. octocat/Hello-World.",
+                  "zh-CN": "填写 owner/repo（多个用逗号分隔），例如 octocat/Hello-World。"
+                }
+              },
+              {
+                "key": "appId",
+                "type": "string",
+                "title": { "en": "App ID", "zh-CN": "App ID" },
+                "description": {
+                  "en": "The number at the top of your GitHub App's General page. Empty uses the token below instead.",
+                  "zh-CN": "GitHub App 的 General 页最上面那串数字。留空就用下面的 Token。"
+                }
+              },
+              {
+                "key": "privateKey",
+                "type": "secret",
+                "title": { "en": "App private key", "zh-CN": "App 私钥" },
+                "description": {
+                  "en": "Paste the whole .pem file GitHub downloaded, from BEGIN to END. The App needs Issues read/write and must be installed on these repositories. Kept only in this computer's key store.",
+                  "zh-CN": "贴 GitHub 下载的 .pem 文件全部内容，从 BEGIN 到 END。App 要有 Issues 读写权限，并装在这些仓库上。仅存本机钥匙串。"
+                }
+              },
+              {
+                "key": "token",
+                "type": "secret",
+                "title": { "en": "GitHub token (without an App)", "zh-CN": "GitHub Token（不用 App 时）" },
+                "description": {
+                  "en": "A Fine-grained PAT (Issues read/write) this computer uses to poll api.github.com directly.",
+                  "zh-CN": "带 Issues 读写权限的 PAT，本机用它直连轮询 api.github.com，仅存本机钥匙串。"
+                }
+              }
+            ],
+            "ownerIdentity": "connection"
+          }
+        }
+      ],
+      "views": [
+        {
+          "id": "status",
+          "kind": "detail",
+          "title": { "en": "Connection status", "zh-CN": "连接状态" },
+          "description": {
+            "en": "Check the GitHub connections this computer polls directly.",
+            "zh-CN": "查看本机直连轮询的 GitHub 连接。"
+          },
+          "icon": "globe",
+          "page": true
+        }
+      ]
+    }
+  }
+}

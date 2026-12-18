@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 228"><rect width="620" height="228" fill="#6f7a70"/>
+  <g transform="translate(20,24)">
+    <rect width="280" height="180" rx="12" fill="#eceefe" stroke="#13161f24"/>
+    <rect x="0.5" y="0.5" width="279" height="26" rx="12" fill="#eef0ff"/>
+    <rect x="0.5" y="14" width="279" height="13" fill="#eef0ff"/>
+    <circle cx="16" cy="13.5" r="3.5" fill="#008b75"/>
+    <rect x="28" y="10" width="52" height="7" rx="3.5" fill="#23252c" opacity="0.75"/>
+    <rect x="1" y="27" width="76" height="152" fill="#d2dbef"/>
+    <rect x="10" y="42" width="58" height="10" rx="5" fill="#d8ff0055"/>
+    <rect x="10" y="60" width="48" height="8" rx="4" fill="#32343b" opacity="0.5"/>
+    <rect x="90" y="42" width="120" height="18" rx="8" fill="#d9dae8"/>
+    <rect x="90" y="70" width="160" height="7" rx="3.5" fill="#23252c" opacity="0.55"/>
+    <rect x="90" y="84" width="140" height="7" rx="3.5" fill="#23252c" opacity="0.55"/>
+    <rect x="90" y="102" width="176" height="42" rx="7" fill="#e1e3f2" stroke="#13161f13"/>
+    <rect x="100" y="112" width="70" height="6" rx="3" fill="#006d8a" opacity="0.9"/>
+    <rect x="100" y="126" width="110" height="6" rx="3" fill="#007534" opacity="0.8"/>
+    <rect x="90" y="152" width="176" height="20" rx="10" fill="#f6f7ff" stroke="#13161f24"/>
+    <circle cx="254" cy="162" r="7" fill="#00a18a"/>
+  </g>
+  <g transform="translate(320,24)">
+    <rect width="280" height="180" rx="12" fill="#141035" stroke="#e0e4f222"/>
+    <rect x="0.5" y="0.5" width="279" height="26" rx="12" fill="#1f1e40"/>
+    <rect x="0.5" y="14" width="279" height="13" fill="#1f1e40"/>
+    <circle cx="16" cy="13.5" r="3.5" fill="#1fccb4"/>
+    <rect x="28" y="10" width="52" height="7" rx="3.5" fill="#e0e4ee" opacity="0.75"/>
+    <rect x="1" y="27" width="76" height="152" fill="#09042c"/>
+    <rect x="10" y="42" width="58" height="10" rx="5" fill="#1e1238"/>
+    <rect x="10" y="60" width="48" height="8" rx="4" fill="#ccced8" opacity="0.5"/>
+    <rect x="90" y="42" width="120" height="18" rx="8" fill="#333251"/>
+    <rect x="90" y="70" width="160" height="7" rx="3.5" fill="#e0e4ee" opacity="0.55"/>
+    <rect x="90" y="84" width="140" height="7" rx="3.5" fill="#e0e4ee" opacity="0.55"/>
+    <rect x="90" y="102" width="176" height="42" rx="7" fill="#0d0b29" stroke="#e0e4f212"/>
+    <rect x="100" y="112" width="70" height="6" rx="3" fill="#008fac" opacity="0.9"/>
+    <rect x="100" y="126" width="110" height="6" rx="3" fill="#009654" opacity="0.8"/>
+    <rect x="90" y="152" width="176" height="20" rx="10" fill="#101020" stroke="#e0e4f222"/>
+    <circle cx="254" cy="162" r="7" fill="#00a38c"/>
+  </g><text x="20" y="16" font-family="-apple-system,PingFang SC,sans-serif" font-size="11" fill="#fff" opacity="0.9">霓虹 · neon</text></svg>

@@ -1,0 +1,965 @@
+/* ==========================================================================
+   Atelier v1.0.0 — Obsidian Instrument & Glazed Porcelain
+   Unified OLED chassis / Phosphor afterglow / Edge light blade / Standby pilot caret
+   ========================================================================== */
+
+/* ---- Mode-scoped hardware, semantic & motion tokens ---- */
+html:root[data-installed-theme][data-theme="dark"] {
+  --atelier-title: #FFFFFF;
+  --atelier-verb: #4CA6FF;
+  --atelier-verb-error: #FF6961;
+  --atelier-rim: inset 0 0 0 1px rgb(255 255 255 / 9%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  --atelier-rim-strong: inset 0 0 0 1px rgb(255 255 255 / 14%), inset 0 1px 0 rgb(255 255 255 / 9%);
+  --atelier-pill-bg: #232328;
+  --atelier-pill-hover-bg: #2E2E35;
+  --atelier-pill-fg: #D4D4DC;
+  --atelier-alert-bg: #301518;
+  --atelier-alert-hover-bg: #3E1A1E;
+  --atelier-alert-fg: #FF827A;
+  --atelier-alert-ring: inset 0 0 0 1px rgb(255 69 58 / 24%);
+  --atelier-chassis-bg: var(--composer-bg);
+  --atelier-chassis-focus-bg: #16161A;
+  --atelier-chassis-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%), inset 0 1px 0 rgb(255 255 255 / 7%), 0 16px 40px -12px rgb(0 0 0 / 80%);
+  --atelier-chassis-hover-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%), inset 0 1px 0 rgb(255 255 255 / 11%), 0 16px 40px -12px rgb(0 0 0 / 82%);
+  --atelier-chassis-focus-shadow: inset 0 0 0 1px rgb(122 196 255 / 38%), inset 0 1px 0 rgb(180 222 255 / 22%), 0 0 0 1px rgb(76 166 255 / 24%), 0 0 22px -6px rgb(76 166 255 / 30%), 0 16px 42px -12px rgb(0 0 0 / 84%);
+  --atelier-edge-y: 0px;
+  --atelier-blade-idle: #7AC4FF;
+  --atelier-blade-idle-glow: 0 0 6px rgb(76 166 255 / 42%);
+  --atelier-blade-run: #A3D5FF;
+  --atelier-blade-run-glow: 0 0 9px rgb(76 166 255 / 62%), 0 1px 4px rgb(140 203 255 / 38%);
+  --atelier-armed: rgb(76 166 255 / 44%);
+  --atelier-ink-hot: #8CCBFF;
+  --atelier-glint: #FFFFFF;
+  --atelier-pilot-glow: 0 0 5px rgb(76 166 255 / 50%);
+  --atelier-pickup-hover: #17171B;
+  --atelier-pickup-rim: inset 0 0 0 1px rgb(255 255 255 / 9%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  --atelier-quote-bg: rgb(255 255 255 / 3%);
+  --atelier-quote-bar: rgb(255 255 255 / 26%);
+  --atelier-table-border: rgb(255 255 255 / 10%);
+  --atelier-table-head-bg: rgb(255 255 255 / 4%);
+  --atelier-led-bright: #8CCBFF;
+  --atelier-led-mid: #3D9BFF;
+  --atelier-led-dim: #1C4B8C;
+}
+
+html:root[data-installed-theme][data-theme="light"] {
+  --atelier-title: #000000;
+  --atelier-verb: #005BC5;
+  --atelier-verb-error: #C81E2B;
+  --atelier-rim: 0 0 0 1px rgb(16 18 24 / 8%), 0 1px 2px rgb(16 18 24 / 5%);
+  --atelier-rim-strong: 0 0 0 1px rgb(16 18 24 / 15%), 0 2px 6px -1px rgb(16 18 24 / 8%);
+  --atelier-pill-bg: #EFEFF3;
+  --atelier-pill-hover-bg: #E4E4EA;
+  --atelier-pill-fg: #34343A;
+  --atelier-alert-bg: #FFEBEF;
+  --atelier-alert-hover-bg: #FFE0E6;
+  --atelier-alert-fg: #B91C2A;
+  --atelier-alert-ring: inset 0 0 0 1px rgb(200 30 43 / 18%);
+  --atelier-chassis-bg: var(--composer-bg);
+  --atelier-chassis-focus-bg: var(--composer-bg);
+  --atelier-chassis-shadow: inset 0 1px 0 rgb(255 255 255 / 94%), 0 0 0 1px rgb(16 18 24 / 11%), 0 10px 26px -12px rgb(16 18 24 / 14%);
+  --atelier-chassis-hover-shadow: inset 0 1px 0 rgb(255 255 255 / 95%), 0 0 0 1px rgb(16 18 24 / 16%), 0 10px 28px -12px rgb(16 18 24 / 16%);
+  --atelier-chassis-focus-shadow: inset 0 1px 0 rgb(255 255 255 / 96%), 0 0 0 1px rgb(0 91 197 / 38%), 0 0 18px -6px rgb(0 91 197 / 20%), 0 12px 30px -12px rgb(16 18 24 / 16%);
+  --atelier-edge-y: -1px;
+  --atelier-blade-idle: rgb(0 91 197 / 52%);
+  --atelier-blade-idle-glow: none;
+  --atelier-blade-run: #005BC5;
+  --atelier-blade-run-glow: 0 0 5px rgb(0 91 197 / 28%);
+  --atelier-armed: rgb(0 91 197 / 34%);
+  --atelier-ink-hot: #005BC5;
+  --atelier-glint: #111114;
+  --atelier-pilot-glow: none;
+  --atelier-pickup-hover: #F4F4F7;
+  --atelier-pickup-rim: inset 0 0 0 1px rgb(16 18 24 / 9%);
+  --atelier-quote-bg: rgb(16 18 24 / 2.6%);
+  --atelier-quote-bar: rgb(16 18 24 / 24%);
+  --atelier-table-border: rgb(16 18 24 / 10%);
+  --atelier-table-head-bg: rgb(16 18 24 / 3%);
+  --atelier-led-bright: #8CCBFF;
+  --atelier-led-mid: #3D9BFF;
+  --atelier-led-dim: #1C4B8C;
+}
+
+/* ---- Signature 3x3 Integer-Pixel Electric-Blue LED Diagonal Waves (960ms base metronome) ---- */
+/* Stop capsule matrix: 2px dot / 4px pitch = 10x10px razor-sharp hardware grid (6 steps @ 160ms) */
+@keyframes atelier-led-wave-capsule {
+  0%, 100% {
+    background-color: var(--atelier-led-dim);
+    box-shadow:
+      -4px -4px 0 var(--atelier-led-bright),
+       0px -4px 0 var(--atelier-led-mid),
+       4px -4px 0 var(--atelier-led-dim),
+      -4px  0px 0 var(--atelier-led-mid),
+       4px  0px 0 var(--atelier-led-dim),
+      -4px  4px 0 var(--atelier-led-dim),
+       0px  4px 0 var(--atelier-led-dim),
+       4px  4px 0 var(--atelier-led-dim);
+  }
+  16.67% {
+    background-color: var(--atelier-led-mid);
+    box-shadow:
+      -4px -4px 0 var(--atelier-led-mid),
+       0px -4px 0 var(--atelier-led-bright),
+       4px -4px 0 var(--atelier-led-mid),
+      -4px  0px 0 var(--atelier-led-bright),
+       4px  0px 0 var(--atelier-led-dim),
+      -4px  4px 0 var(--atelier-led-mid),
+       0px  4px 0 var(--atelier-led-dim),
+       4px  4px 0 var(--atelier-led-dim);
+  }
+  33.33% {
+    background-color: var(--atelier-led-bright);
+    box-shadow:
+      -4px -4px 0 var(--atelier-led-dim),
+       0px -4px 0 var(--atelier-led-mid),
+       4px -4px 0 var(--atelier-led-bright),
+      -4px  0px 0 var(--atelier-led-mid),
+       4px  0px 0 var(--atelier-led-mid),
+      -4px  4px 0 var(--atelier-led-bright),
+       0px  4px 0 var(--atelier-led-mid),
+       4px  4px 0 var(--atelier-led-dim);
+  }
+  50% {
+    background-color: var(--atelier-led-mid);
+    box-shadow:
+      -4px -4px 0 var(--atelier-led-dim),
+       0px -4px 0 var(--atelier-led-dim),
+       4px -4px 0 var(--atelier-led-mid),
+      -4px  0px 0 var(--atelier-led-dim),
+       4px  0px 0 var(--atelier-led-bright),
+      -4px  4px 0 var(--atelier-led-mid),
+       0px  4px 0 var(--atelier-led-bright),
+       4px  4px 0 var(--atelier-led-mid);
+  }
+  66.67% {
+    background-color: var(--atelier-led-dim);
+    box-shadow:
+      -4px -4px 0 var(--atelier-led-dim),
+       0px -4px 0 var(--atelier-led-dim),
+       4px -4px 0 var(--atelier-led-dim),
+      -4px  0px 0 var(--atelier-led-dim),
+       4px  0px 0 var(--atelier-led-mid),
+      -4px  4px 0 var(--atelier-led-dim),
+       0px  4px 0 var(--atelier-led-mid),
+       4px  4px 0 var(--atelier-led-bright);
+  }
+  83.33% {
+    background-color: var(--atelier-led-dim);
+    box-shadow:
+      -4px -4px 0 var(--atelier-led-mid),
+       0px -4px 0 var(--atelier-led-dim),
+       4px -4px 0 var(--atelier-led-dim),
+      -4px  0px 0 var(--atelier-led-dim),
+       4px  0px 0 var(--atelier-led-dim),
+      -4px  4px 0 var(--atelier-led-dim),
+       0px  4px 0 var(--atelier-led-dim),
+       4px  4px 0 var(--atelier-led-mid);
+  }
+}
+
+/* Compact subagent slot matrix: 2px dot / 3px pitch = 8x8px */
+@keyframes atelier-led-wave-compact {
+  0%, 100% {
+    background-color: var(--atelier-led-dim);
+    box-shadow:
+      -3px -3px 0 var(--atelier-led-bright),
+       0px -3px 0 var(--atelier-led-mid),
+       3px -3px 0 var(--atelier-led-dim),
+      -3px  0px 0 var(--atelier-led-mid),
+       3px  0px 0 var(--atelier-led-dim),
+      -3px  3px 0 var(--atelier-led-dim),
+       0px  3px 0 var(--atelier-led-dim),
+       3px  3px 0 var(--atelier-led-dim);
+  }
+  25% {
+    background-color: var(--atelier-led-bright);
+    box-shadow:
+      -3px -3px 0 var(--atelier-led-mid),
+       0px -3px 0 var(--atelier-led-bright),
+       3px -3px 0 var(--atelier-led-mid),
+      -3px  0px 0 var(--atelier-led-bright),
+       3px  0px 0 var(--atelier-led-mid),
+      -3px  3px 0 var(--atelier-led-mid),
+       0px  3px 0 var(--atelier-led-mid),
+       3px  3px 0 var(--atelier-led-dim);
+  }
+  50% {
+    background-color: var(--atelier-led-mid);
+    box-shadow:
+      -3px -3px 0 var(--atelier-led-dim),
+       0px -3px 0 var(--atelier-led-mid),
+       3px -3px 0 var(--atelier-led-bright),
+      -3px  0px 0 var(--atelier-led-mid),
+       3px  0px 0 var(--atelier-led-bright),
+      -3px  3px 0 var(--atelier-led-bright),
+       0px  3px 0 var(--atelier-led-bright),
+       3px  3px 0 var(--atelier-led-mid);
+  }
+  75% {
+    background-color: var(--atelier-led-dim);
+    box-shadow:
+      -3px -3px 0 var(--atelier-led-dim),
+       0px -3px 0 var(--atelier-led-dim),
+       3px -3px 0 var(--atelier-led-mid),
+      -3px  0px 0 var(--atelier-led-dim),
+       3px  0px 0 var(--atelier-led-mid),
+      -3px  3px 0 var(--atelier-led-mid),
+       0px  3px 0 var(--atelier-led-bright),
+       3px  3px 0 var(--atelier-led-bright);
+  }
+}
+
+/* ---- Harmonic Motion Keyframes (compositor-only edge blade & pilot caret + phosphor ink) ---- */
+@keyframes atelier-blade-run {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  }
+  10% {
+    opacity: 1;
+  }
+  54% {
+    opacity: 1;
+  }
+  64% {
+    transform: translateX(284%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(284%);
+    opacity: 0;
+  }
+}
+
+@keyframes atelier-blade-idle {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  }
+  7% {
+    opacity: 0.92;
+  }
+  23% {
+    opacity: 0.92;
+  }
+  30% {
+    transform: translateX(284%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(284%);
+    opacity: 0;
+  }
+}
+
+@keyframes atelier-pilot {
+  0%, 100% {
+    opacity: 0.16;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  42% {
+    opacity: 0.92;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  86% {
+    opacity: 0.16;
+  }
+}
+
+@keyframes atelier-ink-afterglow {
+  0% {
+    opacity: 0;
+    color: var(--atelier-ink-hot);
+  }
+  22% {
+    opacity: 1;
+    color: var(--atelier-ink-hot);
+  }
+}
+
+/* ==========================================================================
+   1. LAUNCHPAD START PAGE — Architectural Alignment & LED Matrix Identity
+   ========================================================================== */
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) {
+  width: min(720px, calc(100% - 48px));
+  align-items: stretch;
+  justify-content: flex-start;
+  padding-top: max(64px, calc(19vh - 8px));
+  gap: 20px;
+}
+
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .ui-as-start__title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  font-size: clamp(24px, calc(28px * var(--type-scale-display)), 34px);
+  line-height: 1.18;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--atelier-title);
+  text-align: left;
+}
+
+/* Static 3x3 Integer-Pixel Electric-Blue LED Hardware Emblem */
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .ui-as-start__title::before {
+  content: "";
+  flex: none;
+  width: 3px;
+  height: 3px;
+  margin: 0 7px 0 6px;
+  border-radius: 0.75px;
+  background-color: var(--atelier-verb);
+  filter: drop-shadow(0 0 2.5px color-mix(in srgb, var(--atelier-verb) 48%, transparent));
+  box-shadow:
+    -5px -5px 0 color-mix(in srgb, var(--atelier-verb) 72%, transparent),
+     0px -5px 0 var(--atelier-verb),
+     5px -5px 0 color-mix(in srgb, var(--atelier-verb) 40%, transparent),
+    -5px  0px 0 var(--atelier-verb),
+     5px  0px 0 color-mix(in srgb, var(--atelier-verb) 80%, transparent),
+    -5px  5px 0 color-mix(in srgb, var(--atelier-verb) 40%, transparent),
+     0px  5px 0 color-mix(in srgb, var(--atelier-verb) 80%, transparent),
+     5px  5px 0 color-mix(in srgb, var(--atelier-verb) 28%, transparent);
+}
+
+/* Zero out host margin-top stacking so title -> composer -> pickup share exact 20px rhythm */
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .ui-as-start__composer {
+  width: 100%;
+  max-width: none;
+  margin-top: 0;
+}
+
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-start__notes {
+  width: 100%;
+  max-width: none;
+  margin-top: 0;
+}
+
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-pickup:not([data-hidden]) {
+  width: 100%;
+  max-width: none;
+  margin-top: 4px;
+}
+
+html:root[data-installed-theme] .kettu-pickup__label {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 0 10px 6px;
+}
+
+/* Vibe Island flat list: inset 1px rim so overflow:hidden never clips edges */
+html:root[data-installed-theme] .kettu-pickup__row {
+  height: 38px;
+  padding-inline: 12px;
+  border-radius: 11px;
+  transition:
+    background-color calc(130ms * var(--motion-scale)) var(--ease-standard),
+    box-shadow calc(150ms * var(--motion-scale)) var(--ease-standard);
+}
+
+html:root[data-installed-theme] .kettu-pickup__row:hover,
+html:root[data-installed-theme] .kettu-pickup__row:focus-visible {
+  background: var(--atelier-pickup-hover);
+  box-shadow: var(--atelier-pickup-rim);
+}
+
+html:root[data-installed-theme] .kettu-pickup__title {
+  font-weight: 500;
+}
+
+html:root[data-installed-theme] .kettu-pickup__status {
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   2. COMPOSER — Unified Monolithic Single-Card Chassis (Obsidian Dark & Porcelain Light)
+   Visible overflow preserved so queues, trays, and focus rings never clip.
+   ========================================================================== */
+html:root[data-installed-theme] .kettu-composer {
+  box-shadow: none;
+  border: 0;
+}
+
+html:root[data-installed-theme] .kettu-composer > .ui-ccc > .ui-ccc__body {
+  position: relative;
+  overflow: visible;
+  padding: 0;
+  background: var(--atelier-chassis-bg);
+  border-radius: var(--composer-radius);
+  box-shadow: var(--atelier-chassis-shadow);
+  transition:
+    background-color calc(180ms * var(--motion-scale)) var(--ease-standard),
+    box-shadow calc(180ms * var(--motion-scale)) var(--ease-standard);
+}
+
+html:root[data-installed-theme] .kettu-composer > .ui-ccc > .ui-ccc__body > .ui-ccc__write {
+  background: transparent;
+  border-radius: var(--composer-radius);
+  padding: 12px 14px 8px;
+  box-shadow: none;
+}
+
+html:root[data-installed-theme] .kettu-composer > .ui-ccc > .ui-ccc__body > .ui-ccc__foot {
+  background: transparent;
+  padding: 0 10px 2px;
+}
+
+html:root[data-installed-theme] .kettu-composer:not([data-editing-workflow], [data-attention], [data-locked]) > .ui-ccc > .ui-ccc__body:hover {
+  box-shadow: var(--atelier-chassis-hover-shadow);
+}
+
+html:root[data-installed-theme] .kettu-composer:not([data-editing-workflow], [data-attention], [data-locked]):has(.ui-ccc__field:focus-within) > .ui-ccc > .ui-ccc__body {
+  background: var(--atelier-chassis-focus-bg);
+  box-shadow: var(--atelier-chassis-focus-shadow);
+}
+
+html:root[data-installed-theme] .kettu-composer[data-editing-workflow] > .ui-ccc > .ui-ccc__body {
+  box-shadow: 0 0 0 1.5px var(--control-on), var(--atelier-chassis-shadow);
+}
+
+/* Remap host [data-attention] pulse from inner .ui-ccc__write onto monolithic .ui-ccc__body */
+html:root[data-installed-theme] .kettu-composer[data-attention] > .ui-ccc > .ui-ccc__body > .ui-ccc__write {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none]) .kettu-composer[data-attention] > .ui-ccc > .ui-ccc__body {
+    animation: kettu-composer-attention calc(650ms * var(--motion-scale)) var(--ease-standard);
+  }
+}
+
+/* Tighter internal composer spacing */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__tools {
+  margin-top: 8px;
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-as-composer__tray.kettu-tray {
+  height: 32px;
+}
+
+/* Vibe Island instrument micro-pills */
+html:root[data-installed-theme] .kettu-composer :is(.ui-mdpc__trigger, .ui-ccc__model, .ui-ccc__approval) {
+  height: 24px;
+  border-radius: 6px;
+  padding-inline: 8px;
+  background: var(--atelier-pill-bg);
+  color: var(--atelier-pill-fg);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color calc(130ms * var(--motion-scale)) var(--ease-standard),
+    color calc(130ms * var(--motion-scale)) var(--ease-standard),
+    box-shadow calc(150ms * var(--motion-scale)) var(--ease-standard);
+}
+
+html:root[data-installed-theme] .kettu-composer :is(.ui-mdpc__trigger, .ui-ccc__model, .ui-ccc__approval):hover {
+  background: var(--atelier-pill-hover-bg);
+  color: var(--text-primary);
+}
+
+/* High-privilege / Full-Access approval pill: surgical Vibe Island ruby-glass alert */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__approval[data-tone="alert"] {
+  background: var(--atelier-alert-bg);
+  color: var(--atelier-alert-fg);
+  box-shadow: var(--atelier-alert-ring);
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__approval[data-tone="alert"]:hover {
+  background: var(--atelier-alert-hover-bg);
+  color: var(--atelier-alert-fg);
+  box-shadow: var(--atelier-alert-ring);
+}
+
+html:root[data-installed-theme] .kettu-composer .kettu-tray .kettu-tray-link--meter,
+html:root[data-installed-theme] .kettu-composer .kettu-tray .kettu-tray-link--speed {
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   3. COMPOSER EDGE LIGHT BLADE & STANDBY PILOT CARET
+   One compositor-only light blade (running 2.88s / standby 5.76s) + Apple-curve pilot caret (4.8s)
+   ========================================================================== */
+html:root[data-installed-theme] .kettu-composer > .ui-ccc > .ui-ccc__body::before,
+html:root[data-installed-theme] .kettu-composer > .ui-ccc > .ui-ccc__body::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  top: var(--atelier-edge-y);
+  height: 1px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* ::before — static electric-blue armed line (persists cleanly even under reduced motion) */
+html:root[data-installed-theme] .kettu-composer > .ui-ccc > .ui-ccc__body::before {
+  inset-inline: var(--composer-radius);
+  background: linear-gradient(90deg, transparent, var(--atelier-armed) 20%, var(--atelier-armed) 80%, transparent);
+  transition: opacity calc(360ms * var(--motion-scale)) var(--ease-standard);
+}
+
+/* ::after — moving 1px light blade strictly inside straight top segment (static optical halo stays on GPU compositor) */
+html:root[data-installed-theme] .kettu-composer > .ui-ccc > .ui-ccc__body::after {
+  left: var(--composer-radius);
+  width: calc((100% - 2 * var(--composer-radius)) * 0.26);
+  background: linear-gradient(90deg, transparent, var(--atelier-blade, var(--atelier-blade-idle)) 50%, transparent);
+  box-shadow: var(--atelier-blade-glow, var(--atelier-blade-idle-glow));
+}
+
+/* Armed line turns on across full lifecycle: starting, active stop button, or thread running (even while typing queue) */
+html:root[data-installed-theme] .kettu-composer[data-starting]:not([data-editing-workflow]) > .ui-ccc > .ui-ccc__body::before,
+html:root[data-installed-theme] .kettu-composer:not([data-editing-workflow], [data-attention]):has(.kettu-send[data-stop]:not([data-stopping])) > .ui-ccc > .ui-ccc__body::before,
+html:root[data-installed-theme] .ks-session-stage__main:has(> .ks-session-stage__body > .ks-thread > .ks-jump[data-mark="running"]):not(:has(.ks-thread .ks-status__attn)) > .ks-composer-gutter .kettu-composer:not([data-editing-workflow], [data-attention]):not(:has(.kettu-send[data-stopping])) > .ui-ccc > .ui-ccc__body::before {
+  opacity: 1;
+}
+
+/* Approval / question waiting: suppress armed line cleanly so native approval UI owns focus */
+html:root[data-installed-theme] .ks-session-stage__main:has(> .ks-session-stage__body > .ks-thread > .ks-jump[data-mark="waiting"]) > .ks-composer-gutter .kettu-composer > .ui-ccc > .ui-ccc__body::before,
+html:root[data-installed-theme] .ks-session-stage__main:has(.ks-thread .ks-status__attn) > .ks-composer-gutter .kettu-composer > .ui-ccc > .ui-ccc__body::before {
+  opacity: 0;
+}
+
+/* Yield top-edge rail & blade cleanly whenever an upward queue/stash drawer is open */
+html:root[data-installed-theme] .kettu-composer > .ui-ccc > .ui-ccc__body:has(> .ks-tray[data-open])::before,
+html:root[data-installed-theme] .kettu-composer > .ui-ccc > .ui-ccc__body:has(> .ks-tray[data-open])::after {
+  opacity: 0 !important;
+  animation: none !important;
+}
+
+/* Reserve 7px slot on idle placeholder (focused OR unfocused) so Pilot Caret hands off to native caret with zero shift */
+html:root[data-installed-theme] .kettu-composer:where(:not([data-starting], [data-editing-workflow], [data-attention], [data-locked]):not(:has(.kettu-send[data-stop], .kettu-send[aria-busy="true"], .kettu-attachment-tray, [data-attached-artifacts], [data-browser-annotations], [data-delegate-recipient], [data-recording="true"]))) .kettu-prompt:where(:not([data-disabled])) .cm-content[contenteditable="true"] .cm-placeholder:where(:not(:has(.cm-suggestion))) {
+  position: relative;
+  padding-inline-start: 7px;
+}
+
+/* Standby Pilot Caret: crisp 2px electric-blue ready indicator when empty & unfocused (static .55 fallback) */
+html:root[data-installed-theme] .kettu-composer:where(:not([data-starting], [data-editing-workflow], [data-attention], [data-locked]):not(:has(.kettu-send[data-stop], .kettu-send[aria-busy="true"], .kettu-attachment-tray, [data-attached-artifacts], [data-browser-annotations], [data-delegate-recipient], [data-recording="true"]))) .kettu-prompt:where(:not([data-disabled])) .cm-editor:not(.cm-focused) .cm-content[contenteditable="true"] .cm-placeholder:where(:not(:has(.cm-suggestion)))::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  translate: 0 -50%;
+  width: 2px;
+  height: 1.08em;
+  border-radius: 1px;
+  background: var(--atelier-verb);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Suppress standby placeholder slot & pilot caret whenever session thread is running or awaiting approval */
+html:root[data-installed-theme] .ks-session-stage__main:has(> .ks-session-stage__body > .ks-thread > .ks-jump:is([data-mark="running"], [data-mark="waiting"])) > .ks-composer-gutter .kettu-composer .kettu-prompt .cm-content[contenteditable="true"] .cm-placeholder,
+html:root[data-installed-theme] .ks-session-stage__main:has(.ks-thread .ks-status__attn) > .ks-composer-gutter .kettu-composer .kettu-prompt .cm-content[contenteditable="true"] .cm-placeholder {
+  padding-inline-start: 0;
+}
+
+html:root[data-installed-theme] .ks-session-stage__main:has(> .ks-session-stage__body > .ks-thread > .ks-jump:is([data-mark="running"], [data-mark="waiting"])) > .ks-composer-gutter .kettu-composer .kettu-prompt .cm-editor:not(.cm-focused) .cm-content[contenteditable="true"] .cm-placeholder::before,
+html:root[data-installed-theme] .ks-session-stage__main:has(.ks-thread .ks-status__attn) > .ks-composer-gutter .kettu-composer .kettu-prompt .cm-editor:not(.cm-focused) .cm-content[contenteditable="true"] .cm-placeholder::before {
+  content: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Standby Blade (5.76s = 6x LED rhythm, works even when Tab suggestion is shown; low specificity via :where) */
+  html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none], [data-page-hidden], [data-window-blurred]) .kettu-composer:where(:not([data-starting], [data-editing-workflow], [data-attention], [data-locked]):not(:has(.kettu-send[data-stop], .kettu-send[aria-busy="true"], .kettu-attachment-tray, [data-attached-artifacts], [data-browser-annotations], [data-delegate-recipient], [data-recording="true"])):has(.kettu-prompt:not([data-disabled]) .cm-content[contenteditable="true"] .cm-placeholder)) > .ui-ccc > .ui-ccc__body::after {
+    will-change: transform, opacity;
+    animation: atelier-blade-idle calc(5760ms * var(--motion-scale)) calc(900ms * var(--motion-scale)) infinite;
+  }
+
+  /* Running Blade (2.88s electric-blue sweep = 3x LED rhythm) — overrides standby across full active turn */
+  html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none], [data-page-hidden], [data-window-blurred]) .kettu-composer[data-starting]:not([data-editing-workflow]) > .ui-ccc > .ui-ccc__body::after,
+  html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none], [data-page-hidden], [data-window-blurred]) .kettu-composer:not([data-editing-workflow], [data-attention]):has(.kettu-send[data-stop]:not([data-stopping])) > .ui-ccc > .ui-ccc__body::after,
+  html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none], [data-page-hidden], [data-window-blurred]) .ks-session-stage__main:has(> .ks-session-stage__body > .ks-thread > .ks-jump[data-mark="running"]):not(:has(.ks-thread .ks-status__attn)) > .ks-composer-gutter .kettu-composer:not([data-editing-workflow], [data-attention]):not(:has(.kettu-send[data-stopping])) > .ui-ccc > .ui-ccc__body::after {
+    --atelier-blade: var(--atelier-blade-run);
+    --atelier-blade-glow: var(--atelier-blade-run-glow);
+    will-change: transform, opacity;
+    animation: atelier-blade-run calc(2880ms * var(--motion-scale)) infinite;
+  }
+
+  /* Approval / question waiting: stop both standby and running blades */
+  html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none], [data-page-hidden], [data-window-blurred]) .ks-session-stage__main:has(> .ks-session-stage__body > .ks-thread > .ks-jump[data-mark="waiting"]) > .ks-composer-gutter .kettu-composer > .ui-ccc > .ui-ccc__body::after,
+  html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none], [data-page-hidden], [data-window-blurred]) .ks-session-stage__main:has(.ks-thread .ks-status__attn) > .ks-composer-gutter .kettu-composer > .ui-ccc > .ui-ccc__body::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  /* Standby Pilot Caret breathing (4.8s = 5x LED rhythm, Apple sleep-light easing) */
+  html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none], [data-page-hidden], [data-window-blurred]) .kettu-composer:where(:not([data-starting], [data-editing-workflow], [data-attention], [data-locked]):not(:has(.kettu-send[data-stop], .kettu-send[aria-busy="true"], .kettu-attachment-tray, [data-attached-artifacts], [data-browser-annotations], [data-delegate-recipient], [data-recording="true"]))) .kettu-prompt:where(:not([data-disabled])) .cm-editor:not(.cm-focused) .cm-content[contenteditable="true"] .cm-placeholder:where(:not(:has(.cm-suggestion)))::before {
+    will-change: opacity;
+    animation: atelier-pilot calc(4800ms * var(--motion-scale)) infinite;
+  }
+
+  /* Phosphor Afterglow matched to Streamdown's 180ms token lifecycle (unscoped to data-phase so completion never replays) */
+  html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none]) .ks-answer [data-sd-animate] {
+    animation-name: atelier-ink-afterglow;
+    animation-duration: min(calc(180ms * var(--motion-scale)), 180ms);
+    animation-timing-function: cubic-bezier(0.33, 0, 0.2, 1);
+  }
+}
+
+/* ==========================================================================
+   4. DYNAMIC ISLAND MORPHING SEND / STOP CAPSULE
+   True mount spring expansion via @starting-style (30px -> 68px)
+   ========================================================================== */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__send.kettu-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  overflow: hidden;
+  transition:
+    width calc(320ms * var(--motion-scale)) cubic-bezier(0.34, 1.28, 0.64, 1),
+    padding calc(320ms * var(--motion-scale)) cubic-bezier(0.34, 1.28, 0.64, 1),
+    gap calc(320ms * var(--motion-scale)) cubic-bezier(0.34, 1.28, 0.64, 1),
+    background-color calc(160ms * var(--motion-scale)) var(--ease-standard),
+    color calc(160ms * var(--motion-scale)) var(--ease-standard),
+    box-shadow calc(180ms * var(--motion-scale)) var(--ease-standard);
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__send.kettu-send:not(:disabled, [data-stop]) {
+  background: var(--composer-send-bg) !important;
+  color: var(--composer-send-fg) !important;
+  box-shadow: var(--elevation-primary);
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__send.kettu-send:not(:disabled, [data-stop]):hover {
+  background: var(--primary-hover-from) !important;
+}
+
+/* Only clear shadow on non-stop disabled send button so [data-stopping] keeps its rim */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__send.kettu-send:not([data-stop]):disabled {
+  background: var(--bg-subtle) !important;
+  box-shadow: none !important;
+}
+
+/* Running Dynamic Island Capsule — pure #000000 hardware pill (exact 14px : 14px visual symmetry) */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__send.kettu-send[data-stop] {
+  justify-content: space-between;
+  width: 68px;
+  padding: 0 11px 0 14px;
+  gap: 0;
+  background: #000000 !important;
+  color: #FFFFFF !important;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 16%),
+    inset 0 1px 0 rgb(255 255 255 / 10%),
+    0 4px 16px -4px rgb(0 0 0 / 58%);
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__send.kettu-send[data-stop] svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+/* 3x3 Integer-Pixel Electric-Blue LED Matrix (2px dot / 4px pitch = 10x10px) */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__send.kettu-send[data-stop]::before {
+  content: "";
+  flex: none;
+  width: 2px;
+  height: 2px;
+  margin-inline: 4px;
+  border-radius: 0.5px;
+  opacity: 1;
+  transform: scale(1);
+  background-color: var(--atelier-led-bright);
+  filter: drop-shadow(0 0 1.5px rgb(76 166 255 / 44%));
+  box-shadow:
+    -4px -4px 0 var(--atelier-led-mid),
+     0px -4px 0 var(--atelier-led-bright),
+     4px -4px 0 var(--atelier-led-dim),
+    -4px  0px 0 var(--atelier-led-bright),
+     4px  0px 0 var(--atelier-led-mid),
+    -4px  4px 0 var(--atelier-led-dim),
+     0px  4px 0 var(--atelier-led-mid),
+     4px  4px 0 var(--atelier-led-dim);
+  transition:
+    margin-inline calc(320ms * var(--motion-scale)) cubic-bezier(0.34, 1.28, 0.64, 1),
+    opacity calc(240ms * var(--motion-scale)) var(--ease-standard),
+    transform calc(280ms * var(--motion-scale)) cubic-bezier(0.34, 1.28, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none]) .kettu-composer .ui-ccc__send.kettu-send[data-stop] {
+      width: 30px;
+      padding: 0 9px;
+      gap: 0;
+    }
+
+    html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none]) .kettu-composer .ui-ccc__send.kettu-send[data-stop]::before {
+      margin-inline: -1px;
+      opacity: 0;
+      transform: scale(0.5);
+    }
+  }
+
+  html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none]) .kettu-composer .ui-ccc__send.kettu-send[data-stop]:not(:disabled, [data-stopping])::before {
+    animation: atelier-led-wave-capsule calc(960ms * var(--motion-scale)) steps(1, end) infinite;
+  }
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__send.kettu-send[data-stop]:not(:disabled):hover {
+  background: #1C080B !important;
+  color: #FF5A52 !important;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 69 58 / 42%),
+    0 4px 16px -4px rgb(0 0 0 / 64%);
+}
+
+/* Stopping-in-progress state: dim matrix cleanly while keeping rim intact */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__send.kettu-send[data-stop]:is(:disabled, [data-stopping])::before {
+  opacity: 0.42;
+  animation: none;
+}
+
+/* ==========================================================================
+   5. THREAD STATUS, TOOL CALLS (.ui-tcc) & SUBAGENTS — Instrument Precision
+   ========================================================================== */
+html:root[data-installed-theme] .ks-status {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Unify live turn-dots with Atelier electric-blue LED instrument language */
+html:root[data-installed-theme] .ks-status > [data-turn-dots] {
+  color: var(--atelier-verb);
+}
+
+/* Light status shimmer: dark ink highlight instead of invisible white wash */
+html:root[data-installed-theme][data-theme="light"] .ks-status {
+  --thread-shimmer: #111114;
+}
+
+/* Running tool call shimmer: bright positive discharge instead of dark cutout */
+html:root[data-installed-theme] .ks-thread .ui-tcc[data-status="running"] .ui-tcc__main .ui-tcc__glint > span {
+  color: var(--atelier-glint);
+}
+
+html:root[data-installed-theme] .ks-thread .ui-tcc__name {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--atelier-verb);
+  letter-spacing: -0.01em;
+}
+
+/* Keep natural-language/Chinese summary in crisp UI sans-serif */
+html:root[data-installed-theme] .ks-thread .ui-tcc__summary {
+  color: var(--text-secondary);
+}
+
+/* Exclude error state so the red Failed badge retains crimson text */
+html:root[data-installed-theme] .ks-thread .ui-tcc:not([data-status="error"]) .ui-tcc__time {
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+/* Expanded tool call earns a crisp 1px rim panel while preserving host sticky/stuck geometry */
+html:root[data-installed-theme] .ks-thread .ui-tcc[data-open] > .ui-tcc__top {
+  background: var(--bg-surface);
+  border-radius: calc(var(--radius) * 5 / 3);
+  box-shadow: var(--atelier-rim);
+}
+
+html:root[data-installed-theme] .ks-thread .ui-tcc[data-open][data-sticky] > .ui-tcc__top {
+  border-radius: calc(var(--radius) * 5 / 3) calc(var(--radius) * 5 / 3) 0 0;
+}
+
+html:root[data-installed-theme] .ks-thread .ui-tcc[data-open][data-sticky] > .ui-tcc__top[data-stuck] {
+  border-radius: 0;
+  box-shadow: inset 0 calc(-1 * var(--hairline)) 0 var(--border-strong);
+}
+
+/* Error tool calls: surgical crimson glass pill in both collapsed & expanded states */
+html:root[data-installed-theme] .ks-thread .ui-tcc[data-status="error"] .ui-tcc__name {
+  color: var(--atelier-verb-error);
+}
+
+html:root[data-installed-theme] .ks-thread .ui-tcc[data-status="error"] > .ui-tcc__top {
+  background: var(--danger-tint);
+  border-radius: calc(var(--radius) * 5 / 3);
+  box-shadow: inset 0 0 0 1px var(--danger-border);
+}
+
+html:root[data-installed-theme] .ks-thread .ui-tcc[data-status="error"][data-open][data-sticky] > .ui-tcc__top {
+  border-radius: calc(var(--radius) * 5 / 3) calc(var(--radius) * 5 / 3) 0 0;
+}
+
+html:root[data-installed-theme] .ks-thread .ui-tcc[data-status="error"][data-open][data-sticky] > .ui-tcc__top[data-stuck] {
+  border-radius: 0;
+  box-shadow: inset 0 calc(-1 * var(--hairline)) 0 var(--danger-border);
+}
+
+/* Subagent cards: preserve native [data-waiting] ring; place LED matrix into spinner slot */
+html:root[data-installed-theme] .ks-subagent__name {
+  font-weight: 600;
+  color: var(--atelier-title);
+}
+
+html:root[data-installed-theme] .ks-subagent__meta {
+  font-variant-numeric: tabular-nums;
+}
+
+html:root[data-installed-theme] .ks-subagent[data-state="running"] .ks-subagent__head {
+  position: relative;
+}
+
+html:root[data-installed-theme] .ks-subagent[data-state="running"] .ks-subagent__head > .grid > * {
+  opacity: 0;
+}
+
+/* Light mode subagent card: cobalt polarity so wave highlights read brightly on ceramic white */
+html:root[data-installed-theme][data-theme="light"] .ks-subagent {
+  --atelier-led-bright: #005BC5;
+  --atelier-led-mid: #5B9BE3;
+  --atelier-led-dim: #BDD4F2;
+}
+
+html:root[data-installed-theme] .ks-subagent[data-state="running"] .ks-subagent__head::after {
+  content: "";
+  position: absolute;
+  right: calc(35px + 10px * var(--spacing-scale, 1));
+  top: 50%;
+  width: 2px;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 0.5px;
+  background-color: var(--atelier-led-bright);
+  filter: drop-shadow(0 0 1.5px rgb(76 166 255 / 44%));
+  box-shadow:
+    -3px -3px 0 var(--atelier-led-mid),
+     0px -3px 0 var(--atelier-led-bright),
+     3px -3px 0 var(--atelier-led-dim),
+    -3px  0px 0 var(--atelier-led-bright),
+     3px  0px 0 var(--atelier-led-mid),
+    -3px  3px 0 var(--atelier-led-dim),
+     0px  3px 0 var(--atelier-led-mid),
+     3px  3px 0 var(--atelier-led-dim);
+  pointer-events: none;
+}
+
+html:root[data-installed-theme][data-theme="light"] .ks-subagent[data-state="running"] .ks-subagent__head::after {
+  filter: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:root[data-installed-theme]:not([data-reduce-motion="always"], [data-motion-none]) .ks-subagent[data-state="running"] .ks-subagent__head::after {
+    animation: atelier-led-wave-compact calc(960ms * var(--motion-scale)) steps(1, end) infinite;
+  }
+}
+
+/* Pause LED matrices in place when backgrounded/blurred (higher specificity + !important beats animation shorthand) */
+html:root[data-installed-theme]:is([data-page-hidden], [data-window-blurred]) .kettu-composer .ui-ccc__send.kettu-send[data-stop]:not(:disabled, [data-stopping])::before,
+html:root[data-installed-theme]:is([data-page-hidden], [data-window-blurred]) .ks-subagent[data-state="running"] .ks-subagent__head::after {
+  animation-play-state: paused !important;
+}
+
+/* ==========================================================================
+   6. SIDEBAR — Pitch-Black Obsidian Rail & Scarcity of Elevation
+   ========================================================================== */
+html:root[data-installed-theme] .ui-as-side {
+  border-right: 1px solid var(--border-subtle);
+}
+
+/* Exclude host labels so machine hostnames preserve original casing */
+html:root[data-installed-theme] .ui-as.ui-as .ui-as-side__label:not(.kettu-host-label) {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* ONLY the active page lifts into a sculpted bright-rim card */
+html:root[data-installed-theme] .ui-as.ui-as .ui-as-side__item[aria-current="page"] {
+  font-weight: 600;
+  box-shadow: var(--elevation-raised);
+}
+
+/* ==========================================================================
+   7. PROSE, CODE PANELS & PHOSPHOR STREAMING CARET
+   ========================================================================== */
+
+/* Transform native 6x6 square cursor into a razor-sharp 2px phosphor-lit electric-blue bar */
+html:root[data-installed-theme] .ks-answer .ui-ansc[data-phase="writing"] .markdown-chunk[data-chunk-last] > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+html:root[data-installed-theme] .ks-answer .ui-ansc[data-phase="writing"] .markdown-chunk[data-chunk-last] > :is(ul, ol):last-child > li:last-child::after {
+  width: 2px;
+  height: 1.05em;
+  vertical-align: -0.15em;
+  border-radius: 1px;
+  background: var(--atelier-ink-hot);
+  box-shadow: var(--atelier-pilot-glow);
+}
+
+html:root[data-installed-theme] .ks-answer .markdown {
+  text-rendering: optimizeLegibility;
+}
+
+html:root[data-installed-theme] .ks-answer .markdown :where(h1, h2, h3) {
+  color: var(--atelier-title);
+  font-weight: 600;
+}
+
+html:root[data-installed-theme] .ks-answer .markdown > .markdown-chunk + .markdown-chunk > [data-streamdown="heading-2"]:first-child {
+  margin-top: 1.15em;
+}
+
+html:root[data-installed-theme] .ks-answer .markdown > .markdown-chunk + .markdown-chunk > [data-streamdown="heading-3"]:first-child {
+  margin-top: 1em;
+}
+
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown="inline-code"] {
+  border-radius: 5px;
+  padding: 0.08em 0.38em;
+}
+
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown="blockquote"] {
+  background: var(--atelier-quote-bg);
+  border-radius: 0 8px 8px 0;
+  box-shadow: inset 2px 0 0 var(--atelier-quote-bar);
+  padding: 8px 16px;
+}
+
+/* Tables: preserve the border-collapse: collapse so <tr> rules render sharply */
+html:root[data-installed-theme] .ks-answer .markdown [data-table-scroll] {
+  border: 1px solid var(--atelier-table-border);
+  border-radius: 10px;
+  overflow-x: auto;
+}
+
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown="table-header"] {
+  background: var(--atelier-table-head-bg);
+}
+
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown="table-header-cell"]:first-child,
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown="table-cell"]:first-child {
+  padding-left: 14px;
+}
+
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown="table-header-cell"]:last-child,
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown="table-cell"]:last-child {
+  padding-right: 14px;
+}
+
+/* Code blocks: preserve case-sensitive filenames, uppercase language label only */
+html:root[data-installed-theme] .ks-answer .markdown .block-frame .block-frame-header {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+html:root[data-installed-theme] .ks-answer .markdown .block-frame .block-frame-lang {
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
