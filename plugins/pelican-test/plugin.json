@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "pelican-test",
-  "version": "1.1.0",
-  "description": "Compare SVG drawings from local agents and HTTPS APIs. Check model fingerprints locally against 84 references.",
+  "version": "1.1.1",
+  "description": "Compare SVG drawings from local agents, OpenAI, Anthropic, Gemini and OpenRouter. Check API model fingerprints locally against 84 references.",
   "author": {
     "name": "yuyu-works"
   },
@@ -25,13 +25,16 @@
         "zh-CN": "鹈鹕测试"
       },
       "description": {
-        "en": "Compare SVG drawings from local agents and HTTPS APIs. Check model fingerprints locally against 84 references.",
-        "zh-CN": "对比本机智能体与 HTTPS 接口的 SVG 绘图。用 84 个参考模型在本机检测接口指纹。"
+        "en": "Compare SVG drawings from local agents, OpenAI, Anthropic, Gemini and OpenRouter. Check API model fingerprints locally against 84 references.",
+        "zh-CN": "对比本机智能体与 OpenAI、Anthropic、Gemini、OpenRouter 的 SVG 绘图。用 84 个参考模型在本机检测接口指纹。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
       "permissions": [
-        "network.custom",
+        "network:api.openai.com",
+        "network:api.anthropic.com",
+        "network:generativelanguage.googleapis.com",
+        "network:openrouter.ai",
         "sessions.start",
         "sessions.summary",
         "sessions.content",
@@ -46,8 +49,8 @@
             "zh-CN": "A · HTTPS 接口地址"
           },
           "description": {
-            "en": "Keep any gateway prefix. Omit the operation, credentials and query string. Leave blank to hide this target.",
-            "zh-CN": "保留中转站路径前缀，省略操作名、凭据和查询参数。留空隐藏此目标。"
+            "en": "HTTPS on port 443 only. Allowed hosts are api.openai.com, api.anthropic.com, generativelanguage.googleapis.com and openrouter.ai. Keep the path prefix, such as /api for OpenRouter. Leave blank to hide. Omit credentials and query strings.",
+            "zh-CN": "仅支持 HTTPS 443 端口，域名限 api.openai.com、api.anthropic.com、generativelanguage.googleapis.com 和 openrouter.ai。保留路径前缀（如 OpenRouter 的 /api），不填凭据或查询参数。留空隐藏。"
           }
         },
         {
@@ -117,8 +120,8 @@
             "zh-CN": "B · HTTPS 接口地址"
           },
           "description": {
-            "en": "Keep any gateway prefix. Omit the operation, credentials and query string. Leave blank to hide this target.",
-            "zh-CN": "保留中转站路径前缀，省略操作名、凭据和查询参数。留空隐藏此目标。"
+            "en": "HTTPS on port 443 only. Allowed hosts are api.openai.com, api.anthropic.com, generativelanguage.googleapis.com and openrouter.ai. Keep the path prefix, such as /api for OpenRouter. Leave blank to hide. Omit credentials and query strings.",
+            "zh-CN": "仅支持 HTTPS 443 端口，域名限 api.openai.com、api.anthropic.com、generativelanguage.googleapis.com 和 openrouter.ai。保留路径前缀（如 OpenRouter 的 /api），不填凭据或查询参数。留空隐藏。"
           }
         },
         {
@@ -188,8 +191,8 @@
             "zh-CN": "C · HTTPS 接口地址"
           },
           "description": {
-            "en": "Keep any gateway prefix. Omit the operation, credentials and query string. Leave blank to hide this target.",
-            "zh-CN": "保留中转站路径前缀，省略操作名、凭据和查询参数。留空隐藏此目标。"
+            "en": "HTTPS on port 443 only. Allowed hosts are api.openai.com, api.anthropic.com, generativelanguage.googleapis.com and openrouter.ai. Keep the path prefix, such as /api for OpenRouter. Leave blank to hide. Omit credentials and query strings.",
+            "zh-CN": "仅支持 HTTPS 443 端口，域名限 api.openai.com、api.anthropic.com、generativelanguage.googleapis.com 和 openrouter.ai。保留路径前缀（如 OpenRouter 的 /api），不填凭据或查询参数。留空隐藏。"
           }
         },
         {

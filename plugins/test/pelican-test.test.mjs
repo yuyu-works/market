@@ -14,7 +14,7 @@ const defaults = {
   second: 'none',
   third: 'none',
 }
-const settings = { aUrl: 'https://example.org/relay/v1/', aModel: 'test-model' }
+const settings = { aUrl: 'https://api.openai.com/v1/', aModel: 'test-model' }
 const load = (over = {}) =>
   loadPlugin('pelican-test', {
     secrets: { aSecret: marker, bSecret: 'other' },
@@ -79,7 +79,12 @@ const replies = {
 }
 
 for (const [protocol, reply] of Object.entries(replies)) {
-  const url = protocol === 'gemini' ? 'https://example.org/relay/v1beta/' : settings.aUrl
+  const url = {
+    chat: settings.aUrl,
+    responses: settings.aUrl,
+    messages: 'https://api.anthropic.com/v1/',
+    gemini: 'https://generativelanguage.googleapis.com/v1beta/',
+  }[protocol]
   const config = { aProtocol: protocol, aUrl: url }
   test(protocol + ' sends a reviewed request to exactly the selected endpoint', async () => {
     const p = load({ settings: config, fetch: () => ({ body: reply(svg) }) })
@@ -221,7 +226,7 @@ test('history is byte bounded, long SVG can be copied and attached only on selec
 })
 test('same seed, same question across targets and efforts', async () => {
   const p = load({
-    settings: { bModel: 'second', bUrl: 'https://second.example.net/gw' },
+    settings: { bModel: 'second', bUrl: 'https://openrouter.ai/api' },
     fetch: () => ({ body: replies.chat(svg) }),
   })
   const v = { mode: 'random', seed: 'repeat-this' }
@@ -233,7 +238,7 @@ test('same seed, same question across targets and efforts', async () => {
     p.requests.slice(-2).map((r) => r.body.reasoning_effort),
     ['low', 'high'],
   )
-  assert.equal(p.requests[1].url, 'https://second.example.net/gw/v1/chat/completions')
+  assert.equal(p.requests[1].url, 'https://openrouter.ai/api/v1/chat/completions')
   assert.equal(p.requests[1].headers.authorization, 'Bearer other')
   const reroll = await action(p, 'draw', 'reroll', v)
   const draw = await data(p, 'draw', reroll.open.params)
@@ -244,22 +249,49 @@ test('same seed, same question across targets and efforts', async () => {
   assert.equal(p.requests[4].body.messages[0].content, 'A bird on a boat')
   assert.match(p.requests[5].body.messages[0].content, /骑自行车的鹈鹕/)
 })
-test('address restrictions, stale confirmations and a minimal connection check', async () => {
+test('only exact public API host permissions are granted', () => {
+  const grants = load().entry.permissions.filter((p) => p.startsWith('network'))
+  assert.deepEqual(grants.sort(), [
+    'network:api.anthropic.com',
+    'network:api.openai.com',
+    'network:generativelanguage.googleapis.com',
+    'network:openrouter.ai',
+  ])
+})
+test('unsupported origins are unavailable for drawing, connection checks and fingerprints', async () => {
   for (const aUrl of [
-    'http://example.org',
-    'https://user@example.org',
-    'https://example.org/?key=abc',
-    'https://example.org/../v1',
-    'https://example.org/#x',
+    'https://localhost',
+    'https://127.0.0.1',
+    'https://10.1.2.3',
+    'https://172.16.0.1',
+    'https://192.168.0.1',
+    'https://169.254.1.2',
+    'https://[::1]',
+    'https://[fe80::1]',
+    'https://host.local',
+    'https://relay.example.org',
+    'https://api.openai.com.example.org',
+    'https://api.openai.com:8443',
+    'http://api.openai.com',
+    'https://user@api.openai.com',
+    'https://api.openai.com/?key=abc',
+    'https://api.openai.com/../v1',
+    'https://api.openai.com/#x',
     '',
   ]) {
     const p = load({ settings: { aUrl } })
-    assert.ok((await review(p)).error)
+    assert.ok((await review(p)).error, aUrl)
+    assert.deepEqual((await data(p, 'connections')).rows, [])
+    assert.ok((await action(p, 'connections', 'check', {}, {}, 'a')).error)
+    assert.equal((await data(p, 'fingerprint')).submit.disabled, true)
+    assert.ok((await action(p, 'fingerprint', 'preview', { target: 'a', rounds: '1', limit: '4096' })).error)
     assert.equal(p.requests.length, 0)
   }
+})
+test('stale confirmations and a minimal connection check', async () => {
   const p = load({ fetch: () => ({ body: replies.chat('OK') }) })
   const { open } = await review(p)
-  p.setSetting('aUrl', 'https://new.example.com')
+  p.setSetting('aUrl', 'https://openrouter.ai/api/v1')
   await send(p, open.params)
   await p.advance(5)
   assert.equal(p.requests.length, 0)
@@ -268,8 +300,20 @@ test('address restrictions, stale confirmations and a minimal connection check',
   await send(p, check.open.params)
   await p.advance(5)
   assert.equal(p.requests.length, 1)
+  assert.equal(p.requests[0].url, 'https://openrouter.ai/api/v1/chat/completions')
   assert.equal(p.requests[0].body.max_completion_tokens, 16)
   assert.equal(rows(p)[0].status, 'connected')
+})
+test('a saved URL on the standard port keeps its path and is rechecked before sending', async () => {
+  const p = load({ settings: { aUrl: 'https://OpenRouter.ai:443/api/v1/' } })
+  const { open } = await review(p)
+  const preview = await data(p, 'review', open.params)
+  assert.equal(preview.fields[0].description, 'https://openrouter.ai/api/v1/chat/completions · high')
+  p.setSetting('aUrl', 'https://localhost')
+  await send(p, open.params)
+  await p.advance(5)
+  assert.equal(p.requests.length, 0)
+  assert.equal(rows(p)[0].error, 'changed')
 })
 test('a local agent can take more than two minutes and only its own session is read', async () => {
   let started,
@@ -300,6 +344,52 @@ test('a local agent can take more than two minutes and only its own session is r
   assert.ok((await review(p, { target: 'agent:codex', compare: 'effort' })).error)
   await clean(p)
 })
+test('agent review and cancellation warn that the active turn runs to completion', async () => {
+  for (const [locale, warning, sidebar] of [
+    ['zh-CN', /已经开始的那一轮会跑完/, /侧栏/],
+    ['en', /turn already in progress will finish/i, /sidebar/i],
+  ]) {
+    let starts = 0,
+      polls = 0
+    const p = load({
+      start: ({ agent }) => ({ id: String(++starts), agent }),
+      sessions: () => {
+        polls++
+        return [{ id: '1', state: 'running' }]
+      },
+    })
+    const { open } = await review(p, { target: 'agent:codex', compare: 'targets', second: 'a', samples: '2' })
+    const form = await data(p, 'review', open.params, locale)
+    const consent = form.fields.find((f) => f.key === 'agree').description
+    assert.match(consent, warning)
+    assert.match(consent, sidebar)
+    await send(p, open.params)
+    await p.advance(2200)
+    const { notice } = await p.hook('view.action', { view: 'recent', action: 'cancel', params: {}, locale })
+    assert.match(notice, warning)
+    assert.match(notice, sidebar)
+    await p.advance(600000)
+    assert.deepEqual([starts, polls, p.requests.length, p.storage.size], [1, 1, 0, 0])
+  }
+})
+test('cancelling while the status check finishes skips reading the agent reply', async () => {
+  let reads = 0,
+    polls = 0
+  const p = load({
+    start: ({ agent }) => ({ id: 'own', agent }),
+    sessions: () => {
+      polls++
+      void action(p, 'recent', 'cancel')
+      return [{ id: 'own', state: 'ready' }]
+    },
+    read: () => {
+      reads++
+      return { turns: [] }
+    },
+  })
+  await start(p, { target: 'agent:codex' }, 5000)
+  assert.deepEqual([polls, reads, p.storage.size], [1, 0, 0])
+})
 test('cancel discards the reply and stops further work', async () => {
   let resolve
   const p = load({
@@ -310,7 +400,8 @@ test('cancel discards the reply and stops further work', async () => {
   })
   await start(p, { samples: '3' })
   assert.equal(p.requests.length, 1)
-  await action(p, 'recent', 'cancel')
+  const { notice } = await action(p, 'recent', 'cancel')
+  assert.doesNotMatch(notice, /agent|sidebar/i)
   resolve({ body: replies.chat(svg) })
   await p.advance(60000)
   assert.equal(p.requests.length, 1)

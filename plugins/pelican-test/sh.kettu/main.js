@@ -25,16 +25,25 @@ function byteLength(s) {
 /** @param {string} key */
 const setting = async (key) => String(await kettu.call('settings.get', key)).trim()
 const protocols = ['chat', 'responses', 'messages', 'gemini']
+// Keep this in sync with the exact network grants. The host filters DNS on direct connections.
+const apiHosts = new Set([
+  'api.openai.com',
+  'api.anthropic.com',
+  'generativelanguage.googleapis.com',
+  'openrouter.ai',
+])
 /** @param {string} raw @param {string} protocol @param {string} model */
 function endpoint(raw, protocol, model) {
+  const match = /^https:\/\/([a-zA-Z0-9.-]+)(?::443)?(\/[a-zA-Z0-9._~:/+-]*)?$/.exec(raw)
   if (
-    !/^https:\/\/[a-zA-Z0-9.-]+(?::[0-9]{1,5})?(?:\/[a-zA-Z0-9._~:/+-]*)?$/.test(raw) ||
+    !match ||
+    !apiHosts.has(match[1].toLowerCase()) ||
     /\/\.{1,2}(?:\/|$)/.test(raw) ||
     !/^[\w][\w.+:/~-]{0,89}$/.test(model) ||
     !protocols.includes(protocol)
   )
     return ''
-  const base = raw.replace(/\/+$/, '')
+  const base = 'https://' + match[1].toLowerCase() + (match[2] || '').replace(/\/+$/, '')
   const operation =
     protocol === 'gemini'
       ? '/models/' + encodeURIComponent(model.replace(/^models\//, '')) + ':generateContent'
@@ -430,6 +439,7 @@ async function agent(plan, t) {
     await new Promise((resolve) => setTimeout(() => resolve(null), 2000))
     if (stopped(plan)) break
     const { sessions } = await kettu.call('sessions.list', { limit: 200 })
+    if (stopped(plan)) break
     const state = sessions.find((s) => s.id === session.id)?.state
     if (['failed', 'auth_required', 'closed'].includes(state || '')) return { error: 'agent' }
     if (state === 'ready') {
@@ -522,8 +532,8 @@ async function form(tr, list, v) {
         noTarget ? [['none', tr('Configure a target first', '请先在插件设置中添加目标')]] : picks,
         String(v.target),
         tr(
-          'Use a signed-in local agent or configure A, B or C on the plugin page.',
-          '选择已登录的本机智能体，或在插件页配置接口 A、B、C。',
+          'Choose a signed-in agent or configure OpenAI, Anthropic, Gemini or OpenRouter on the plugin page. Other hosts are unavailable.',
+          '选择已登录的本机智能体，或在插件页配置 OpenAI、Anthropic、Gemini 或 OpenRouter。其他域名的接口不可用。',
         ),
       ),
       choice(
@@ -686,6 +696,12 @@ async function prepare({ view, values: v = {}, row }, tr) {
   }
   return review({ id, tasks, prompt, seed, limit, kind: 'draw', expires })
 }
+/** @param {Translate} tr */
+const agentWarning = (tr) =>
+  tr(
+    'The agent turn already in progress will finish unless you stop it in the sidebar. It may use tools, edit files and incur further charges.',
+    '已经开始的那一轮会跑完，期间智能体仍可能调用工具、修改文件和产生费用。如需中止，请在侧栏停止该会话。',
+  )
 /** @param {Translate} tr @param {Plan|undefined} p @returns {View} */
 function confirmForm(tr, p) {
   if (!p || Date.now() > p.expires)
@@ -772,9 +788,9 @@ function confirmForm(tr, p) {
     value: false,
     description: cli
       ? tr(
-          'Agent sessions may use tools and make multiple calls. Stop active sessions in the sidebar.',
-          '智能体会话可能调用工具和多次请求模型。已启动的会话需在侧栏中停止。',
-        )
+          'An agent may make multiple calls. Cancelling only stops the queue. ',
+          '智能体可能多次请求模型。取消只会停止队列。',
+        ) + agentWarning(tr)
       : tr(
           'Only these endpoints will receive requests. Sent requests may still be billed.',
           '只向所列地址发送。已经发出的请求仍可能计费。',
@@ -938,7 +954,7 @@ function results(tr, rows) {
   if (current)
     actions.unshift(
       { id: 'refresh', icon: 'reload', label: tr('Refresh', '刷新') },
-      { id: 'cancel', label: tr('Cancel', '取消') },
+      { id: 'cancel', label: tr('Cancel queue', '取消队列') },
     )
   const scope = current
     ? [
@@ -986,7 +1002,9 @@ kettu.on('view.data', async ({ view, params, locale }) => {
     const list = (await targets()).filter((t) => t.url)
     return {
       scope: [tr('1 request · 16 tokens · Charges may apply', '一次请求 · 16 token · 可能产生费用')],
-      empty: { title: tr('Configure an HTTPS URL and model first', '请先设置 HTTPS 地址和模型') },
+      empty: {
+        title: tr('Configure a supported HTTPS address and model first', '请先设置受支持的 HTTPS 地址和模型'),
+      },
       rows: list.map((t) => ({
         id: t.id,
         title: label(t),
@@ -1047,14 +1065,11 @@ kettu.on('view.action', async (input) => {
   }
   if (view === 'recent' && action === 'refresh') return {}
   if (view === 'recent' && action === 'cancel') {
+    const cli = current?.plan.tasks.some((t) => !t.target.url)
     if (current) current.cancelled = true
     current = undefined
-    return {
-      notice: tr(
-        'Queue cancelled. Already sent requests and active sessions may continue.',
-        '已取消队列。发出的请求和已启动的会话可能继续运行。',
-      ),
-    }
+    const notice = tr('Queue cancelled. Sent requests may still be billed.', '已取消队列。已发出的请求仍可能计费。')
+    return { notice: cli ? notice + ' ' + agentWarning(tr) : notice }
   }
   return invalid
 })
@@ -1109,8 +1124,8 @@ function fingerprintForm(tr, targets) {
           : [['none', tr('No HTTPS API configured', '尚未配置 HTTPS 接口')]],
         undefined,
         tr(
-          'Configure A, B or C on the plugin page. Local agents add tools and instructions, so they are excluded.',
-          '在插件页配置接口 A、B 或 C。智能体会附带工具和系统提示，无法用于指纹检测。',
+          'Configure OpenAI, Anthropic, Gemini or OpenRouter on the plugin page. Local agents add tools and instructions, so they are excluded.',
+          '请在插件页配置 OpenAI、Anthropic、Gemini 或 OpenRouter。智能体会附带工具和系统提示，无法用于指纹检测。',
         ),
       ),
       {
