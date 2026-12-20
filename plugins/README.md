@@ -10,7 +10,7 @@
 </h1>
 
 <p>
-  <a href="#official-plugins"><img src="https://img.shields.io/badge/plugins-17%20official-fa5615?style=flat-square&labelColor=3f3f46" alt="17 official plugins (15 Tier 2 + 2 Tier 3)"></a>
+  <a href="#official-plugins"><img src="https://img.shields.io/badge/plugins-18%20official-fa5615?style=flat-square&labelColor=3f3f46" alt="18 official plugins (16 Tier 2 + 2 Tier 3)"></a>
   <a href="#writing-a-plugin"><img src="https://img.shields.io/badge/runtime-QuickJS%20Wasm%20%2B%20Native-0f766e?style=flat-square&labelColor=3f3f46" alt="QuickJS Wasm sandbox and Native Tier 3"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-71717a?style=flat-square&labelColor=3f3f46" alt="Dual License: MIT (Tier 2) / AGPL-3.0 (Tier 3)"></a>
 </p>
@@ -42,7 +42,7 @@ These plugins are published to the Kettu Marketplace under `@kettu-labs`. Open *
 
 <a id="official-plugins"></a>
 
-## Official Plugins (15 · MIT)
+## Official Plugins (16 · MIT)
 
 | Plugin                                   | Category      | What it does                                                                                                                                         |
 | :--------------------------------------- | :------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -60,6 +60,7 @@ These plugins are published to the Kettu Marketplace under `@kettu-labs`. Open *
 | [WebDAV Cloud Sync](sync-webdav/README.md) | Productivity | Zero-knowledge E2EE Kettu cloud sync backend for WebDAV services (Jianguoyun, Nextcloud, Alist / OpenList, Synology NAS) using a flat file layout.   |
 | [Mem0 Memory](memory-mem0/README.md)     | Productivity  | Pluggable semantic cross-app memory backend for Kettu powered by Mem0 Cloud or a self-hosted Mem0 server across global, project, and Bot layers.    |
 | [Session Board](session-board/README.md) | Productivity | By yuyu-works: lists the sessions that wait for you, work or just finished in one pane beside the conversation. |
+| [Pelican Test](pelican-test/README.md) | Development | Compare SVG drawings from local agents and HTTPS model endpoints. |
 | [Delivery Team](delivery-team/README.md) | Development | By yuyu-works: four roles, three commands and a handoff format that take a change from design to acceptance; no script or permissions. |
 
 ## Official Native Plugins (2 Tier 3 · AGPL-3.0)

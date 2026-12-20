@@ -8,7 +8,7 @@ Yuyu Code reads the Marketplace over a read-only API. What it serves is the data
 
 | Folder | Content | From |
 | --- | --- | --- |
-| `plugins/` | 15 sandboxed plugins, one folder each (`plugin.json`, `sh.kettu/main.js`, `assets/icon.png`, `README.md`), and two native ones: `dynamic-island/` (Swift, macOS) and `remote-desktop/` (Rust, macOS and Windows). Tests are in `test/` and `test-support/`, the plugin API's types in `types/` | KettuAI/plugins; `session-board/` and `delivery-team/` are by yuyu-works |
+| `plugins/` | 16 sandboxed plugins, one folder each (`plugin.json`, `sh.kettu/main.js`, `assets/icon.png`, `README.md`), and two native ones: `dynamic-island/` (Swift, macOS) and `remote-desktop/` (Rust, macOS and Windows). Tests are in `test/` and `test-support/`, the plugin API's types in `types/` | KettuAI/plugins; `session-board/`, `pelican-test/` and `delivery-team/` are by yuyu-works |
 | `skills/` | 8 skills, each a folder with a `SKILL.md` | yuyu-works |
 | `workflows/` | 20 workflows, each a folder with `workflow.yaml` and `README.md` | KettuAI/workflows, yuyu-works |
 | `themes/` | 22 themes: 12 single files (`themes/<name>.json`) and 10 with a stylesheet or images (`packages/<name>/`), with the catalog `index.json` and `scripts/build-index.mjs`, which writes it | KettuAI/themes, yuyu-works; ported palettes are credited in `themes/NOTICE.md` |

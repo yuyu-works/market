@@ -1,0 +1,318 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { loadPlugin } from '../test-support/harness.mjs'
+
+const marker = 'fixture-SECRET-keep-out-314159'
+const svg = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/></svg>'
+const defaults = {
+  target: 'a',
+  mode: 'en',
+  compare: 'single',
+  effort: 'high',
+  limit: '4096',
+  samples: '1',
+  second: 'none',
+  third: 'none',
+}
+const settings = { aUrl: 'https://example.org/relay/v1/', aModel: 'test-model' }
+const load = (over = {}) =>
+  loadPlugin('pelican-test', {
+    secrets: { aSecret: marker, bSecret: 'other' },
+    ...over,
+    settings: { ...settings, ...over.settings },
+  })
+const data = (p, view, params = {}, locale = 'en') => p.hook('view.data', { view, params, locale })
+const action = (p, view, action, values = {}, params = {}, row) =>
+  p.hook('view.action', { view, action, params, values, locale: 'en', row })
+const review = (p, v = {}) => action(p, 'draw', 'preview', { ...defaults, ...v })
+const send = (p, params) => action(p, 'review', 'run', { agree: true }, params)
+const rows = (p) => p.storage.get('history')
+async function start(p, v = {}, ms = 100) {
+  const result = await review(p, v)
+  assert.ok(result.open, result.error)
+  assert.equal((await send(p, result.open.params)).open.view, 'recent')
+  await p.advance(ms)
+}
+async function clean(p) {
+  const visible = [...p.storage.values(), p.logs, p.statuses, await data(p, 'recent')]
+  for (const r of rows(p) ?? []) {
+    visible.push(await data(p, 'result', { id: r.id }), await data(p, 'source', { id: r.id }))
+  }
+  const selected = await p.hook('mention.search', { source: 'drawings', query: '', locale: 'en' })
+  for (const { id } of selected.items)
+    visible.push(await p.hook('mention.content', { source: 'drawings', item: id, locale: 'en' }))
+  assert.ok(!JSON.stringify(visible).includes(marker))
+  assert.equal(JSON.stringify(Object.fromEntries(p.storage)).includes(marker), false)
+}
+const replies = {
+  chat: (text, cut) => ({
+    model: 'test-model',
+    choices: [{ message: { content: text }, finish_reason: cut ? 'length' : 'stop' }],
+    usage: { prompt_tokens: 7, completion_tokens: 42, completion_tokens_details: { reasoning_tokens: 9 } },
+  }),
+  responses: (text, cut) => ({
+    model: 'test-model',
+    output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
+    status: cut ? 'incomplete' : 'completed',
+    incomplete_details: cut ? { reason: 'max_output_tokens' } : null,
+    usage: { input_tokens: 7, output_tokens: 42, output_tokens_details: { reasoning_tokens: 9 } },
+  }),
+  messages: (text, cut) => ({
+    model: 'test-model',
+    content: [
+      { type: 'thinking', thinking: 'discard' },
+      { type: 'text', text },
+    ],
+    stop_reason: cut ? 'max_tokens' : 'end_turn',
+    usage: { input_tokens: 7, output_tokens: 42 },
+  }),
+  gemini: (text, cut) => ({
+    modelVersion: 'test-model',
+    candidates: [
+      {
+        content: { parts: [{ thought: true, text: 'ignore' }, { text }] },
+        finishReason: cut ? 'MAX_TOKENS' : 'STOP',
+      },
+    ],
+    usageMetadata: { promptTokenCount: 7, candidatesTokenCount: 42, thoughtsTokenCount: 9 },
+  }),
+}
+
+for (const [protocol, reply] of Object.entries(replies)) {
+  const url = protocol === 'gemini' ? 'https://example.org/relay/v1beta/' : settings.aUrl
+  const config = { aProtocol: protocol, aUrl: url }
+  test(protocol + ' sends a reviewed request to exactly the selected endpoint', async () => {
+    const p = load({ settings: config, fetch: () => ({ body: reply(svg) }) })
+    const { open } = await review(p)
+    const path = {
+      chat: 'chat/completions',
+      responses: 'responses',
+      messages: 'messages',
+      gemini: 'models/test-model:generateContent',
+    }[protocol]
+    const preview = await data(p, 'review', open.params)
+    assert.ok(JSON.stringify(preview).includes(url + path))
+    assert.match(JSON.stringify(preview), /Charges may apply/)
+    assert.ok((await action(p, 'review', 'run', {}, open.params)).error)
+    assert.equal(p.requests.length, 0)
+    await send(p, open.params)
+    await p.advance(2)
+    assert.equal(p.requests.length, 1)
+    assert.ok((await send(p, open.params)).error)
+    const { headers, body, url: target, method, timeoutMs } = p.requests[0]
+    assert.deepEqual([method, target, timeoutMs], ['POST', url + path, 60000])
+    const prompt = 'Draw an SVG of a pelican riding a bicycle.'
+    const messages = [{ role: 'user', content: prompt }]
+    const common = { 'content-type': 'application/json' }
+    const auth = { ...common, authorization: 'Bearer ' + marker }
+    if (protocol === 'chat') {
+      assert.deepEqual(headers, auth)
+      assert.deepEqual(body, {
+        model: 'test-model',
+        messages,
+        max_completion_tokens: 4096,
+        reasoning_effort: 'high',
+      })
+    } else if (protocol === 'responses') {
+      assert.deepEqual(headers, auth)
+      assert.deepEqual(body, {
+        model: 'test-model',
+        input: prompt,
+        store: false,
+        max_output_tokens: 4096,
+        reasoning: { effort: 'high' },
+      })
+    } else if (protocol === 'messages') {
+      assert.deepEqual(headers, { ...common, 'x-api-key': marker, 'anthropic-version': '2023-06-01' })
+      assert.deepEqual(body, {
+        model: 'test-model',
+        messages,
+        max_tokens: 4096,
+        thinking: { type: 'adaptive' },
+        output_config: { effort: 'high' },
+      })
+    } else {
+      assert.deepEqual(headers, { ...common, 'x-goog-api-key': marker })
+      assert.deepEqual(body, {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: 'HIGH' } },
+      })
+    }
+    const [r] = rows(p)
+    assert.deepEqual(
+      [r.model, r.status, r.size, r.input, r.output, r.reasoning],
+      ['test-model', 'complete', svg.length, 7, 42, protocol === 'messages' ? undefined : 9],
+    )
+    assert.match((await data(p, 'result', { id: r.id })).body, /```svg/)
+    await clean(p)
+  })
+  test(protocol + ' incomplete, missing, empty, reflected, large and failed replies', async () => {
+    for (const [response, status, error] of [
+      [{ body: reply(svg, true) }, 'truncated'],
+      [{ body: reply('No image') }, 'missing'],
+      [{ body: reply('') }, 'empty'],
+      [{ body: reply('<svg><text>' + marker + '</text></svg>') }, 'failed', 'invalid'],
+      [{ body: reply('x'.repeat(262145)) }, 'failed', 'large'],
+      [{ body: 'not JSON' }, 'failed', 'invalid'],
+      ...[401, 429, 500, 503].map((code) => [{ status: code, body: marker }, 'failed', 'HTTP ' + code]),
+      [new Error('Timed out ' + marker), 'failed', 'timeout'],
+    ]) {
+      const p = load({
+        settings: config,
+        fetch: () => {
+          if (response instanceof Error) throw response
+          return response
+        },
+      })
+      await start(p, { samples: '3' })
+      const r = rows(p)[0]
+      assert.deepEqual([r.status, r.error], [status, error])
+      assert.ok(!r.svg)
+      if (error) assert.equal(p.requests.length, 1)
+      await clean(p)
+    }
+  })
+}
+test('SVG sanitizer rebuilds static elements and rejects broken documents', async () => {
+  for (const [text, status] of [
+    ['<svg><g></svg>', 'invalid'],
+    ['<svg><g>', 'truncated'],
+    ['<svg><path d=x /></svg>', 'invalid'],
+    ['<svg a="x" a="y"></svg>', 'invalid'],
+    ['<svg><text>&bad;</text></svg>', 'invalid'],
+    [
+      '```svg\n<svg onLoad="alert(1)"><script>alert(1)</script><foreignObject><text>bad</text></foreignObject>' +
+        '<style>@import url(https://example.org)</style><path onclick="go()" style="fill:red;stroke:url(https://example.org)"/>' +
+        '<use href="data:secret"/><image xlink:href="https://evil.test"/><g fill="url(#ok)"><text>```</text></g></svg>\n```',
+      'complete',
+    ],
+  ]) {
+    const p = load({ fetch: () => ({ body: replies.chat(text) }) })
+    await start(p)
+    const [r] = rows(p)
+    assert.equal(r.status, status)
+    if (status === 'complete') {
+      assert.doesNotMatch(r.svg, /script|onload|onclick|bad|foreignObject|data:|href|https:|`|style/i)
+      assert.match(r.svg, /fill="red"/)
+      assert.match(r.svg, /url\(#ok\)/)
+      assert.equal(r.changed, true)
+    } else assert.ok(!r.svg)
+  }
+})
+test('history is byte bounded, long SVG can be copied and attached only on selection', async () => {
+  const text = '<svg><text>' + '鹈'.repeat(29000) + '</text></svg>'
+  const p = load({ fetch: () => ({ body: replies.chat(text) }) })
+  for (let i = 0; i < 5; i++) await start(p, { samples: '3' })
+  assert.ok(Buffer.byteLength(JSON.stringify(Object.fromEntries(p.storage))) <= 256 * 1024)
+  assert.equal(rows(p).length, 12)
+  const { id } = rows(p)[0]
+  assert.equal((await data(p, 'result', { id })).body, '')
+  assert.match((await data(p, 'source', { id })).body, /```xml/)
+  const { items } = await p.hook('mention.search', { source: 'drawings', query: '' })
+  let all = ''
+  for (const item of items.slice(0, 2)) {
+    const content = await p.hook('mention.content', { source: 'drawings', item: item.id })
+    assert.ok(content.text.length <= 16000)
+    all += content.text
+  }
+  assert.equal(all, rows(p)[0].svg)
+  assert.equal(await p.hook('session.beforeSend', { text: 'hello' }), undefined)
+  await clean(p)
+})
+test('same seed, same question across targets and efforts', async () => {
+  const p = load({
+    settings: { bModel: 'second', bUrl: 'https://second.example.net/gw' },
+    fetch: () => ({ body: replies.chat(svg) }),
+  })
+  const v = { mode: 'random', seed: 'repeat-this' }
+  await start(p, { ...v, compare: 'targets', second: 'b' })
+  assert.match((await data(p, 'compare', { id: rows(p)[0].id })).body, /x="360"/)
+  await start(p, { ...v, compare: 'effort' })
+  assert.equal(new Set(p.requests.map((r) => r.body.messages[0].content)).size, 1)
+  assert.deepEqual(
+    p.requests.slice(-2).map((r) => r.body.reasoning_effort),
+    ['low', 'high'],
+  )
+  assert.equal(p.requests[1].url, 'https://second.example.net/gw/v1/chat/completions')
+  assert.equal(p.requests[1].headers.authorization, 'Bearer other')
+  const reroll = await action(p, 'draw', 'reroll', v)
+  const draw = await data(p, 'draw', reroll.open.params)
+  assert.notEqual(draw.fields.find((f) => f.key === 'seed').value, v.seed)
+  assert.equal(draw.fields.find((f) => f.key === 'mode').value, 'random')
+  await start(p, { mode: 'custom', prompt: 'A bird on a boat' })
+  await start(p, { mode: 'zh' })
+  assert.equal(p.requests[4].body.messages[0].content, 'A bird on a boat')
+  assert.match(p.requests[5].body.messages[0].content, /骑自行车的鹈鹕/)
+})
+test('address restrictions, stale confirmations and a minimal connection check', async () => {
+  for (const aUrl of [
+    'http://example.org',
+    'https://user@example.org',
+    'https://example.org/?key=abc',
+    'https://example.org/../v1',
+    'https://example.org/#x',
+    '',
+  ]) {
+    const p = load({ settings: { aUrl } })
+    assert.ok((await review(p)).error)
+    assert.equal(p.requests.length, 0)
+  }
+  const p = load({ fetch: () => ({ body: replies.chat('OK') }) })
+  const { open } = await review(p)
+  p.setSetting('aUrl', 'https://new.example.com')
+  await send(p, open.params)
+  await p.advance(5)
+  assert.equal(p.requests.length, 0)
+  const check = await action(p, 'connections', 'check', {}, {}, 'a')
+  assert.equal(p.requests.length, 0)
+  await send(p, check.open.params)
+  await p.advance(5)
+  assert.equal(p.requests.length, 1)
+  assert.equal(p.requests[0].body.max_completion_tokens, 16)
+  assert.equal(rows(p)[0].status, 'connected')
+})
+test('a local agent can take more than two minutes and only its own session is read', async () => {
+  let started,
+    polls = 0
+  const p = load({
+    start: (opts) => {
+      started = opts
+      return { id: 'own', agent: opts.agent }
+    },
+    sessions: () => [
+      { id: 'unrelated', state: 'ready' },
+      { id: 'own', state: ++polls > 60 ? 'ready' : 'running' },
+    ],
+    read: (opts) => {
+      assert.deepEqual(opts, { id: 'own', limit: 1 })
+      return { turns: [{ number: 1, agent: 'codex', assistant: svg }] }
+    },
+  })
+  await start(p, { target: 'agent:codex' }, 125000)
+  assert.deepEqual(started, {
+    agent: 'codex',
+    title: 'Pelican Test',
+    prompt: 'Draw an SVG of a pelican riding a bicycle.',
+  })
+  assert.equal(rows(p)[0].status, 'complete')
+  assert.equal(rows(p)[0].ms, 122000)
+  assert.equal(p.requests.length, 0)
+  assert.ok((await review(p, { target: 'agent:codex', compare: 'effort' })).error)
+  await clean(p)
+})
+test('cancel discards the reply and stops further work', async () => {
+  let resolve
+  const p = load({
+    fetch: () =>
+      new Promise((r) => {
+        resolve = r
+      }),
+  })
+  await start(p, { samples: '3' })
+  assert.equal(p.requests.length, 1)
+  await action(p, 'recent', 'cancel')
+  resolve({ body: replies.chat(svg) })
+  await p.advance(60000)
+  assert.equal(p.requests.length, 1)
+  assert.equal(rows(p), undefined)
+})
