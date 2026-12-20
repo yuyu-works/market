@@ -25,25 +25,84 @@ function byteLength(s) {
 /** @param {string} key */
 const setting = async (key) => String(await kettu.call('settings.get', key)).trim()
 const protocols = ['chat', 'responses', 'messages', 'gemini']
-// Keep this in sync with the exact network grants. The host filters DNS on direct connections.
-const apiHosts = new Set([
-  'api.openai.com',
-  'api.anthropic.com',
-  'generativelanguage.googleapis.com',
-  'openrouter.ai',
+// QuickJS has no URL or DNS API. Check the literal input before review and again before sending.
+// Only the host can validate a domain's resolved addresses at connection time.
+/** @param {number[]} octets */
+function publicIPv4([a, b, c]) {
+  if (a === 0 || a === 10 || a === 127 || a >= 224) return false
+  if (a === 100 && b >= 64 && b <= 127) return false
+  if (a === 169 && b === 254) return false
+  if (a === 172 && b >= 16 && b <= 31) return false
+  if (a === 192 && (b === 168 || (b === 0 && (c === 0 || c === 2)) || (b === 88 && c === 99))) return false
+  if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return false
+  return !(a === 203 && b === 0 && c === 113)
+}
+/** @param {string} text */
+function ipv4Octets(text) {
+  const parts = text.split('.')
+  if (parts.length !== 4 || !parts.every((n) => /^(0|[1-9]\d{0,2})$/.test(n) && Number(n) <= 255)) return
+  return parts.map(Number)
+}
+/** @param {string} text */
+function publicIPv6(text) {
+  if (text.includes('.')) {
+    const start = text.lastIndexOf(':') + 1
+    const ip = ipv4Octets(text.slice(start))
+    if (!start || !ip) return false
+    text = text.slice(0, start) + (ip[0] * 256 + ip[1]).toString(16) + ':' + (ip[2] * 256 + ip[3]).toString(16)
+  }
+  const halves = text.split('::')
+  if (halves.length > 2) return false
+  const left = halves[0] ? halves[0].split(':') : []
+  const right = halves[1] ? halves[1].split(':') : []
+  const zeros = 8 - left.length - right.length
+  if (halves.length === 1 ? zeros !== 0 : zeros < 1) return false
+  if (![...left, ...right].every((part) => /^[a-f0-9]{1,4}$/.test(part))) return false
+  const groups = [...left, ...Array(zeros).fill('0'), ...right].map((n) => parseInt(n, 16))
+  const [a, b, , , , prefix, hi, lo] = groups
+  if (prefix === 0xffff && groups.slice(0, 5).every((n) => n === 0))
+    return publicIPv4([hi >> 8, hi & 255, lo >> 8, lo & 255])
+  // Global unicast only. Exclude special assignments, documentation and 6to4.
+  if (a < 0x2000 || a > 0x3fff || a === 0x2002) return false
+  if (a === 0x2001 && (b < 0x200 || b === 0xdb8)) return false
+  return !(a === 0x3fff && b < 0x1000)
+}
+const localSuffixes = new Set([
+  'localhost', 'local', 'localdomain', 'internal', 'lan', 'localnet', 'home', 'corp',
+  'private', 'intranet', 'test', 'invalid', 'arpa', 'onion', 'alt',
 ])
+/** @param {string} host */
+function allowedHost(host) {
+  if (host.startsWith('[')) return publicIPv6(host.slice(1, -1))
+  const ip = ipv4Octets(host)
+  if (ip) return publicIPv4(ip)
+  // Requiring a DNS suffix rejects abbreviated, octal, hexadecimal and integer IP spellings.
+  const labels = host.split('.')
+  const suffix = labels[labels.length - 1]
+  return (
+    host.length <= 253 &&
+    labels.length > 1 &&
+    !localSuffixes.has(suffix) &&
+    /^(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/.test(suffix) &&
+    labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+  )
+}
 /** @param {string} raw @param {string} protocol @param {string} model */
 function endpoint(raw, protocol, model) {
-  const match = /^https:\/\/([a-zA-Z0-9.-]+)(?::443)?(\/[a-zA-Z0-9._~:/+-]*)?$/.exec(raw)
+  if (raw.length > 260) return ''
+  const match = /^https:\/\/([a-zA-Z0-9.-]+|\[[a-fA-F0-9:.]+\])(?::(\d{1,5}))?(\/[a-zA-Z0-9._~:/+-]*)?$/.exec(raw)
+  if (!match) return ''
+  const host = match[1].toLowerCase()
+  const port = Number(match[2] || 443)
   if (
-    !match ||
-    !apiHosts.has(match[1].toLowerCase()) ||
+    !allowedHost(host) ||
+    port < 1 || port > 65535 ||
     /\/\.{1,2}(?:\/|$)/.test(raw) ||
     !/^[\w][\w.+:/~-]{0,89}$/.test(model) ||
     !protocols.includes(protocol)
   )
     return ''
-  const base = 'https://' + match[1].toLowerCase() + (match[2] || '').replace(/\/+$/, '')
+  const base = 'https://' + host + (port === 443 ? '' : ':' + port) + (match[3] || '').replace(/\/+$/, '')
   const operation =
     protocol === 'gemini'
       ? '/models/' + encodeURIComponent(model.replace(/^models\//, '')) + ':generateContent'
@@ -225,6 +284,8 @@ function response(protocol, data) {
 async function api(task, prompt, limit, key) {
   try {
     const reply = await kettu.call('network.fetch', task.target.url, request(task, prompt, limit, key))
+    // The host does not follow redirects. Never replay a prompt or credentials at Location.
+    if (reply.status >= 300 && reply.status < 400) return { error: 'redirect' }
     if (reply.status < 200 || reply.status >= 300) return { error: 'HTTP ' + Number(reply.status) }
     if (byteLength(reply.body) > 256 * 1024) return { error: 'large' }
     const data = response(task.target.protocol, JSON.parse(reply.body))
@@ -532,8 +593,8 @@ async function form(tr, list, v) {
         noTarget ? [['none', tr('Configure a target first', '请先在插件设置中添加目标')]] : picks,
         String(v.target),
         tr(
-          'Choose a signed-in agent or configure OpenAI, Anthropic, Gemini or OpenRouter on the plugin page. Other hosts are unavailable.',
-          '选择已登录的本机智能体，或在插件页配置 OpenAI、Anthropic、Gemini 或 OpenRouter。其他域名的接口不可用。',
+          'Choose a signed-in agent or configure a trusted public HTTPS API on the plugin page.',
+          '选择已登录的本机智能体，或在插件页配置可信的公网 HTTPS 接口。',
         ),
       ),
       choice(
@@ -697,6 +758,11 @@ async function prepare({ view, values: v = {}, row }, tr) {
   return review({ id, tasks, prompt, seed, limit, kind: 'draw', expires })
 }
 /** @param {Translate} tr */
+const networkWarnings = (tr) => [
+  tr('With a proxy, the plugin cannot check for private destinations.', '经代理时无法检查目标是否为内网地址。'),
+  tr('Direct connections also hide DNS results. Use trusted public URLs only.', '直连时插件也无法查看域名解析结果，请只填可信的公网地址。'),
+]
+/** @param {Translate} tr */
 const agentWarning = (tr) =>
   tr(
     'The agent turn already in progress will finish unless you stop it in the sidebar. It may use tools, edit files and incur further charges.',
@@ -778,7 +844,7 @@ function confirmForm(tr, p) {
         tr(
           '60 s per request. Cancellation discards the pending response and stops queued calls.',
           '每次请求限时 60 秒。取消会丢弃在途回复、停止后续请求。',
-        ),
+        ) + ' ' + networkWarnings(tr).join(' '),
       ),
     )
   fields.push({
@@ -820,6 +886,7 @@ function status(r, tr) {
   const errors = {
     timeout: tr('Timed out', '已超时'),
     large: tr('Response over 256 KiB', '回复超过 256 KiB'),
+    redirect: tr('Redirect refused. Check the API address.', '已拒绝重定向，请核对接口地址。'),
     network: tr('Request failed', '请求失败'),
     key: tr('Check the API key', '请检查密钥'),
     changed: tr('Settings changed', '设置已变更'),
@@ -1001,9 +1068,12 @@ kettu.on('view.data', async ({ view, params, locale }) => {
   if (view === 'connections') {
     const list = (await targets()).filter((t) => t.url)
     return {
-      scope: [tr('1 request · 16 tokens · Charges may apply', '一次请求 · 16 token · 可能产生费用')],
+      scope: [
+        tr('1 request · 16 tokens · Charges may apply', '一次请求 · 16 token · 可能产生费用'),
+        ...networkWarnings(tr),
+      ],
       empty: {
-        title: tr('Configure a supported HTTPS address and model first', '请先设置受支持的 HTTPS 地址和模型'),
+        title: tr('Enter a public HTTPS address and model', '请设置公网 HTTPS 地址和模型'),
       },
       rows: list.map((t) => ({
         id: t.id,
@@ -1124,8 +1194,8 @@ function fingerprintForm(tr, targets) {
           : [['none', tr('No HTTPS API configured', '尚未配置 HTTPS 接口')]],
         undefined,
         tr(
-          'Configure OpenAI, Anthropic, Gemini or OpenRouter on the plugin page. Local agents add tools and instructions, so they are excluded.',
-          '请在插件页配置 OpenAI、Anthropic、Gemini 或 OpenRouter。智能体会附带工具和系统提示，无法用于指纹检测。',
+          'Configure a trusted public HTTPS API on the plugin page. Local agents add tools and instructions, so they are excluded.',
+          '请在插件页配置可信的公网 HTTPS 接口。智能体会附带工具和系统提示，无法用于指纹检测。',
         ),
       ),
       {

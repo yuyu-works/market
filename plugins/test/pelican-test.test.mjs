@@ -249,29 +249,92 @@ test('same seed, same question across targets and efforts', async () => {
   assert.equal(p.requests[4].body.messages[0].content, 'A bird on a boat')
   assert.match(p.requests[5].body.messages[0].content, /骑自行车的鹈鹕/)
 })
-test('only exact public API host permissions are granted', () => {
+test('network access is limited to origins saved in the URL settings', () => {
   const grants = load().entry.permissions.filter((p) => p.startsWith('network'))
-  assert.deepEqual(grants.sort(), [
-    'network:api.anthropic.com',
-    'network:api.openai.com',
-    'network:generativelanguage.googleapis.com',
-    'network:openrouter.ai',
-  ])
+  assert.deepEqual(grants, ['network.custom'])
 })
-test('unsupported origins are unavailable for drawing, connection checks and fingerprints', async () => {
+test('custom gateway prefixes, ports and public IP literals survive review and sending', async () => {
+  for (const origin of [
+    'https://relay.example.org:8443',
+    'https://models.example.net',
+    'https://1.1.1.1:9443',
+    'https://[2606:4700:4700::1111]',
+    'https://[::ffff:1.1.1.1]',
+    'https://[::ffff:101:101]',
+  ]) {
+    const aUrl = origin + '/proxy/openai'
+    const p = load({ settings: { aUrl }, fetch: () => ({ body: replies.chat(svg) }) })
+    const expected = aUrl + '/v1/chat/completions'
+    const check = await action(p, 'connections', 'check', {}, {}, 'a')
+    const card = await data(p, 'review', check.open.params)
+    assert.ok(card.fields[0].description.startsWith(expected))
+    assert.equal(p.requests.length, 0)
+    await send(p, check.open.params)
+    await p.advance(5)
+    await start(p)
+    assert.deepEqual(p.requests.map((r) => r.url), [expected, expected])
+    assert.deepEqual(rows(p).map((r) => r.status), ['complete', 'connected'])
+    await clean(p)
+  }
+})
+test('URL settings, connection checks and API reviews explain proxy and direct DNS limits', async () => {
+  const p = load()
+  for (const [locale, proxy, direct] of [
+    ['zh-CN', /经代理时无法检查目标是否为内网地址/, /直连.*域名解析/],
+    ['en', /proxy.*private/i, /direct.*DNS/i],
+  ]) {
+    const urls = p.entry.settings.filter((s) => s.type === 'url')
+    assert.equal(urls.length, 3)
+    const descriptions = urls.map((s) => s.description[locale])
+    descriptions.push((await data(p, 'connections', {}, locale)).scope.join(' '))
+    for (const item of [
+      await review(p),
+      await action(p, 'connections', 'check', {}, {}, 'a'),
+      await action(p, 'fingerprint', 'preview', { target: 'a', rounds: '1', limit: '4096' }),
+    ]) {
+      const card = await data(p, 'review', item.open.params, locale)
+      descriptions.push(card.fields.map((f) => f.description).join(' '))
+    }
+    for (const text of descriptions) {
+      assert.match(text, proxy)
+      assert.match(text, direct)
+    }
+  }
+  assert.equal(p.requests.length, 0)
+})
+test('redirects are never followed or retried, even to another saved origin', async () => {
+  for (const [status, location] of [
+    [301, 'https://10.0.0.1'],
+    [302, 'https://[fc00::1]'],
+    [303, '//127.0.0.1/'],
+    [307, 'https://169.254.1.1/'],
+    [308, 'https://openrouter.ai/api/v1'],
+  ]) {
+    const p = load({
+      settings: { bUrl: location, bModel: 'other' },
+      fetch: () => ({ status, headers: { location: location + '?data=' + marker }, body: marker }),
+    })
+    await start(p, { samples: '3' })
+    assert.equal(p.requests.length, 1)
+    assert.equal(rows(p)[0].error, 'redirect')
+    assert.equal(rows(p)[0].status, 'failed')
+    await clean(p)
+  }
+})
+test('unsafe or malformed URLs are excluded from all API workflows', async () => {
   for (const aUrl of [
-    'https://localhost',
-    'https://127.0.0.1',
-    'https://10.1.2.3',
-    'https://172.16.0.1',
-    'https://192.168.0.1',
-    'https://169.254.1.2',
-    'https://[::1]',
-    'https://[fe80::1]',
-    'https://host.local',
-    'https://relay.example.org',
-    'https://api.openai.com.example.org',
-    'https://api.openai.com:8443',
+    ...[
+      'localhost', 'sub.localhost', 'host.local', 'host.lan', 'host.internal', 'router.home.arpa',
+      'intranet', 'localhost.', 'host.LOCAL.', 'router.corp', '127.0.0.1', '127.42.0.1', '0.0.0.0',
+      '0', '127.1', '127.0.0.1.', '0177.0.0.1', '0x7f000001', '2130706433', '0x7f.0.0.1',
+      '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.0.1', '169.254.1.2', '100.64.0.1',
+      '224.0.0.1', '239.255.255.250', '255.255.255.255', '[::]', '[::1]', '[fc00::1]',
+      '[Fdff::1]', '[fe80::1]', '[febf::1]', '[fe80::1%25en0]', '[ff02::1]', '[ff0e::1]',
+      '[::ffff:192.168.1.1]', '[::ffff:7f00:1]', '[0:0:0:0:0:ffff:0:0]', '[::ffff:e000:1]',
+      '[::ffff:169.254.0.1]', '[::ffff:a00:1]', '[::10.1.2.3]', '[64:ff9b::7f00:1]',
+      'example..org', 'relay.example.org:0', 'relay.example.org:65536', 'relay.example.org:1:2',
+      '[2001::1::2]', '[2001:db8::abcd]', '[2606:4700]', '999.1.2.3',
+    ].map((host) => 'https://' + host),
     'http://api.openai.com',
     'https://user@api.openai.com',
     'https://api.openai.com/?key=abc',

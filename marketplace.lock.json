@@ -166,8 +166,8 @@
     "plugins/pelican-test": {
       "id": "seuzhtqsgb",
       "version": "1.1.1",
-      "files": "7bc51e5e84a0270f4ab420e6d4768857cb62dae44e08d29764d1974890377e9f",
-      "updatedAt": "2026-12-20T18:20:55Z"
+      "files": "02aca1ab04fb87b9cfcd61115fd6779627f36114036585d0cc506e4de209652a",
+      "updatedAt": "2026-12-20T19:33:32Z"
     },
     "plugins/sentry": {
       "id": "zkpp355ubz",
