@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "pelican-test",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Compare SVG drawings from local agents and HTTPS APIs. Check model fingerprints locally against 84 references.",
   "author": {
     "name": "yuyu-works"
@@ -46,8 +46,8 @@
             "zh-CN": "A · HTTPS 接口地址"
           },
           "description": {
-            "en": "Keep any gateway prefix. Omit the operation, credentials and query string. Leave blank to hide this target.",
-            "zh-CN": "保留中转站路径前缀，省略操作名、凭据和查询参数。留空隐藏此目标。"
+            "en": "Use a trusted public HTTPS URL. Keep the gateway prefix. Omit credentials and query strings. Direct connections do not expose DNS results to the plugin. With a proxy, the plugin cannot check for private destinations. Leave blank to hide.",
+            "zh-CN": "请只填可信的公网 HTTPS 地址，保留中转站路径前缀，不填凭据或查询参数。直连时插件无法查看域名解析结果。经代理时无法检查目标是否为内网地址。留空隐藏此目标。"
           }
         },
         {
@@ -117,8 +117,8 @@
             "zh-CN": "B · HTTPS 接口地址"
           },
           "description": {
-            "en": "Keep any gateway prefix. Omit the operation, credentials and query string. Leave blank to hide this target.",
-            "zh-CN": "保留中转站路径前缀，省略操作名、凭据和查询参数。留空隐藏此目标。"
+            "en": "Use a trusted public HTTPS URL. Keep the gateway prefix. Omit credentials and query strings. Direct connections do not expose DNS results to the plugin. With a proxy, the plugin cannot check for private destinations. Leave blank to hide.",
+            "zh-CN": "请只填可信的公网 HTTPS 地址，保留中转站路径前缀，不填凭据或查询参数。直连时插件无法查看域名解析结果。经代理时无法检查目标是否为内网地址。留空隐藏此目标。"
           }
         },
         {
@@ -188,8 +188,8 @@
             "zh-CN": "C · HTTPS 接口地址"
           },
           "description": {
-            "en": "Keep any gateway prefix. Omit the operation, credentials and query string. Leave blank to hide this target.",
-            "zh-CN": "保留中转站路径前缀，省略操作名、凭据和查询参数。留空隐藏此目标。"
+            "en": "Use a trusted public HTTPS URL. Keep the gateway prefix. Omit credentials and query strings. Direct connections do not expose DNS results to the plugin. With a proxy, the plugin cannot check for private destinations. Leave blank to hide.",
+            "zh-CN": "请只填可信的公网 HTTPS 地址，保留中转站路径前缀，不填凭据或查询参数。直连时插件无法查看域名解析结果。经代理时无法检查目标是否为内网地址。留空隐藏此目标。"
           }
         },
         {

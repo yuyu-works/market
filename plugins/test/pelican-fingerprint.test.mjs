@@ -25,7 +25,7 @@ test('only the pinned offline data block is exempt from the source size budget',
 })
 const marker = 'test-key-NO-ECHO-883721'
 const secret = { aSecret: marker }
-const settings = { aModel: 'claude-haiku-4.5', aUrl: 'https://test.example.org/v1' }
+const settings = { aModel: 'claude-haiku-4.5', aUrl: 'https://models.example.org:8443/gateway/v1' }
 const plugin = (fetch) => loadPlugin('pelican-test', { settings, secrets: secret, fetch })
 const action = (p, view, action, values = {}, params = {}) =>
   p.hook('view.action', { view, action, values, locale: 'en', params })
@@ -112,7 +112,7 @@ for (const [rounds, claim, label] of [
       const lengths = new Set()
       for (const { url, headers, body } of p.requests.slice(k * 3, k * 3 + 3)) {
         assert.equal(headers.authorization, 'Bearer ' + marker)
-        assert.equal(url, 'https://test.example.org/v1/chat/completions')
+        assert.equal(url, 'https://models.example.org:8443/gateway/v1/chat/completions')
         assert.equal(body.model, settings.aModel)
         assert.equal(body.messages.length, 1)
         assert.equal(body.max_completion_tokens, 4096)
