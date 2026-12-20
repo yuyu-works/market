@@ -10,7 +10,7 @@
 </h1>
 
 <p>
-  <a href="#官方插件"><img src="https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E6%8F%92%E4%BB%B6-17%20%E6%AC%BE-fa5615?style=flat-square&labelColor=3f3f46" alt="17 款官方插件（15 款 Tier 2 + 2 款 Tier 3）"></a>
+  <a href="#官方插件"><img src="https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E6%8F%92%E4%BB%B6-18%20%E6%AC%BE-fa5615?style=flat-square&labelColor=3f3f46" alt="18 款官方插件（16 款 Tier 2 + 2 款 Tier 3）"></a>
   <a href="#开发新插件"><img src="https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-QuickJS%20Wasm%20%2B%20Native-0f766e?style=flat-square&labelColor=3f3f46" alt="QuickJS Wasm 沙箱与 Tier 3 原生扩展"></a>
   <a href="#许可证"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT%20%2F%20AGPL--3.0-71717a?style=flat-square&labelColor=3f3f46" alt="双许可：MIT（Tier 2）/ AGPL-3.0（Tier 3）"></a>
 </p>
@@ -42,7 +42,7 @@
 
 <a id="官方插件"></a>
 
-## 官方插件（15 款 · MIT）
+## 官方插件（16 款 · MIT）
 
 | 插件                                      | 分类          | 功能说明                                                                         |
 | :---------------------------------------- | :------------ | :------------------------------------------------------------------------------- |
@@ -60,6 +60,7 @@
 | [WebDAV Cloud Sync](sync-webdav/README.md) | Productivity | 基于坚果云、Nextcloud、Alist / OpenList、群晖 NAS 等 WebDAV 服务的扁平零知识端到端加密云同步后端 |
 | [Mem0 记忆](memory-mem0/README.md)        | Productivity  | 基于 Mem0 Cloud 或自托管 Mem0 服务的可插拔跨应用语义记忆后端，支持全局、项目与 Bot 层隔离 |
 | [会话看板](session-board/README.md) | Productivity | yuyu-works 自写：把在等你、在干活和刚结束的会话列在对话旁的一个面板里 |
+| [Pelican Test](pelican-test/README.md) | Development | Compare SVG drawings from local agents and HTTPS model endpoints. |
 | [交付小队](delivery-team/README.md) | Development | yuyu-works 自写：四个角色、三个命令和一份交接格式，把改动从设计带到验收，没有脚本和权限 |
 
 ## 官方原生插件（2 款 Tier 3 · AGPL-3.0）

@@ -163,6 +163,12 @@
       "files": "b0539cf2262ac4ab4e2d5a923fe6d7f7a9d1853d9d698289751c29aaf99dafee",
       "updatedAt": "2026-12-17T15:48:05Z"
     },
+    "plugins/pelican-test": {
+      "id": "seuzhtqsgb",
+      "version": "1.0.0",
+      "files": "f1a3c8ecc6034fe92c7899ed8534c4ff1c3a0c661c418137af0d8e6b1b74e263",
+      "updatedAt": "2026-12-20T15:54:46Z"
+    },
     "plugins/sentry": {
       "id": "zkpp355ubz",
       "version": "1.1.3",

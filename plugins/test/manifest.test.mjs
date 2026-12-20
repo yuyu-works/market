@@ -20,6 +20,7 @@ const NAMES = [
   'sync-webdav',
   'memory-mem0',
   'session-board',
+  'pelican-test',
 ]
 // Roles, commands and skills only: nothing to run, so no script, permission or view.
 const DECLARATIVE = ['delivery-team']
@@ -53,6 +54,7 @@ const EXPECTED_CATEGORIES = {
   'sync-webdav': 'productivity',
   'memory-mem0': 'productivity',
   'session-board': 'productivity',
+  'pelican-test': 'development',
 }
 const ALLOWED_CATEGORIES = new Set(['bots', 'development', 'notifications', 'desktop-ui', 'productivity', 'automation'])
 
@@ -384,7 +386,7 @@ test('harness exposes zero-permission crypto and encoding primitives', async () 
 // The pack gives a plugin with no LICENSE the one in plugins/, which names upstream.
 test('a plugin we wrote carries our own license', () => {
   const ours = [...NAMES, ...DECLARATIVE].filter((name) => read(name).author.name === 'yuyu-works')
-  assert.deepEqual(ours.sort(), ['delivery-team', 'session-board'])
+  assert.deepEqual(ours.sort(), ['delivery-team', 'pelican-test', 'session-board'])
   for (const name of ours) {
     assert.match(readFileSync(path.join(ROOT, name, 'LICENSE'), 'utf8'), /^MIT License\n\nCopyright \(c\) \d{4} yuyu-works\n/)
   }

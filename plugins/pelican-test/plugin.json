@@ -1,0 +1,356 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "pelican-test",
+  "version": "1.0.0",
+  "description": "Compare SVG drawings from local agents and your HTTPS model endpoints. Review each run before sending.",
+  "author": {
+    "name": "yuyu-works"
+  },
+  "license": "MIT",
+  "keywords": [
+    "yuyu-code",
+    "pelican",
+    "svg",
+    "models",
+    "benchmark"
+  ],
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "category": "development",
+      "kettu": ">=0.1.76 || 0.0.0",
+      "title": {
+        "en": "Pelican Test",
+        "zh-CN": "鹈鹕测试"
+      },
+      "description": {
+        "en": "Compare SVG drawings from local agents and your HTTPS model endpoints. Review each run before sending.",
+        "zh-CN": "对比本机智能体和自选 HTTPS 接口的 SVG 绘图。每次发送前先核对请求。"
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": [
+        "network.custom",
+        "sessions.start",
+        "sessions.summary",
+        "sessions.content",
+        "prompt.attach"
+      ],
+      "settings": [
+        {
+          "key": "aUrl",
+          "type": "url",
+          "title": {
+            "en": "A · HTTPS base URL",
+            "zh-CN": "A · HTTPS 接口地址"
+          },
+          "description": {
+            "en": "Keep any gateway prefix. Omit the operation, credentials and query string. Leave blank to hide this target.",
+            "zh-CN": "保留中转站路径前缀，省略操作名、凭据和查询参数。留空隐藏此目标。"
+          }
+        },
+        {
+          "key": "aProtocol",
+          "type": "select",
+          "title": {
+            "en": "A · Protocol",
+            "zh-CN": "A · 协议"
+          },
+          "default": "chat",
+          "options": [
+            {
+              "value": "chat",
+              "title": {
+                "en": "OpenAI Chat Completions",
+                "zh-CN": "OpenAI Chat Completions"
+              }
+            },
+            {
+              "value": "responses",
+              "title": {
+                "en": "OpenAI Responses",
+                "zh-CN": "OpenAI Responses"
+              }
+            },
+            {
+              "value": "messages",
+              "title": {
+                "en": "Anthropic Messages",
+                "zh-CN": "Anthropic Messages"
+              }
+            },
+            {
+              "value": "gemini",
+              "title": {
+                "en": "Gemini generateContent",
+                "zh-CN": "Gemini generateContent"
+              }
+            }
+          ]
+        },
+        {
+          "key": "aModel",
+          "type": "string",
+          "title": {
+            "en": "A · Model ID",
+            "zh-CN": "A · 模型名"
+          }
+        },
+        {
+          "key": "aSecret",
+          "type": "secret",
+          "title": {
+            "en": "A · API key",
+            "zh-CN": "A · 接口密钥"
+          },
+          "description": {
+            "en": "Replace this key when changing the URL.",
+            "zh-CN": "更换地址时请一并更换密钥。"
+          }
+        },
+        {
+          "key": "bUrl",
+          "type": "url",
+          "title": {
+            "en": "B · HTTPS base URL",
+            "zh-CN": "B · HTTPS 接口地址"
+          },
+          "description": {
+            "en": "Keep any gateway prefix. Omit the operation, credentials and query string. Leave blank to hide this target.",
+            "zh-CN": "保留中转站路径前缀，省略操作名、凭据和查询参数。留空隐藏此目标。"
+          }
+        },
+        {
+          "key": "bProtocol",
+          "type": "select",
+          "title": {
+            "en": "B · Protocol",
+            "zh-CN": "B · 协议"
+          },
+          "default": "chat",
+          "options": [
+            {
+              "value": "chat",
+              "title": {
+                "en": "OpenAI Chat Completions",
+                "zh-CN": "OpenAI Chat Completions"
+              }
+            },
+            {
+              "value": "responses",
+              "title": {
+                "en": "OpenAI Responses",
+                "zh-CN": "OpenAI Responses"
+              }
+            },
+            {
+              "value": "messages",
+              "title": {
+                "en": "Anthropic Messages",
+                "zh-CN": "Anthropic Messages"
+              }
+            },
+            {
+              "value": "gemini",
+              "title": {
+                "en": "Gemini generateContent",
+                "zh-CN": "Gemini generateContent"
+              }
+            }
+          ]
+        },
+        {
+          "key": "bModel",
+          "type": "string",
+          "title": {
+            "en": "B · Model ID",
+            "zh-CN": "B · 模型名"
+          }
+        },
+        {
+          "key": "bSecret",
+          "type": "secret",
+          "title": {
+            "en": "B · API key",
+            "zh-CN": "B · 接口密钥"
+          },
+          "description": {
+            "en": "Replace this key when changing the URL.",
+            "zh-CN": "更换地址时请一并更换密钥。"
+          }
+        },
+        {
+          "key": "cUrl",
+          "type": "url",
+          "title": {
+            "en": "C · HTTPS base URL",
+            "zh-CN": "C · HTTPS 接口地址"
+          },
+          "description": {
+            "en": "Keep any gateway prefix. Omit the operation, credentials and query string. Leave blank to hide this target.",
+            "zh-CN": "保留中转站路径前缀，省略操作名、凭据和查询参数。留空隐藏此目标。"
+          }
+        },
+        {
+          "key": "cProtocol",
+          "type": "select",
+          "title": {
+            "en": "C · Protocol",
+            "zh-CN": "C · 协议"
+          },
+          "default": "chat",
+          "options": [
+            {
+              "value": "chat",
+              "title": {
+                "en": "OpenAI Chat Completions",
+                "zh-CN": "OpenAI Chat Completions"
+              }
+            },
+            {
+              "value": "responses",
+              "title": {
+                "en": "OpenAI Responses",
+                "zh-CN": "OpenAI Responses"
+              }
+            },
+            {
+              "value": "messages",
+              "title": {
+                "en": "Anthropic Messages",
+                "zh-CN": "Anthropic Messages"
+              }
+            },
+            {
+              "value": "gemini",
+              "title": {
+                "en": "Gemini generateContent",
+                "zh-CN": "Gemini generateContent"
+              }
+            }
+          ]
+        },
+        {
+          "key": "cModel",
+          "type": "string",
+          "title": {
+            "en": "C · Model ID",
+            "zh-CN": "C · 模型名"
+          }
+        },
+        {
+          "key": "cSecret",
+          "type": "secret",
+          "title": {
+            "en": "C · API key",
+            "zh-CN": "C · 接口密钥"
+          },
+          "description": {
+            "en": "Replace this key when changing the URL.",
+            "zh-CN": "更换地址时请一并更换密钥。"
+          }
+        },
+        {
+          "key": "agents",
+          "type": "string",
+          "default": "codex, claude-code, gemini",
+          "title": {
+            "en": "Local agent IDs",
+            "zh-CN": "本机智能体 ID"
+          },
+          "description": {
+            "en": "Comma-separated IDs, including custom IDs such as codex~work. Only select installed, signed-in agents.",
+            "zh-CN": "用英文逗号分隔，可填 codex~work 等自定义 ID。仅选择已安装并登录的智能体。"
+          }
+        }
+      ],
+      "views": [
+        {
+          "id": "draw",
+          "kind": "form",
+          "title": {
+            "en": "Pelican Test",
+            "zh-CN": "鹈鹕测试"
+          },
+          "icon": "sparkles",
+          "pane": true
+        },
+        {
+          "id": "review",
+          "kind": "form",
+          "title": {
+            "en": "Review requests",
+            "zh-CN": "确认请求"
+          },
+          "icon": "lock"
+        },
+        {
+          "id": "recent",
+          "kind": "list",
+          "title": {
+            "en": "Results",
+            "zh-CN": "测试记录"
+          },
+          "icon": "list"
+        },
+        {
+          "id": "result",
+          "kind": "detail",
+          "title": {
+            "en": "Drawing",
+            "zh-CN": "绘图详情"
+          },
+          "icon": "chart"
+        },
+        {
+          "id": "compare",
+          "kind": "detail",
+          "title": {
+            "en": "Comparison",
+            "zh-CN": "对比"
+          },
+          "icon": "chart"
+        },
+        {
+          "id": "source",
+          "kind": "detail",
+          "title": {
+            "en": "Copy SVG",
+            "zh-CN": "复制 SVG"
+          },
+          "icon": "code"
+        },
+        {
+          "id": "connections",
+          "kind": "list",
+          "title": {
+            "en": "Check connections",
+            "zh-CN": "试连接口"
+          },
+          "icon": "globe",
+          "page": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "start",
+          "title": {
+            "en": "Start Pelican Test",
+            "zh-CN": "开始鹈鹕测试"
+          },
+          "icon": "play"
+        }
+      ],
+      "mentions": [
+        {
+          "id": "drawings",
+          "title": {
+            "en": "Pelican Test",
+            "zh-CN": "鹈鹕测试"
+          },
+          "icon": "code"
+        }
+      ]
+    }
+  }
+}

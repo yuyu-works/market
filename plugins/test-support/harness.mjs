@@ -350,6 +350,16 @@ export function loadPlugin(name, options = {}) {
       }
       return null
     },
+    'sessions.start': async (opts) => {
+      need('sessions.start')
+      if (!options.start) throw new Error('No fake agent configured')
+      return options.start(opts)
+    },
+    'sessions.read': async (opts) => {
+      need('sessions.content')
+      if (!options.read) throw new Error('No fake turns configured')
+      return options.read(opts)
+    },
     'sessions.list': (opts = {}) => {
       need('sessions.summary')
       return json({ sessions: (options.sessions?.(opts) ?? []).slice(0, opts.limit) })
