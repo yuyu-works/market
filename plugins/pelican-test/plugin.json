@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "pelican-test",
-  "version": "1.0.0",
-  "description": "Compare SVG drawings from local agents and your HTTPS model endpoints. Review each run before sending.",
+  "version": "1.1.0",
+  "description": "Compare SVG drawings from local agents and HTTPS APIs. Check model fingerprints locally against 84 references.",
   "author": {
     "name": "yuyu-works"
   },
@@ -12,7 +12,8 @@
     "pelican",
     "svg",
     "models",
-    "benchmark"
+    "benchmark",
+    "fingerprint"
   ],
   "extensions": {
     "sh.kettu": {
@@ -24,8 +25,8 @@
         "zh-CN": "鹈鹕测试"
       },
       "description": {
-        "en": "Compare SVG drawings from local agents and your HTTPS model endpoints. Review each run before sending.",
-        "zh-CN": "对比本机智能体和自选 HTTPS 接口的 SVG 绘图。每次发送前先核对请求。"
+        "en": "Compare SVG drawings from local agents and HTTPS APIs. Check model fingerprints locally against 84 references.",
+        "zh-CN": "对比本机智能体与 HTTPS 接口的 SVG 绘图。用 84 个参考模型在本机检测接口指纹。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
@@ -329,6 +330,25 @@
           },
           "icon": "globe",
           "page": true
+        },
+        {
+          "id": "fingerprint",
+          "kind": "form",
+          "title": {
+            "en": "Model fingerprint",
+            "zh-CN": "模型指纹"
+          },
+          "icon": "database",
+          "pane": true
+        },
+        {
+          "id": "references",
+          "kind": "detail",
+          "title": {
+            "en": "Reference IDs",
+            "zh-CN": "参考模型"
+          },
+          "icon": "database"
         }
       ],
       "actions": [
@@ -339,6 +359,14 @@
             "zh-CN": "开始鹈鹕测试"
           },
           "icon": "play"
+        },
+        {
+          "id": "detect",
+          "title": {
+            "en": "Detect model fingerprint",
+            "zh-CN": "检测模型指纹"
+          },
+          "icon": "database"
         }
       ],
       "mentions": [
