@@ -11,3 +11,10 @@ Only sanitized static SVG is shown. Open Copy SVG to copy large drawings in part
 在搜索中选「开始鹈鹕测试」，或打开会话旁的面板。可用中英文经典题、带种子的随机题或自定义题，同题对比两三个目标，或对比同一接口的高低推理。到插件页设置最多三个 HTTPS 接口，保留中转站前缀，密钥只填在密钥栏。换地址时请更换密钥。也可用英文逗号列出已登录的本机智能体 ID。订阅登录由官方 CLI 处理，沿用智能体的模型和推理设置，可能调用工具或多次请求模型。
 
 每次需确认地址和费用，试连只发一次，最多 16 token。接口从本机直连，单次限 60 秒。任务按顺序运行，不重试、不切换账号。刷新查看进度，取消会停止后续请求，已发出的仍可能计费。已启动的智能体请在侧栏中停止。最多保留 12 条本地记录，超出 256 KiB 的图仅临时保留。图经过清洗，可分段复制或用 @ 选择后带到会话。诊断提示仅供参考。
+
+Model fingerprint
+Choose Detect model fingerprint in Search, review an API target and confirm 1, 3 or 5 rounds (3, 9 or 15 requests). Each asks for 292–332 integers from 1 to 355. For a gateway alias, pick the matching ID from Reference IDs and enter it in the form. No agent sessions are used. The offline scorer compares three independent replies per round. Scores are relative to the 84 known models, never proof of identity. The same reference must lead every round at 80% or more for a resemblance. A mismatch also requires three or more rounds and the claimed reference below 5% in each. Otherwise the result is inconclusive. Only summaries are saved.
+
+Based on Ikaleio/dubias (https://github.com/Ikaleio/dubias), MIT, Copyright (c) 2026 xqy2006. See LICENSE.dubias. The JS scorer and templates follow sdk/go at e6a18949. The offline bank and detector are from dbd87fdc.
+
+在搜索里选「检测模型指纹」，仅支持接口。选择 1、3 或 5 轮，共 3、9 或 15 次请求。每次要求输出 292 至 332 个 1 到 355 的整数。接口有别名时，可在「参考模型」查到对应的 ID 后填入。仅在本机对照 84 个模型打分，保存汇总。结果只表示库内相对证据，不能证明模型身份。
