@@ -1,17 +1,31 @@
 {
-  "format": 2,
+  "format": 3,
   "listings": {
     "community/plugins/kettu-hybrid-memory": {
       "id": "33pr7s36zb",
       "version": "0.2.1",
       "files": "5b2ed7168a8f040a39e4a7f14994e91eb7f92ae7494e4bc6c717594a6d4bdc74",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "updatedAt": "2026-12-17T15:48:05Z",
+      "plugin": {
+        "handle": "zhengru",
+        "slug": "kettu-hybrid-memory",
+        "official": false,
+        "packageSha256": "8e07ad0c506ed945340775ae0bd1275a45c7777ac27dc70b777fd802b57bd6c4",
+        "manifestSha256": "c3b71adbecb428f2aad4452fbc25df51088e065e3bde854bfcf0bfb969296d69"
+      }
     },
     "community/plugins/usage-panel": {
       "id": "eq3h5mi5uc",
       "version": "1.0.0",
       "files": "0feae63cb331e4fbee80a075e2e158c08c93aedb15c1a8c1de13dd45b85a0d3c",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "updatedAt": "2026-12-17T15:48:05Z",
+      "plugin": {
+        "handle": "yangxiaomian",
+        "slug": "usage-panel",
+        "official": false,
+        "packageSha256": "fe20d86b14985cdfa56f9e588637930d37310198bdc3bd3031c86aba238143d8",
+        "manifestSha256": "d18a0ca74abd628d1986ae12d5c92e73404fc0a2f7becb931305a44ac042a287"
+      }
     },
     "community/themes/atelier": {
       "id": "kqmx46kwfh",
@@ -107,97 +121,209 @@
       "id": "t3qyvnprf3",
       "version": "1.1.2",
       "files": "a0d53f074a7f76e283f0ecc13a7b3e1cdd683bead24d98af555344441175deb5",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "updatedAt": "2026-12-16T01:56:39Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "custom-bridge",
+        "official": true,
+        "packageSha256": "6d64d437022fc45e0a06e7a5b1805bce597d12f92def63fdc47545e94eceeae9",
+        "manifestSha256": "d17e42748d8096dedfde3274b2e6f51fb7d4c7bd34b2fe884696055885510bc6"
+      }
     },
     "plugins/delivery-team": {
       "id": "xjtnqrqezk",
       "version": "1.0.1",
       "files": "9ded7a62fac59184a9c33b0392f87c1c0dd53cea8e7a14fdd05cca0259310488",
-      "updatedAt": "2026-12-18T16:12:09Z"
+      "updatedAt": "2026-12-18T16:12:09Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "delivery-team",
+        "official": true,
+        "packageSha256": "4f92def2a4821bbd7bd8fc846cd72568ff63f011757303417270af448910b3ce",
+        "manifestSha256": "b6574f5eaaf14020f46fb83291ee8bec99f49a4823589b816da14a4761dc8a4c"
+      }
     },
     "plugins/discord-bot": {
       "id": "6cww522csm",
       "version": "1.0.1",
       "files": "474bf937ecec0e109f79b4d692a395a0a47b19f1880067ee0aef4d3118e764ab",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "updatedAt": "2026-12-16T01:56:39Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "discord-bot",
+        "official": true,
+        "packageSha256": "224fd837fcc6a5eac3502fd0102cff836e59ae2827a0eb414cf45ce9f5efac04",
+        "manifestSha256": "a9db1ef32e00f57d243747e9e8ae384f18531d855f05df4b739e0fcf5d5ae11f"
+      }
     },
     "plugins/feishu": {
       "id": "pe3jp4i5ww",
       "version": "1.1.3",
       "files": "f7ec3bed761bbd0e801caaaed82068dc32ba34f42dcafab887e4acd63dd06224",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "updatedAt": "2026-12-17T15:48:05Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "feishu",
+        "official": true,
+        "packageSha256": "ac44f0d5be4cb6491da1b4ec056aea349b6546654bc7b54efae47dad91c816f1",
+        "manifestSha256": "413a67ebd850309bb940a163bd6dc72822a6ca94c5337a6175d432f6357e2cd4"
+      }
     },
     "plugins/feishu-bot": {
       "id": "472pt2asce",
       "version": "1.1.2",
       "files": "9ba5dfccd89fc7e61fc50f477342de5c249d6009f070f8f34faf02e303cd50be",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "updatedAt": "2026-12-16T01:56:39Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "feishu-bot",
+        "official": true,
+        "packageSha256": "43d47c42f5c68cd61f80be79d2baef8160b8691b6aff35e9aa735ca0f271a1fe",
+        "manifestSha256": "fec5b58ffb15fd298c8890f1122600bff93368bad67a5eb10bc8d3b8d761a73f"
+      }
     },
     "plugins/github": {
       "id": "5at2mjv2b5",
       "version": "1.0.2",
       "files": "360a79cf22c552743879fd6b67ea812f1954bdc3ab93380e5c9d410886a0b82b",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "updatedAt": "2026-12-17T15:48:05Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "github",
+        "official": true,
+        "packageSha256": "f1abdaae10c7d0b963d96882b209da092ae41abb7d168c77a141abf63bc728ea",
+        "manifestSha256": "ad023fccc4d5b2413643c5484fe0ed53ae4d2aeefc820b64d99d4989ea96c7d9"
+      }
     },
     "plugins/github-bot": {
       "id": "u7jycrhxrb",
       "version": "1.2.10",
       "files": "ec97e401aa0dec5846210cb7aa513379e7ac33079ffa4cd9d619cf67ab6b1111",
-      "updatedAt": "2026-12-17T16:14:16Z"
+      "updatedAt": "2026-12-17T16:14:16Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "github-bot",
+        "official": true,
+        "packageSha256": "7e9f8720c221875a0c45fb3338998025a8960ce7e7bd85f1b1d01f0100c78d1e",
+        "manifestSha256": "24e1daac6ca4b75c0abae23ea90c172a697a9383488ca8585fae9de1394c84a7"
+      }
     },
     "plugins/linear": {
       "id": "bxipbvlmke",
       "version": "1.1.3",
       "files": "17b884f9195c9abb7ea48bb5b59e57c541f75478ee1bb7faa90b2c7e7ee0a818",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "updatedAt": "2026-12-17T15:48:05Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "linear",
+        "official": true,
+        "packageSha256": "ccaaa7d6d7f400f76be2dad6478a19ba6dc9a32364aa047cf8429c8ac14878c5",
+        "manifestSha256": "c923604ab37d5ef1613c41f6ed61f72e00876db066b5c8553798999f991a3de9"
+      }
     },
     "plugins/memory-mem0": {
       "id": "wplqbktzry",
       "version": "1.0.2",
       "files": "db6ea580e0913280be1df8fe8d571b666ebc55503b51df411f561100f79fbd72",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "updatedAt": "2026-12-17T15:48:05Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "memory-mem0",
+        "official": true,
+        "packageSha256": "456d9d4e99111ababdafda625c21bc036c6c6457b4e65c330da4d5bebeaf5efa",
+        "manifestSha256": "fe6f8398d4e356fed3ddf814241906ba49f18b19162a219b2c3851a26b030405"
+      }
     },
     "plugins/ntfy": {
       "id": "j24p5aivpk",
       "version": "1.1.3",
       "files": "b0539cf2262ac4ab4e2d5a923fe6d7f7a9d1853d9d698289751c29aaf99dafee",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "updatedAt": "2026-12-17T15:48:05Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "ntfy",
+        "official": true,
+        "packageSha256": "c4bb3087299b11a3d6230dfc9fb2ed062669f41ba54f66dec11b1484aedeea55",
+        "manifestSha256": "92de5aec3d304e6425fb909a36ff4f5af082208b094b1ff6a1ad2786e2d3911a"
+      }
     },
     "plugins/pelican-test": {
       "id": "seuzhtqsgb",
       "version": "1.1.1",
       "files": "02aca1ab04fb87b9cfcd61115fd6779627f36114036585d0cc506e4de209652a",
-      "updatedAt": "2026-12-20T19:33:32Z"
+      "updatedAt": "2026-12-20T19:33:32Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "pelican-test",
+        "official": true,
+        "packageSha256": "4de1a06a04c03ef8a98b0d15253fa4006626d5c7d888e0fbd9360036ab00744b",
+        "manifestSha256": "c737a3fdb96d8e3942c145b3b3294553d0f289af030d48faa6982fddb88326ed"
+      }
     },
     "plugins/sentry": {
       "id": "zkpp355ubz",
       "version": "1.1.3",
       "files": "a217ff3881394bc1f5fc11b7648fe131d931ed0fe34ded9afc7e6d299a5f2697",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "updatedAt": "2026-12-17T15:48:05Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "sentry",
+        "official": true,
+        "packageSha256": "0e89ca3e3747d990f8c092cfd823e445510c760d3928eeacc626103528580c13",
+        "manifestSha256": "5c88a6225bf99b507fc2b80b5f4c8269954b8d844c24efedabf622da9cb6bc3d"
+      }
     },
     "plugins/session-board": {
       "id": "gtbvbeoata",
       "version": "1.0.1",
       "files": "49cfc9eaa5f6e0791c0e005062246868c969b56acf5692f36682ae512336189e",
-      "updatedAt": "2026-12-18T16:12:09Z"
+      "updatedAt": "2026-12-18T16:12:09Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "session-board",
+        "official": true,
+        "packageSha256": "c13a395c2e88a7c001eb34c6e84f52ef1cc0453669b10d4c609775f37ce4336e",
+        "manifestSha256": "be7ddac688b187b527bec341b11be60b7e9c96c31d94203807d7acd4164c4ace"
+      }
     },
     "plugins/sync-s3": {
       "id": "pr3fkmf6w4",
       "version": "1.0.2",
       "files": "1b45345cc60c932929d87e148b0aee35dccde5edd55a47cbbe752af16792ffd4",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "updatedAt": "2026-12-17T15:48:05Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "sync-s3",
+        "official": true,
+        "packageSha256": "00ddc838069a8f6b7692d6702399273eac3032b43c685769c210d072f03bcfa6",
+        "manifestSha256": "9e4c9708c6b01d7734973f736e60a8037612355cb643194c786555b7e1a53904"
+      }
     },
     "plugins/sync-webdav": {
       "id": "axnfzxyv6k",
       "version": "1.0.2",
       "files": "3afa9f818a3f4969914c8f5eb358e428a9cae886244b161106dd71b42ccb2b77",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "updatedAt": "2026-12-17T15:48:05Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "sync-webdav",
+        "official": true,
+        "packageSha256": "4d60197cb85db2824023461c0aa6b63758316e732a0f65c5ba87113d597e1c97",
+        "manifestSha256": "cd77c23b196c9c9923692f213ac4904578f08f9c16296a2db5388cc61ea5f4b6"
+      }
     },
     "plugins/telegram-bot": {
       "id": "vyzfqb4qe5",
       "version": "1.1.2",
       "files": "2bb11d66b693624e3b83e63c312383bfbcee36635594b4dcdfe50b29859ffe4d",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "updatedAt": "2026-12-16T01:56:39Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "telegram-bot",
+        "official": true,
+        "packageSha256": "2866c28573b5e00645e9caf646eb2321087fda0d6fa2615aec285924b60d476c",
+        "manifestSha256": "56be4e039dea55346405b7d197c7f0ff409b6c3831d0ad0d8604d48b67c64f86"
+      }
     },
     "skills/chinese-copy-editing": {
       "id": "yd7i2fgc7v",

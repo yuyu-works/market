@@ -29,13 +29,13 @@ node scripts/pack.mjs --lock    # record changed items in marketplace.lock.json
 node scripts/serve.mjs          # serve the package on 127.0.0.1 to try it
 ```
 
-The pack checks each item with the client's own publish rules, then reads the package back with the client's own API client. The same commit, client checkout and options give the same bytes. [docs/data-package.md](docs/data-package.md) describes the package, the lock file and every endpoint.
+The pack checks each item with the client's own publish rules, then reads the package back with the client's own API client. The same commit, client checkout and options give the same bytes. [docs/data-package.md](docs/data-package.md) describes the package, the lock file and every endpoint. See [plugin index signing](docs/data-package.md#review-and-sign-a-plugin-index) and the [shared review vectors](docs/plugin-review-v1.md) for per-version approvals.
 
 Tests:
 
 ```sh
 (cd plugins && node --test "test/*.test.mjs")
-YUYU_CODE_DIR=<client checkout> node --test scripts/pack.test.mjs scripts/themes.test.mjs
+YUYU_CODE_DIR=<client checkout> node --experimental-transform-types --test scripts/pack.test.mjs scripts/plugin-index.test.mjs scripts/themes.test.mjs
 node --test scripts/release-native.test.mjs
 ```
 

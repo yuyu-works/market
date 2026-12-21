@@ -104,7 +104,7 @@ test('skills install with a license, localized listing and stable identity acros
 test('removing and restoring the same files preserves the whole record and reserves its id', (t) => {
   const { update, pack, read, write, file, remove, restore } = fixture(t)
   const initial = update()
-  assert.equal(initial.format, 2)
+  assert.equal(initial.format, 3)
   // The first id candidate for the new plugin already belongs to an item now held back.
   const previous = initial.listings[plugin]
   delete initial.listings[plugin]
@@ -250,4 +250,43 @@ test('community items keep their author and are never official', (t) => {
   writeFileSync(file(source), text)
   rmSync(file(`${key}/LICENSE`))
   pack(/has no LICENSE/)
+})
+
+test('plugin locks pin both digests and source, and ambiguous manifests never pack', (t) => {
+  const { file, write, update, pack } = fixture(t)
+  const initial = update()
+  const pinned = initial.listings[plugin].plugin
+  assert.equal(pinned.official, true)
+  for (const field of ['packageSha256', 'manifestSha256', 'handle']) {
+    const changed = structuredClone(initial)
+    changed.listings[plugin].plugin[field] = '0'.repeat(64)
+    write(lock, changed)
+    update(/locked plugin/)
+    pack(/locked plugin/)
+  }
+  write(lock, initial)
+  const manifest = file(`${plugin}/plugin.json`)
+  const text = readFileSync(manifest, 'utf8')
+  writeFileSync(manifest, text.replace('{', '{"ignored":{"x":1,"\\u0078":2},'))
+  update(/Duplicate JSON key/)
+  pack(/Duplicate JSON key/)
+})
+
+test('upgrading the lock keeps old file pins, dates and retired versions', (t) => {
+  const { file, write, update, pack, remove, restore } = fixture(t)
+  const current = update()
+  const legacy = structuredClone(current)
+  legacy.format = 2
+  delete legacy.listings[plugin].plugin
+  write(lock, legacy)
+  pack(/run --lock/)
+  remove(plugin)
+  const retired = update()
+  assert.deepEqual(retired.retired[plugin], legacy.listings[plugin])
+  pack()
+  restore(plugin)
+  assert.deepEqual(update(), current)
+  write(lock, legacy)
+  appendFileSync(file(`${plugin}/README.md`), '\nChanged.\n')
+  update(/raise the version/)
 })
