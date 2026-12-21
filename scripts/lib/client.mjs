@@ -72,6 +72,7 @@ function installHooks(root, src) {
   installed = root
   const anchor = pathToFileURL(path.join(root, 'package.json')).href
   const srcUrl = pathToFileURL(src).href + '/'
+  const appsUrl = pathToFileURL(path.join(root, 'apps')).href + '/'
   const fileOf = (base) => {
     for (const ending of EXTENSIONS) {
       const candidate = base + ending
@@ -112,7 +113,8 @@ function installHooks(root, src) {
         return nextLoad(url, { ...context, format: 'module-typescript' })
       }
       // Only the client's own JSON imports; packages that require() their JSON keep Node's loader.
-      if (url.startsWith(srcUrl) && url.endsWith('.json')) {
+      // Shared prompt tags are imported from the mobile app's resources.
+      if ((url.startsWith(srcUrl) || url.startsWith(appsUrl)) && url.endsWith('.json')) {
         const text = readFileSync(fileURLToPath(url), 'utf8')
         const value = JSON.parse(text)
         const keys =

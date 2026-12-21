@@ -7,7 +7,7 @@
 You need:
 
 - Node.js 24. The script loads the client's TypeScript sources with Node's type stripping, and starts itself again with `--experimental-transform-types`.
-- A checkout of the client, `yuyu-works/yuyu-code`, with its dependencies installed (`pnpm install`). It defaults to `$YUYU_CODE_DIR`, else `../yuyu-code` beside this repository; `--client <folder>` names another.
+- A checkout of the client, `yuyu-works/yuyu-code`, with the [plugin review verifier](plugin-review-v1.md) and its dependencies installed (`pnpm install`). It defaults to `$YUYU_CODE_DIR`, else `../yuyu-code` beside this repository; `--client <folder>` names another.
 
 ```sh
 node scripts/pack.mjs           # writes dist/marketplace/, dist/marketplace.tar, dist/marketplace.tar.sha256
@@ -38,26 +38,58 @@ What is not packed:
 
 ```json
 {
-  "format": 2,
+  "format": 3,
   "listings": {
     "plugins/ntfy": {
       "id": "j24p5aivpk",
       "version": "1.1.2",
       "files": "<SHA-256 of this version's list of files>",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "updatedAt": "2026-12-16T01:56:39Z",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "ntfy",
+        "official": true,
+        "packageSha256": "<SHA-256 of the installed inventory>",
+        "manifestSha256": "<SHA-256 of the normalized manifest>"
+      }
     }
   },
   "retired": {}
 }
 ```
 
-- The lock's format is 2; the package's `formatVersion` is still 1. A format 1 lock can be read and becomes format 2 the first time `--lock` runs. Older scripts refuse format 2, so they cannot drop the retired entries. Keep the file and its history, and restore it from Git if it is lost.
+- The lock's format is 3. The package's `formatVersion` remains 1. Use `--lock` to upgrade format 1 or 2. Keep the file and its history, and restore it from Git if it is lost.
+- Only plugins have `plugin`. The packer uses the installing client's parser and [digest functions](plugin-review-v1.md) on the staged package, including any inherited license. It rejects duplicate manifest keys, changes of source and changes to either digest at the same version. The existing `files` digest still protects the original lock during migration.
 - A listing id never changes once written: it is how the client knows what it installed. The id of a new item comes from its path: the first 50 bits of `sha256("yuyu-works/market:<path>")`, five bits a character from `abcdefghijklmnopqrstuvwxyz234567`. If an id in `listings` or `retired` is the same, `#1`, `#2` and so on is added to the path. Every computer gets the same id.
-- `files` is the SHA-256 of the version's list of files, `{"files":[...]}`, serialized with a line end. The files of a version cannot change: the client looks at the version number to see whether there is an update, and the service may cache a version's files for good.
+- `files` is the SHA-256 of the version's list of files, `{"files":[...]}`, serialized with a line end. The client looks at the version number for updates. File bytes are immutable. The signed review may change even when the file list stays the same.
 - A normal pack only takes what `listings` has. After adding, removing or bringing back an item, or changing its files or version, run `--lock` first. Both modes check that no path or id is in both groups.
 - A new item takes the version its `plugin.json` or theme file says. Skills, workflows and themes that say none start at `1.0.0` and get the next patch version when their files change. An item that says its version has to raise it first when its files change (see "Versions" in the README), or `--lock` stops. New items, and those whose version changed, get the time `--lock` ran as `updatedAt` (UTC, to the second).
 - Removing an item or adding it to `HELD` and running `--lock` moves its entry to `retired`, and no listing or version file is written for it. When the same path comes back, `--lock` moves the entry back with the same id. With the same files it keeps its version and time; with other files it goes on from the highest version it had. A version cannot go down, and files cannot change under the same version. A path stays with its item: give a new item a new one.
 - Put the lock file in the same pull request as the items. `YUYU_CODE_DIR=<client folder> node --test scripts/pack.test.mjs` tests removing and bringing back, in a temporary folder.
+
+## Review and sign a plugin index
+
+Packing is independent of review. The archive holds no approvals or keys. Review each version, including official releases, against the [client checklist](https://github.com/yuyu-works/yuyu-code/blob/4611cfe9463c16e6ddf68f385ac30997b4e2c3e0/docs/plugins.md#marketplace-review-trial). The publisher recomputes the package digest from actual files, reserves one increasing `indexVersion` and exports a complete snapshot of approved versions. Each entry includes `id`, `handle`, `slug`, `official`, `current`, `versions`, `version`, `packageSha256`, `status` and `manifest` (the original text of `plugin.json`). The snapshot is a JSON object with `indexVersion` and an array named `entries`.
+
+Use two isolated jobs with the same trusted revision of this repository. Keep the snapshot, prepared file, ledger and signed result outside public logs and artifacts.
+
+1. Prepare without secrets. Point `--client` at a clean checkout of the verifying client. The command replaces each raw manifest with `normalizedManifest` and `manifestSha256`. It verifies the source, version and digests against the lock for official releases and all repository IDs. Review the resulting file and record its SHA-256 independently.
+
+   ```sh
+   node scripts/prepare-plugin-index.mjs --client "$YUYU_CODE_DIR" --input snapshot.json --out prepared.json
+   ```
+
+2. Sign in a protected environment restricted to `main` with a dedicated Ed25519 key. Supply `MARKET_SIGNING_KEY_PEM` as an environment secret for this step only and pin `MARKET_PUBLIC_KEY` separately as the standard Base64 encoding of the 32 public bytes. Keep this key separate from native releases. Use a trusted runner without dependencies, client checkout or submission scripts.
+
+   ```sh
+   node scripts/sign-plugin-index.mjs --input prepared.json --sha256 "$REVIEWED_SHA256" --state "$LEDGER" --out signed.json
+   ```
+
+   All signers must share one persistent, protected ledger on a filesystem with atomic directory creation and rename. Initialize it **once**, before the first signature, with `{"indexVersion":0,"listings":{}}`. Never reset it between jobs, listings, withdrawals or key changes. The command locks it exclusively, checks the reviewed digest and key, then advances the ledger before writing any signatures. A failed export may consume a number. Reserve a fresh number. After an interruption, confirm the writer is gone and reconcile the durable ledger before clearing a leftover lock directory. A missing or malformed ledger stops signing. The ledger retains each source, the highest current version by SemVer and both digests of every signed version, even after withdrawal.
+
+3. Verify the result against the approved snapshot and actual files before publishing. Each signed entry carries `id`, `version`, `normalizedManifest` and [`pluginReview`](plugin-review-v1.md). The publisher serves `pluginReview` beside `files` for the exact version. Replace the whole index together. Platform 2 remains preview-only.
+
+Run `YUYU_CODE_DIR=<client folder> node --experimental-transform-types --test scripts/plugin-index.test.mjs` for the shared vectors and an isolated signing rehearsal.
 
 ## What is in a package
 
@@ -107,7 +139,7 @@ The JSON files are UTF-8, indented by two spaces, with one line end at the end.
 
 ### versions/&lt;id&gt;/&lt;version&gt;.json
 
-`{"files": [{"path": "sh.kettu/main.js", "size": 12345, "sha256": "..."}]}`, as `GET /listings/{id}/versions/{version}` answers it.
+`{"files": [{"path": "sh.kettu/main.js", "size": 12345, "sha256": "..."}]}`, before the publisher attaches a signed review to plugin versions.
 
 `path` is separated by `/` and has passed the client's path check: no part is empty, `.`, `..` or `.git`, has any of `\ : * ? " < > | #` or a control character, ends in a dot or a space, or is a name Windows reserves, and no two paths are the same when case is ignored. A version has at most 400 files and 10 MB.
 
@@ -221,7 +253,8 @@ The body is `{"ids": ["<id>", ...]}`. The client asks for the state of many inst
 
 ### GET /listings/{id}/versions/{version}
 
-- 200, with the content of `versions/<id>/<version>.json`.
+- 200 with `files` from `versions/<id>/<version>.json`. For plugins on a signed index the service also returns [`pluginReview`](plugin-review-v1.md) at the same level, with `indexVersion`, `current`, `status`, `packageSha256`, `manifestSha256` and `signature`. A client that pins a key requires a valid signed approval. The offline package and its reference handler supply only `files`.
+- Send `Cache-Control: no-cache` for version responses. A new index changes the signature even for an unchanged package.
 - No such listing, or `version` is not in its `versions`: 404 `not_found`.
 - Check that `version` is in `versions` before reading the file. Never join the `version` from the URL into a path.
 
@@ -272,7 +305,7 @@ The lasting way is to remove the item here, or add it to `HELD`, and load a new 
 
 - Check the SHA-256 of `marketplace.tar`, unpack it, check `formatVersion` and every blob, then switch to it in one step.
 - Listing ids stay the same from package to package. For an id the new one does not have, the listing endpoint answers 404 and the standings endpoint `gone`.
-- Files under the same version are always the same (the lock file sees to it), so version files and icons can be cached for long: the reference implementation sends `cache-control: public, max-age=31536000, immutable`. The directory, listings and standings change, and it sends `no-cache` for them.
+- Only raw file bytes and icons receive `Cache-Control: public, max-age=31536000, immutable`. Revalidate the directory, listings, standings and version JSON with `no-cache`.
 - A cursor from the old package answers 400 on the new one, as intended.
 
 ## Check an implementation

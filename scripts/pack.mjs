@@ -37,6 +37,7 @@ import { parseArgs } from 'node:util'
 import { openClient, withTransformTypes } from './lib/client.mjs'
 import { readSource, withCredit } from './lib/community.mjs'
 import { createMarketHandler } from './lib/market-handler.mjs'
+import { parseUniqueJSON, pluginReader } from './lib/plugin-json.mjs'
 import { tarFolder } from './lib/tar.mjs'
 import { themeSummaries } from './lib/theme-summary.mjs'
 import { verifyPackage } from './lib/verify.mjs'
@@ -112,6 +113,7 @@ const [publishCheck, marketPublish, themes, themePackage, pluginIcons, shikiThem
     client.loadPackage('shiki/themes'),
     client.loadPackage('semver'),
   ])
+const plugins = await pluginReader(client, appVersion)
 const summaryOf = themeSummaries({
   themes,
   tokensCss: client.read('src/renderer/src/styles/tokens.css'),
@@ -361,6 +363,20 @@ async function checkItem(item) {
     digest: sha256Of(`${JSON.stringify({ files })}\n`),
   }
   if (check.kind === 'agent-plugin') {
+    try {
+      const raw = check.files.find((file) => file.path === 'plugin.json').data
+      const { manifestSha256 } = plugins.normalize(raw, entry.authored)
+      entry.plugin = {
+        handle: item.origin?.handle ?? PUBLISHER,
+        slug: entry.slug,
+        official: item.origin === undefined,
+        packageSha256: plugins.packageSha256(check.files),
+        manifestSha256,
+      }
+    } catch (error) {
+      fail(item.key, `plugin.json: ${error.message}`)
+      return null
+    }
     if (check.icon?.result === 'passed') {
       const file = check.files.find((candidate) => candidate.path === check.icon.path)
       const type = pluginIcons.ICON_FILES.find(([name]) => name === check.icon.path)?.[1]
@@ -432,16 +448,17 @@ function readLock() {
   if (!existsSync(file)) return fail(LOCK_FILE, 'is missing; restore it from git to keep listing history')
   let lock
   try {
-    lock = JSON.parse(readFileSync(file, 'utf8'))
+    lock = parseUniqueJSON(readFileSync(file))
   } catch {
-    return fail(LOCK_FILE, 'is not JSON')
+    return fail(LOCK_FILE, 'is not valid JSON with unique fields')
   }
-  // Format 2 keeps old scripts from silently dropping the retired section on --lock.
+  // Format 3 keeps older scripts from dropping plugin digests on --lock.
   const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
   if (lock?.format === 1 && !Object.hasOwn(lock, 'retired')) lock = { ...lock, format: 2, retired: {} }
-  if (lock?.format !== 2 || !record(lock.listings) || !record(lock.retired)) {
-    return fail(LOCK_FILE, 'expected a format 2 lock with listings and retired, or a format 1 lock')
+  if (![2, 3].includes(lock?.format) || !record(lock.listings) || !record(lock.retired)) {
+    return fail(LOCK_FILE, 'expected a format 3 lock or a legacy format 2 or 1 lock')
   }
+  if (lock.format < 3 && !args.lock) fail(LOCK_FILE, 'run --lock to pin plugin digests')
   const ids = new Map()
   for (const entries of [lock.listings, lock.retired]) {
     for (const [key, item] of Object.entries(entries)) {
@@ -459,6 +476,10 @@ function readLock() {
       ) {
         fail(key, `has an invalid id, version, file digest or update time in ${LOCK_FILE}`)
         continue
+      }
+      // A format 2 retirement can only be backfilled when its original files return.
+      if (lock.format === 3 && entries === lock.listings && /^(community\/)?plugins\//.test(key) && !record(item.plugin)) {
+        fail(key, 'missing locked plugin identity and digests')
       }
       if (ids.has(item.id)) fail(key, `has the same id as ${ids.get(item.id)} in ${LOCK_FILE}`)
       ids.set(item.id, key)
@@ -481,6 +502,7 @@ function reconcile(entries, lock) {
   const run = update ? '' : `; run node scripts/pack.mjs --lock and commit ${LOCK_FILE}`
   for (const entry of [...entries].sort((a, b) => (a.key < b.key ? -1 : 1))) {
     const locked = history[entry.key]
+    const plugin = entry.plugin ? { plugin: entry.plugin } : {}
     const where = entry.kind === 'agent-plugin' ? 'plugin.json' : 'the theme file'
     if (entry.authored !== null && !validVersion(entry.authored)) {
       fail(entry.key, `cannot compare version ${entry.authored} in ${where}`)
@@ -493,16 +515,24 @@ function reconcile(entries, lock) {
       }
       const id = newId(entry.key, taken)
       taken.add(id)
-      next[entry.key] = { id, version: entry.authored ?? '1.0.0', files: entry.digest, updatedAt: now }
+      next[entry.key] = { id, version: entry.authored ?? '1.0.0', files: entry.digest, ...plugin, updatedAt: now }
       continue
     }
     if (!update && lock.retired[entry.key]) fail(entry.key, `is retired in ${LOCK_FILE}${run}`)
+    if (locked.plugin && ['handle', 'slug', 'official'].some((key) => locked.plugin[key] !== entry.plugin?.[key])) {
+      fail(entry.key, 'the locked plugin source changed')
+      continue
+    }
     if (locked.files === entry.digest) {
+      if (locked.plugin && ['packageSha256', 'manifestSha256'].some((key) => locked.plugin[key] !== entry.plugin[key])) {
+        fail(entry.key, 'the locked plugin digests changed without a version increase')
+        continue
+      }
       if (entry.authored !== null && entry.authored !== locked.version) {
         fail(entry.key, `says version ${entry.authored}, but ${LOCK_FILE} has ${locked.version} for the same files`)
         continue
       }
-      next[entry.key] = locked
+      next[entry.key] = { ...locked, ...plugin }
       continue
     }
     if (entry.authored === null) {
@@ -515,7 +545,7 @@ function reconcile(entries, lock) {
         fail(entry.key, `cannot increment version ${locked.version}`)
         continue
       }
-      next[entry.key] = { id: locked.id, version, files: entry.digest, updatedAt: now }
+      next[entry.key] = { id: locked.id, version, files: entry.digest, ...plugin, updatedAt: now }
       continue
     }
     if (!semver.gt(entry.authored, locked.version)) {
@@ -529,7 +559,7 @@ function reconcile(entries, lock) {
       fail(entry.key, `version ${entry.authored} is not locked yet (${LOCK_FILE} has ${locked.version})${run}`)
       continue
     }
-    next[entry.key] = { id: locked.id, version: entry.authored, files: entry.digest, updatedAt: now }
+    next[entry.key] = { id: locked.id, version: entry.authored, files: entry.digest, ...plugin, updatedAt: now }
   }
   const active = new Set(entries.map((entry) => entry.key))
   const retired = Object.create(null)
@@ -538,7 +568,7 @@ function reconcile(entries, lock) {
     if (!update && lock.listings[key]) fail(key, `is in ${LOCK_FILE} but no longer packed${run}`)
     retired[key] = history[key]
   }
-  return { format: 2, listings: next, retired }
+  return { format: 3, listings: next, retired }
 }
 
 /** A listing id for a new item, from its key, so --lock gives the same one on any computer. */
