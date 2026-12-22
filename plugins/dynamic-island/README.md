@@ -4,6 +4,9 @@ Official Tier 3 native macOS plugin for Yuyu Code. Renders a native Swift HUD an
 notch, the floating MacBook Pro pill cutout, or the top center of an external monitor's menu bar,
 and talks to Yuyu Code's main process over stdio JSON Lines (`ISLAND_PROTOCOL = 4`).
 
+With several displays, the island stays on the built-in display with a cutout whenever that display is
+on. With the lid closed, or on a Mac without such a display, it follows the active screen.
+
 Dynamic Island is versioned, signed, notarized, and released
 independently from Yuyu Code's main desktop releases (`tag: dynamic-island-v<version>`). Yuyu Code checks
 for compatible updates via the signed channel manifest (`minProtocolVersion <= hostProtocol <= maxProtocolVersion`).

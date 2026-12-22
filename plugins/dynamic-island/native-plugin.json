@@ -1,7 +1,7 @@
 {
   "id": "sh.kettu.dynamic-island",
   "name": "Dynamic Island",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "publisher": "@yuyu-works",
   "official": true,
   "runtimeTier": 3,
@@ -27,7 +27,7 @@
     }
   },
   "releaseNotes": {
-    "en": "First independent release with floating pill cutout support for the latest MacBook Pro displays and live cutout style switching.",
-    "zh-CN": "首个独立发版版本：适配最新款 MacBook Pro 悬空药丸屏，并支持在插件页实时切换屏幕形态。"
+    "en": "With several displays, the island stays on the built-in display with a cutout and no longer moves to the one in use. The shadow of the open panel is no longer cut off, and on displays with a floating cutout the island covers the full height of the menu bar.",
+    "zh-CN": "接了多台显示器时，灵动岛固定在带刘海的内置屏上，不再跟着跑到别的屏。展开后的阴影不再被切掉；在悬空药丸屏上，灵动岛会盖满整条菜单栏的高度。"
   }
 }
