@@ -51,6 +51,22 @@ function walkNodes(value, visit) {
   for (const child of Object.values(value)) walkNodes(child, visit)
 }
 
+const JARGON_PATTERNS = [
+  /宿主/,
+  /\bPlatform 2\b/i,
+  /\bStep 2\b/i,
+  /第\s*2\s*步/,
+  /yuyu\.[a-z]+@\d+/i,
+  /\b0\.3\.0\b/,
+]
+
+function assertPlainUserCopy(page) {
+  const serialized = JSON.stringify(page)
+  for (const pattern of JARGON_PATTERNS) {
+    assert.ok(!pattern.test(serialized), `user-facing page output should not match ${pattern}: ${serialized}`)
+  }
+}
+
 function assertSemanticTreeOnly(page) {
   assert.ok(page && typeof page === 'object' && Array.isArray(page.body), 'page has body array')
   walkNodes(page, (node) => {
@@ -58,6 +74,7 @@ function assertSemanticTreeOnly(page) {
       assert.ok(!FORBIDDEN_KEYS.has(key.toLowerCase()), `forbidden visual/secret key "${key}"`)
     }
   })
+  assertPlainUserCopy(page)
 }
 
 function findNode(page, predicate) {
@@ -110,7 +127,7 @@ test('blocks older or legacy hosts cleanly without calling profiles or network A
   assertSemanticTreeOnly(legacyPage)
   const legacyErr = findNode(legacyPage, (n) => n.type === 'error')
   assert.ok(legacyErr, 'legacy host shows upgrade error')
-  assert.match(legacyErr.description, /0\.3\.0|upgrade/i)
+  assert.match(legacyErr.description, /update/i)
   const legacyAct = await legacy.hook('yuyu.page.action', {
     page: 'studio',
     instance: 'pg_studio_instance_0001',
@@ -121,6 +138,7 @@ test('blocks older or legacy hosts cleanly without calling profiles or network A
   })
   assert.equal(legacyAct.refresh, false)
   assert.ok(legacyAct.notice)
+  assertPlainUserCopy(legacyAct)
   assert.equal(legacy.profileManageRequests.length, 0)
   assert.equal(legacy.requests.length, 0)
 
@@ -131,8 +149,8 @@ test('blocks older or legacy hosts cleanly without calling profiles or network A
   const pageZh = await missingProfiles.hook('yuyu.page.data', PAGE_REQ({ locale: 'zh-CN' }))
   assertSemanticTreeOnly(pageZh)
   const errZh = findNode(pageZh, (n) => n.type === 'error')
-  assert.ok(errZh, 'missing yuyu.profiles@1 shows upgrade error')
-  assert.match(errZh.description, /yuyu\.profiles@1/)
+  assert.ok(errZh, 'missing profiles shows update error')
+  assert.match(errZh.description, /更新/)
   assert.equal(missingProfiles.requests.length, 0)
 })
 
@@ -216,8 +234,8 @@ test('two profiles stay isolated across address change (reenter) and deletion, w
   assert.equal(composer.profile.items.length, 2)
   assert.equal(composer.profile.items[0].available, true)
   assert.equal(composer.profile.items[1].available, true)
-  assert.equal(composer.summary.service, 'Relay A')
-  assert.equal(composer.summary.model, 'gpt-image-2')
+  // Omit static summary so ProfileMenu updates immediately when the user picks another service.
+  assert.equal(composer.summary, undefined)
   // Step 1 does not implement jobs/generation yet; submit stays disabled.
   assert.equal(composer.submit.disabled, true)
 
@@ -434,5 +452,48 @@ test('handles locked keychain, busy editor, narrow/wide & theme switches, and pa
   await plugin.emit('yuyu.page.closed', { instance: 'pg_studio_instance_0001' })
   const reopened = await plugin.hook('yuyu.page.data', PAGE_REQ({ revision: 1, locale: 'zh-CN' }))
   assert.equal(findNode(reopened, (n) => n.type === 'tabs')?.value, 'studio')
+  assert.equal(plugin.requests.length, 0)
+})
+
+test('selecting a service row from the Studio tab no-ready list switches straight to Services detail', async () => {
+  const plugin = loadPlugin('image-studio', {
+    profiles: [
+      {
+        id: 'prof-broken',
+        template: 'images',
+        label: 'Moved Relay',
+        model: 'gpt-image-2',
+        enabled: true,
+        isDefault: true,
+        revision: 2,
+        secretState: 'reenter',
+      },
+    ],
+  })
+
+  const studio = await plugin.hook('yuyu.page.data', PAGE_REQ({ locale: 'zh-CN' }))
+  assertSemanticTreeOnly(studio)
+  assert.equal(findNode(studio, (n) => n.type === 'tabs')?.value, 'studio')
+  const studioList = findNode(studio, (n) => n.type === 'list')
+  assert.ok(studioList && studioList.items[0]?.action === 'select-profile')
+
+  const picked = await plugin.hook('yuyu.page.action', {
+    page: 'studio',
+    instance: 'pg_studio_instance_0001',
+    revision: 1,
+    action: 'select-profile',
+    values: {},
+    item: 'prof-broken',
+    locale: 'zh-CN',
+  })
+  assert.equal(picked.refresh, true)
+
+  const services = await plugin.hook('yuyu.page.data', PAGE_REQ({ revision: 2, locale: 'zh-CN' }))
+  assertSemanticTreeOnly(services)
+  assert.equal(findNode(services, (n) => n.type === 'tabs')?.value, 'services')
+  const detail = findNode(services, (n) => n.type === 'detail')
+  assert.equal(detail?.subtitle, 'Moved Relay')
+  const editBtn = findAllNodes(services, (n) => n.type === 'button').find((b) => b.action === 'edit-profile')
+  assert.equal(editBtn?.disabled, false)
   assert.equal(plugin.requests.length, 0)
 })

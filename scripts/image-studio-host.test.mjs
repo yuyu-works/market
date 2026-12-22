@@ -441,33 +441,43 @@ test('runs main.js inside the real QuickJS WASM sandbox with host profile calls 
 
   await manager.activate({ id: 'image-studio', scriptPath: './sh.kettu/main.js', activation: ['page:studio'] }, 'page:studio')
 
+  // Helper to run yuyu.page.data and validate with real #479 parsePageData whenever available.
+  const readPage = async (instance, revision, locale, widthClass) => {
+    const reply = await manager.hook(
+      'image-studio',
+      'yuyu.page.data',
+      {
+        page: 'studio',
+        instance,
+        revision,
+        locale,
+        widthClass,
+        features: ['imageComposer', 'profilePicker', 'optionsPopover', 'ideaCards', 'list', 'detail'],
+        params: {},
+      },
+      'call',
+    )
+    assert.deepEqual(reply.errors, [])
+    assert.equal(reply.answers.length, 1)
+    const page = reply.answers[0]
+    const checked = hasPages ? pageDataMod.parsePageData(page) : null
+    if (checked) assert.ok(checked.data.body.length > 0)
+    return { page, checked }
+  }
+
   for (const locale of ['en', 'zh-CN']) {
     for (const widthClass of ['wide', 'narrow']) {
-      const reply = await manager.hook(
-        'image-studio',
-        'yuyu.page.data',
-        {
-          page: 'studio',
-          instance: 'pg_qjs_test_instance_01',
-          revision: 1,
-          locale,
-          widthClass,
-          features: ['imageComposer', 'profilePicker', 'optionsPopover', 'ideaCards', 'list', 'detail'],
-          params: {},
-        },
-        'call',
-      )
-      assert.deepEqual(reply.errors, [])
-      assert.equal(reply.answers.length, 1)
-      const page = reply.answers[0]
-      if (hasPages) {
-        const checked = pageDataMod.parsePageData(page)
-        assert.ok(checked.data.body.length > 0)
-      }
+      await readPage('pg_qjs_test_instance_01', 1, locale, widthClass)
     }
   }
 
   // Switch to Services tab and trigger add-profile via real host profileCalls.
+  const { checked: studioChecked } = await readPage('pg_qjs_test_instance_01', 1, 'en', 'wide')
+  if (hasPages && studioChecked) {
+    assert.deepEqual(pageDataMod.parsePageValues({ tab: 'services' }, studioChecked.schema, 'switch-tab'), {
+      tab: 'services',
+    })
+  }
   const tabAction = await manager.hook(
     'image-studio',
     'yuyu.page.action',
@@ -486,24 +496,7 @@ test('runs main.js inside the real QuickJS WASM sandbox with host profile calls 
     pageDataMod.parsePageActionResult(tabAction.answers[0], new Set(['studio']))
   }
 
-  const servicesReply = await manager.hook(
-    'image-studio',
-    'yuyu.page.data',
-    {
-      page: 'studio',
-      instance: 'pg_qjs_test_instance_01',
-      revision: 2,
-      locale: 'en',
-      widthClass: 'wide',
-      features: ['imageComposer', 'profilePicker', 'optionsPopover', 'ideaCards', 'list', 'detail'],
-      params: {},
-    },
-    'call',
-  )
-  assert.deepEqual(servicesReply.errors, [])
-  if (hasPages) {
-    pageDataMod.parsePageData(servicesReply.answers[0])
-  }
+  await readPage('pg_qjs_test_instance_01', 2, 'en', 'wide')
 
   const addAction = await manager.hook(
     'image-studio',
@@ -524,26 +517,106 @@ test('runs main.js inside the real QuickJS WASM sandbox with host profile calls 
     pageDataMod.parsePageActionResult(addAction.answers[0], new Set(['studio']))
   }
 
-  // Also validate empty-profiles state and upgrade-required state through real parsePageData.
-  if (!hasProfiles && hasPages) {
-    fakeRows = []
-    for (const locale of ['en', 'zh-CN']) {
-      const emptyReply = await manager.hook(
-        'image-studio',
-        'yuyu.page.data',
+  // Always validate empty, reenter, and locked states through real parsePageData/parsePageActionResult
+  // regardless of whether the client checkout also carries PluginProfiles (#470).
+  const stateDriver = {
+    rows: [],
+    locked: false,
+    legacy: false,
+  }
+  const stateManager = new managerMod.PluginManager({
+    functions: hostFunctionsMod.HOST_FUNCTIONS,
+    engine,
+    forward: async (_pluginId, name) => {
+      if (name === 'yuyu.api.info') {
+        if (stateDriver.legacy) throw new Error('unknown_function')
+        return {
+          app: 'yuyu-code',
+          appVersion: '0.3.0',
+          kettuVersion: '0.1.85',
+          api: 1,
+          apiVersions: [1],
+          platforms: [1, 2],
+          capabilities: ['yuyu.manifest@1', 'yuyu.pages@1', 'yuyu.profiles@1'],
+          calls: ['yuyu.api.info', 'yuyu.profiles.list', 'yuyu.profiles.manage'],
+          events: ['yuyu.page.data', 'yuyu.page.action', 'yuyu.page.closed'],
+          granted: ['yuyu.pages', 'yuyu.profiles.use'],
+        }
+      }
+      if (name === 'yuyu.profiles.list') return stateDriver.rows
+      throw new Error(`Unexpected call ${name}`)
+    },
+    log: () => {},
+    readScript: async () => source,
+  })
+  t.after(() => stateManager.clear())
+  await stateManager.activate(
+    { id: 'image-studio', scriptPath: './sh.kettu/main.js', activation: ['page:studio'] },
+    'page:studio',
+  )
+
+  const checkStates = [
+    { name: 'empty', rows: [], legacy: false },
+    {
+      name: 'reenter',
+      rows: [
         {
-          page: 'studio',
-          instance: 'pg_qjs_empty_instance_02',
-          revision: 1,
-          locale,
-          widthClass: 'narrow',
-          features: ['imageComposer', 'profilePicker', 'optionsPopover', 'ideaCards', 'list', 'detail'],
-          params: {},
+          id: 'prof-reenter',
+          label: 'Yuyu Settings Relay',
+          kind: 'endpoint',
+          model: 'gpt-image-2',
+          enabled: true,
+          isDefault: true,
+          revision: 2,
+          secretState: 'reenter',
         },
-        'call',
-      )
-      assert.deepEqual(emptyReply.errors, [])
-      pageDataMod.parsePageData(emptyReply.answers[0])
+      ],
+      legacy: false,
+    },
+    {
+      name: 'locked',
+      rows: [
+        {
+          id: 'prof-locked',
+          label: 'Locked Relay',
+          kind: 'endpoint',
+          model: 'gpt-image-2',
+          enabled: true,
+          isDefault: true,
+          revision: 1,
+          secretState: 'locked',
+        },
+      ],
+      legacy: false,
+    },
+    { name: 'legacy', rows: [], legacy: true },
+  ]
+  for (const scenario of checkStates) {
+    stateDriver.rows = scenario.rows
+    stateDriver.legacy = scenario.legacy
+    for (const locale of ['en', 'zh-CN']) {
+      for (const widthClass of ['wide', 'narrow']) {
+        const reply = await stateManager.hook(
+          'image-studio',
+          'yuyu.page.data',
+          {
+            page: 'studio',
+            instance: `pg_state_${scenario.name}_${locale}_${widthClass}`,
+            revision: 1,
+            locale,
+            widthClass,
+            features: ['imageComposer', 'profilePicker', 'optionsPopover', 'ideaCards', 'list', 'detail'],
+            params: {},
+          },
+          'call',
+        )
+        assert.deepEqual(reply.errors, [], `${scenario.name} ${locale} ${widthClass}`)
+        assert.equal(reply.answers.length, 1)
+        if (hasPages) {
+          const parsedPage = pageDataMod.parsePageData(reply.answers[0])
+          assert.ok(parsedPage.data.body.length > 0)
+        }
+      }
     }
   }
 })

@@ -113,6 +113,10 @@ const [publishCheck, marketPublish, themes, themePackage, pluginIcons, shikiThem
     client.loadPackage('shiki/themes'),
     client.loadPackage('semver'),
   ])
+const marketKey = existsSync(path.join(client.root, 'src/agent-host/plugins/market-key.ts'))
+  ? await client.load('src/agent-host/plugins/market-key.ts')
+  : null
+const perVersionReview = marketKey?.MARKET_PUBLIC_KEY !== undefined
 const plugins = await pluginReader(client, appVersion)
 const summaryOf = themeSummaries({
   themes,
@@ -146,6 +150,7 @@ for (const [key, entry] of Object.entries(chinese)) {
 stop()
 const checked = []
 for (const item of items) {
+  if (!perVersionReview && skipPendingPlatform2(item)) continue
   const entry = await checkItem(item)
   if (entry && !HELD[item.key]) checked.push(entry)
 }
@@ -166,6 +171,7 @@ if (args.lock) {
     writeFileSync(path.join(REPO, LOCK_FILE), text)
     console.log(`Wrote ${LOCK_FILE}: ${checked.length} listings. Commit it with the items.`)
   }
+  for (const { key, reason } of skipped) console.log(`Not packed: ${key}, ${reason}.`)
   process.exit(0)
 }
 const out = path.resolve(args.out)
@@ -324,6 +330,40 @@ function findItems(root) {
     }
   }
   return { items, skipped }
+}
+
+/**
+ * Valid platform 2 plugins stay out of the data package until the client enables per-version
+ * review (by pinning its Marketplace review public key). Broken manifests still fail loudly
+ * via plugins.normalize (including duplicate JSON keys) instead of hiding behind a skip.
+ */
+function skipPendingPlatform2(item) {
+  if (item.kind !== 'agent-plugin') return false
+  const file = path.join(item.dir, 'plugin.json')
+  if (!existsSync(file)) return false
+  let raw
+  let parsed
+  try {
+    raw = readFileSync(file)
+    parsed = JSON.parse(raw.toString('utf8').replace(/^\uFEFF/, ''))
+  } catch {
+    return false
+  }
+  const yuyu = parsed?.extensions?.['com.anzhiyu.yuyucode']
+  if (!yuyu || typeof yuyu !== 'object' || Array.isArray(yuyu) || Number(yuyu.platform) < 2) {
+    return false
+  }
+  try {
+    plugins.normalize(raw, parsed.version)
+  } catch (error) {
+    fail(item.key, `plugin.json: ${error.message}`)
+    return true
+  }
+  skipped.push({
+    key: item.key,
+    reason: 'a platform 2 plugin, waiting for Marketplace per-version review to be enabled in the client',
+  })
+  return true
 }
 
 /** An item checked with the client's publish check, with what its listing says; null with problems. */

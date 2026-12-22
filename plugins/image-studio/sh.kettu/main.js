@@ -46,42 +46,42 @@ const TEXT = {
     retry: 'Retry',
     generate: 'Generate',
     promptPlaceholder: 'Describe the image you want to create',
-    upgradeTitle: 'Host upgrade required',
-    upgradeLegacy: 'Upgrade this host to 0.3.0 or later with Platform 2 page and local profile support.',
-    upgradeMissing: /** @param {string[]} missing */ (missing) =>
-      `This host is missing required capabilities (${missing.join(', ')}). Upgrade to 0.3.0 or later.`,
-    upgradeNotice: 'Upgrade this host to 0.3.0 or later to manage image services.',
+    upgradeTitle: 'Update required',
+    upgradeLegacy: 'Update Yuyu Code to open Image Studio and manage image services.',
+    upgradeMissing:
+      'This version of Yuyu Code is missing features Image Studio needs. Update to continue.',
+    upgradeNotice: 'Update Yuyu Code to manage image services.',
     unavailableTitle: 'Image services unavailable',
     unavailableDesc:
-      'Local profile storage is unavailable on this host. Check that this desktop host is unlocked and enabled.',
-    lockedTitle: 'Host keychain locked',
+      'Image services cannot be read on this computer right now. Make sure the desktop app is unlocked and this plugin is enabled.',
+    lockedTitle: 'Keychain locked',
     lockedDesc:
-      'Unlock the system keychain on this host to view or update image service keys. Existing keys are never overwritten while locked.',
+      'Unlock this computer keychain to use or update image service API keys. Saved keys stay untouched while locked.',
     noServiceTitle: 'No image services yet',
     noServiceDesc:
-      'Add an OpenAI-compatible image endpoint on this host. API keys stay in this host keychain and saving checks format offline with zero network requests.',
+      'Add an OpenAI-compatible image service on this computer. API keys stay in your local keychain, and saving checks the address format offline without sending any request.',
     noReadyTitle: 'No ready image service',
     noReadyDesc:
-      'All configured image services are disabled, missing an API key, waiting for key re-entry after an address change, or locked.',
-    readyTitle: 'Ready to create images',
+      'Every saved image service is disabled, missing an API key, waiting for its key after an address change, or locked. Select one below to fix it.',
+    readyTitle: 'Image service ready',
     readyDesc: /** @param {string} label @param {string} model */ (label, model) =>
-      `Using ${label} (${model}). Image generation, reference images, jobs, and the local gallery arrive in Step 2 once host job and media capabilities are available.`,
+      `Ready with ${label} (${model}). This version of Yuyu Code cannot generate images yet; update when image generation arrives.`,
     addFirstHint: 'Add an image service first',
-    fixServiceHint: 'Configure a ready image service first',
-    step2Hint: 'Generation arrives in Step 2 (requires yuyu.jobs@1)',
-    step2Notice: 'Image generation arrives in Step 2 once host job support is available.',
+    fixServiceHint: 'Fix an image service first',
+    generateSoonHint: 'This version of Yuyu Code cannot generate images yet. Update when available.',
+    generateSoonNotice: 'This version of Yuyu Code cannot generate images yet. Update when available.',
     servicesIntro:
-      'Each image service keeps its own endpoint and local keychain API key. Changing one address only asks to re-enter that service key, deleting a service keeps saved artwork, and saving makes zero network requests.',
+      'Each image service keeps its own address and local keychain API key on this computer. Changing one address only asks for that service key again, removing a service keeps saved images, and saving makes no network requests.',
     servicesSection: 'Configured image services',
     servicesEmptyTitle: 'No image services configured',
     servicesEmptyDesc:
-      'Add one or more OpenAI-compatible image endpoints in the protected host dialog.',
+      'Add one or more OpenAI-compatible image services. Addresses and API keys stay on this computer.',
     profileDetailTitle: 'Service profile',
     actionsSection: 'Service actions',
     fieldName: 'Name',
     fieldModel: 'Model',
     fieldStatus: 'Status',
-    fieldCredential: 'Credential',
+    fieldCredential: 'API key',
     fieldRevision: 'Revision',
     statusEnabledDefault: 'Enabled · Default',
     statusEnabled: 'Enabled',
@@ -96,9 +96,9 @@ const TEXT = {
     reasonMissing: 'API key not set',
     reasonReenter: 'Address changed; re-enter API key',
     reasonLocked: 'Keychain locked',
-    secretSet: 'Saved in host keychain (never shown)',
+    secretSet: 'Saved in local keychain (hidden)',
     secretMissing: 'Not set',
-    secretReenter: 'Address changed — re-enter API key in host editor',
+    secretReenter: 'Address changed — enter the API key again',
     secretLocked: 'System keychain is locked',
     edit: 'Edit',
     duplicate: 'Duplicate',
@@ -114,7 +114,8 @@ const TEXT = {
     qualityLow: 'Low',
     qualityMedium: 'Medium',
     qualityHigh: 'High',
-    optionsNote: 'Cost is confirmed on a separate host card before any request is sent.',
+    optionsNote:
+      'You will confirm possible charges on a separate confirmation card before any request is sent.',
     ideasTitle: 'Try a sample prompt',
     ideas: [
       {
@@ -133,10 +134,10 @@ const TEXT = {
         prompt: 'A minimalist botanical block print of eucalyptus leaves in muted sage and terracotta on cream paper',
       },
     ],
-    noticeOpened: 'Opened the protected image service editor on this host.',
-    noticeBusy: 'The protected image service editor is already open.',
-    noticeUnavailable: 'Protected image service management is unavailable on this host.',
-    noticeMissingProfile: 'Select a configured image service first.',
+    noticeOpened: 'Opened the image service editor.',
+    noticeBusy: 'The image service editor is already open.',
+    noticeUnavailable: 'Cannot open the image service editor on this computer right now.',
+    noticeMissingProfile: 'Select a saved image service first.',
     noticeUnknownAction: 'This action is not available.',
   },
   zh: {
@@ -146,32 +147,32 @@ const TEXT = {
     retry: '重试',
     generate: '生成',
     promptPlaceholder: '描述你想生成的画面',
-    upgradeTitle: '需要升级主机',
-    upgradeLegacy: '请将主机升级到 0.3.0 及以上，以支持第二版插件页面和本机服务配置。',
-    upgradeMissing: /** @param {string[]} missing */ (missing) =>
-      `当前主机缺少所需能力（${missing.join('、')}），请升级到 0.3.0 及以上。`,
-    upgradeNotice: '请将主机升级到 0.3.0 及以上后再管理图片服务。',
+    upgradeTitle: '需要更新',
+    upgradeLegacy: '请更新鱼鱼 Code，才能打开生图页面并管理图片服务。',
+    upgradeMissing: '当前版本的鱼鱼 Code 还不支持生图页面或图片服务配置，请更新后再试。',
+    upgradeNotice: '请先更新鱼鱼 Code，再管理图片服务。',
     unavailableTitle: '图片服务暂不可用',
-    unavailableDesc: '当前主机暂无法访问本机服务配置，请确认桌面主机已解锁并处于启用状态。',
-    lockedTitle: '本机钥匙串已锁定',
-    lockedDesc: '请先在本机解锁系统钥匙串，再使用或更新图片服务密钥；锁定期间不会覆盖已有密钥。',
+    unavailableDesc: '暂时无法读取本机的图片服务，请确认桌面端已解锁且插件处于启用状态。',
+    lockedTitle: '钥匙串已锁定',
+    lockedDesc: '请先解锁这台电脑的钥匙串，再使用或修改图片服务的 API 密钥。锁定期间不会改动已有密钥。',
     noServiceTitle: '还没有图片服务',
     noServiceDesc:
-      '在本机添加 OpenAI 兼容图片接口。API 密钥仅保存在本机钥匙串，保存时只做本地格式检查，不发任何网络请求。',
+      '在这台电脑上添加 OpenAI 兼容图片服务。API 密钥只保存在本机钥匙串，保存时只在本地检查地址格式，不发网络请求。',
     noReadyTitle: '暂无可用的图片服务',
-    noReadyDesc: '当前所有图片服务均已停用、未填 API 密钥、换址后待重填或钥匙串已锁定。',
-    readyTitle: '已就绪',
+    noReadyDesc:
+      '已保存的图片服务目前都已停用、未填 API 密钥、改地址后待重填，或钥匙串已锁定。点下面任意一项即可处理。',
+    readyTitle: '图片服务已就绪',
     readyDesc: /** @param {string} label @param {string} model */ (label, model) =>
-      `当前服务：${label}（${model}）。文生图、参考图、任务和本机图库将在第 2 步接入宿主任务与媒体能力后开放。`,
+      `已选好 ${label}（${model}）。这一版鱼鱼 Code 还不能生图，更新后即可直接生成图片和查看图库。`,
     addFirstHint: '请先添加图片服务',
-    fixServiceHint: '请先配置一项可用的图片服务',
-    step2Hint: '生成功能在第 2 步接入（需要 yuyu.jobs@1）',
-    step2Notice: '文生图和任务功能将在第 2 步接入宿主任务接口后开放。',
+    fixServiceHint: '请先选好可用的图片服务',
+    generateSoonHint: '这一版鱼鱼 Code 还不能生图，更新后可用',
+    generateSoonNotice: '这一版鱼鱼 Code 还不能生图，更新后可用。',
     servicesIntro:
-      '每项图片服务独立保存地址和本机钥匙串 API 密钥。修改其中一项地址只会要求重填该项密钥，删除配置保留已存作品，离线保存零网络请求。',
+      '每项图片服务都在这台电脑上单独保存地址和本机钥匙串密钥。改一项地址只会要求重填该项密钥，删除服务保留已存作品，离线保存不发网络请求。',
     servicesSection: '已配置的图片服务',
     servicesEmptyTitle: '暂无图片服务',
-    servicesEmptyDesc: '在宿主受保护窗口中添加一项或多项 OpenAI 兼容图片接口。',
+    servicesEmptyDesc: '添加一项或多项 OpenAI 兼容图片服务，地址和 API 密钥只保存在这台电脑上。',
     profileDetailTitle: '服务配置',
     actionsSection: '服务操作',
     fieldName: '名称',
@@ -190,11 +191,11 @@ const TEXT = {
     badgeLocked: '钥匙串锁定',
     reasonDisabled: '已停用',
     reasonMissing: '未填 API 密钥',
-    reasonReenter: '地址已变更，需重填 API 密钥',
+    reasonReenter: '地址已改，请重填 API 密钥',
     reasonLocked: '钥匙串已锁定',
-    secretSet: '已保存在本机钥匙串（不回显）',
+    secretSet: '已保存在本机钥匙串（不显示）',
     secretMissing: '未填写',
-    secretReenter: '地址已变更，请在宿主窗口重填 API 密钥',
+    secretReenter: '地址已改，请重新填写 API 密钥',
     secretLocked: '系统钥匙串已锁定',
     edit: '编辑',
     duplicate: '复制',
@@ -210,7 +211,7 @@ const TEXT = {
     qualityLow: '标准',
     qualityMedium: '高清',
     qualityHigh: '超清',
-    optionsNote: '发出请求前会在独立的宿主费用卡上由你确认。',
+    optionsNote: '发出请求前，会先在单独的费用确认卡上由你确认。',
     ideasTitle: '试试示例提示词',
     ideas: [
       {
@@ -229,10 +230,10 @@ const TEXT = {
         prompt: '米白棉纸上的极简植物木刻版画，鼠尾草绿桉树叶与陶土橙点缀',
       },
     ],
-    noticeOpened: '已在本机打开受保护的图片服务窗口。',
-    noticeBusy: '图片服务管理窗口已经打开。',
-    noticeUnavailable: '当前主机暂不可打开图片服务管理窗口。',
-    noticeMissingProfile: '请先选择一项已配置的图片服务。',
+    noticeOpened: '已打开图片服务窗口。',
+    noticeBusy: '图片服务窗口已经打开。',
+    noticeUnavailable: '这台电脑暂时无法打开图片服务窗口。',
+    noticeMissingProfile: '请先选择一项已保存的图片服务。',
     noticeUnknownAction: '当前不支持该操作。',
   },
 }
@@ -530,23 +531,13 @@ function buildStudioTab(rows, state, lang) {
       items,
       manage: true,
     },
-    ...(usable
-      ? {
-          summary: {
-            service: usable.label,
-            model: usable.model,
-            count: 1,
-            cost: /** @type {const} */ ('maybe'),
-          },
-        }
-      : {}),
     submit: {
       action: 'generate',
       label: t.generate,
       icon: /** @type {const} */ ('sparkles'),
       variant: /** @type {const} */ ('primary'),
       disabled: true,
-      hint: rows.length === 0 ? t.addFirstHint : !usable ? t.fixServiceHint : t.step2Hint,
+      hint: rows.length === 0 ? t.addFirstHint : !usable ? t.fixServiceHint : t.generateSoonHint,
       ...(usable ? { cost: /** @type {const} */ ('maybe') } : {}),
     },
   })
@@ -685,7 +676,7 @@ kettu.on('yuyu.page.data', async (req) => {
         {
           type: 'error',
           title: t.upgradeTitle,
-          description: host.legacy ? t.upgradeLegacy : t.upgradeMissing(host.missing),
+          description: host.legacy ? t.upgradeLegacy : t.upgradeMissing,
         },
       ],
     }
@@ -760,6 +751,7 @@ kettu.on('yuyu.page.action', async (req) => {
     if (typeof req.item === 'string' && req.item) {
       state.selectedProfileId = req.item
     }
+    state.tab = 'services'
     return { refresh: true }
   }
 
@@ -767,7 +759,7 @@ kettu.on('yuyu.page.action', async (req) => {
     if (typeof req.values?.profile === 'string' && req.values.profile) {
       state.selectedProfileId = req.values.profile
     }
-    return { refresh: false, notice: t.step2Notice }
+    return { refresh: false, notice: t.generateSoonNotice }
   }
 
   if (req.action === 'add-profile') {
