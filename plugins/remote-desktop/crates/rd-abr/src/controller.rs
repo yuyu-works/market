@@ -15,9 +15,12 @@ use rd_protocol::{IdrReasonCounts, QualityPreset, TransportHint};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-/// Upper bound on simultaneous unacknowledged media frames in flight per viewer.
+/// Unacknowledged media frames allowed at any time, which is all a short link needs.
 /// Primary pacing is enforced via the byte-level in-flight budget (`BWE * (min_rtt + 40 ms)`).
-pub const MAX_IN_FLIGHT_FRAMES: usize = 4;
+pub const MIN_IN_FLIGHT_FRAMES: usize = 4;
+
+/// Most media frames that may be unacknowledged at once, however long the round trip is.
+pub const MAX_IN_FLIGHT_FRAMES: usize = 32;
 
 /// Target queue allowance added to `min_rtt` when computing the byte-level in-flight window.
 pub const TARGET_QUEUE_MS: f64 = 40.0;
@@ -48,6 +51,8 @@ const RECOVERY_STEP_COOLDOWN: Duration = Duration::from_millis(800);
 const RECOVERY_HEALTHY_STREAK: u32 = 10;
 const MAX_ACTIVE_SEND_GAP: Duration = Duration::from_millis(250);
 const KEYFRAME_RATE_WINDOW: Duration = Duration::from_secs(60);
+/// Latest round trips checked for a standing queue.
+const STANDING_QUEUE_SAMPLES: usize = 12;
 
 /// Resolution ladder (vertical height in pixels) used when slow decoding steps down resolution.
 const RESOLUTION_LADDER: &[u32] = &[2160, 1440, 1080, 720, 540];
@@ -140,6 +145,8 @@ pub struct AbrController {
     decode_max_height_cap: Option<u32>,
     in_flight: VecDeque<InFlightEntry>,
     in_flight_bytes: u32,
+    /// Frame slots opened so far, one more for each healthy acknowledgment.
+    opened_frames: usize,
     next_seq: u32,
     last_acked_seq: u32,
     pending_idr_reason: Option<IdrReason>,
@@ -152,6 +159,9 @@ pub struct AbrController {
     ewma_decode_ms: f64,
     ewma_rtt_ms: f64,
     min_rtt_ms: f64,
+    /// Shortest round trip of the session. It never rises, unlike `min_rtt_ms`, so a queue that
+    /// outlasts `MIN_RTT_WINDOW` cannot pass for a longer link.
+    base_rtt_ms: f64,
     queue_delay_ms: f64,
     rtt_window: VecDeque<(Instant, f64)>,
     recent_queue_delays: VecDeque<f64>,
@@ -182,6 +192,7 @@ impl AbrController {
             decode_max_height_cap: None,
             in_flight: VecDeque::with_capacity(MAX_IN_FLIGHT_FRAMES + 2),
             in_flight_bytes: 0,
+            opened_frames: MIN_IN_FLIGHT_FRAMES,
             next_seq: 1,
             last_acked_seq: 0,
             pending_idr_reason: Some(IdrReason::Initial),
@@ -194,6 +205,7 @@ impl AbrController {
             ewma_decode_ms: 0.0,
             ewma_rtt_ms: 0.0,
             min_rtt_ms: 0.0,
+            base_rtt_ms: 0.0,
             queue_delay_ms: 0.0,
             rtt_window: VecDeque::with_capacity(64),
             recent_queue_delays: VecDeque::with_capacity(8),
@@ -244,6 +256,44 @@ impl AbrController {
 
     pub fn in_flight_bytes(&self) -> u32 {
         self.in_flight_bytes
+    }
+
+    /// Media frames that may be unacknowledged at once: `target_fps` over one round trip plus the
+    /// queue allowance. A fixed count would hold the frame rate at `count / rtt` on a long link.
+    pub fn in_flight_frame_limit(&self) -> usize {
+        if self.queue_stands() {
+            return MIN_IN_FLIGHT_FRAMES;
+        }
+        let window_secs = (self.base_rtt_ms + TARGET_QUEUE_MS) / 1000.0;
+        let frames = (self.target_fps as f64 * window_secs).ceil() as usize;
+        frames
+            .min(self.opened_frames)
+            .clamp(MIN_IN_FLIGHT_FRAMES, MAX_IN_FLIGHT_FRAMES)
+    }
+
+    /// Whether even the fastest of the latest round trips was slow. A lost packet holds up only
+    /// the frames right behind it, while a full link holds up all of them.
+    fn queue_stands(&self) -> bool {
+        let fastest = self
+            .rtt_window
+            .iter()
+            .rev()
+            .take(STANDING_QUEUE_SAMPLES)
+            .map(|&(_, v)| v)
+            .fold(f64::INFINITY, f64::min);
+        fastest.is_finite() && fastest - self.base_rtt_ms > QUEUE_DELAY_CONGESTION_MS
+    }
+
+    /// Whether the oldest frame in flight has waited longer than a healthy round trip.
+    fn oldest_ack_overdue(&self, now: Instant) -> bool {
+        let Some(oldest) = self.in_flight.front() else {
+            return false;
+        };
+        let waited_ms = now
+            .saturating_duration_since(oldest.sent_at)
+            .as_secs_f64()
+            * 1000.0;
+        self.min_rtt_ms > 0.0 && waited_ms > self.min_rtt_ms + QUEUE_DELAY_CONGESTION_MS
     }
 
     /// Computes the byte-level in-flight window: `BWE * (min_rtt + 40 ms)`, clamped above a safe floor.
@@ -348,15 +398,16 @@ impl AbrController {
             return FrameDecision::Drop;
         }
 
-        let frame_cap_hit = self.in_flight.len() >= MAX_IN_FLIGHT_FRAMES;
+        let frame_limit_hit = self.in_flight.len() >= self.in_flight_frame_limit();
         let byte_budget_hit =
             !self.in_flight.is_empty() && self.in_flight_bytes >= self.in_flight_byte_budget();
 
-        if frame_cap_hit || byte_budget_hit {
+        if frame_limit_hit || byte_budget_hit {
             self.dropped_frames += 1;
-            self.healthy_acks_streak = 0;
             // Notice: NEVER set `pending_idr_reason` here — pre-encode skip does not break DPB!
-            if byte_budget_hit || frame_cap_hit {
+            // A full frame window alone is no congestion: on a long link the acks are on their way.
+            if byte_budget_hit || self.oldest_ack_overdue(now) {
+                self.healthy_acks_streak = 0;
                 self.step_down_on_congestion(now, None);
             }
             return FrameDecision::Drop;
@@ -523,6 +574,7 @@ impl AbrController {
                 }
             }
 
+            self.opened_frames = (self.opened_frames + 1).min(MAX_IN_FLIGHT_FRAMES);
             self.healthy_acks_streak = self.healthy_acks_streak.saturating_add(1);
             if self.healthy_acks_streak >= RECOVERY_HEALTHY_STREAK
                 && self.queue_delay_ms < 25.0
@@ -553,6 +605,11 @@ impl AbrController {
         if !self.min_rtt_ms.is_finite() {
             self.min_rtt_ms = clamped_rtt;
         }
+        self.base_rtt_ms = if self.base_rtt_ms == 0.0 {
+            clamped_rtt
+        } else {
+            self.base_rtt_ms.min(clamped_rtt)
+        };
         self.ewma_rtt_ms = if self.ewma_rtt_ms == 0.0 {
             clamped_rtt
         } else {
@@ -820,8 +877,8 @@ mod tests {
         abr.on_media_frame_sent(s1, 10_000, true, true, t0);
         assert_eq!(abr.in_flight_count(), 1);
 
-        // Frames 2..4 allowed up to MAX_IN_FLIGHT_FRAMES == 4 (within byte budget).
-        for i in 1..MAX_IN_FLIGHT_FRAMES {
+        // Frames 2..4 allowed up to MIN_IN_FLIGHT_FRAMES == 4 (within byte budget).
+        for i in 1..MIN_IN_FLIGHT_FRAMES {
             let ti = t0 + Duration::from_millis((i as u64) * 16);
             let di = abr.on_dirty_frame(ti);
             assert!(matches!(
@@ -835,7 +892,7 @@ mod tests {
             let seq = abr.alloc_seq();
             abr.on_media_frame_sent(seq, 4_000, false, false, ti);
         }
-        assert_eq!(abr.in_flight_count(), MAX_IN_FLIGHT_FRAMES);
+        assert_eq!(abr.in_flight_count(), MIN_IN_FLIGHT_FRAMES);
 
         // Frame 5: MUST DROP pre-encode because in_flight == 4.
         let d5 = abr.on_dirty_frame(t0 + Duration::from_millis(80));
@@ -844,7 +901,7 @@ mod tests {
 
         // ACK s1 frees a slot -> next frame MUST remain a normal delta P-frame (NO IDR storm!).
         abr.on_ack(s1, Some(3.0), t0 + Duration::from_millis(90));
-        assert_eq!(abr.in_flight_count(), MAX_IN_FLIGHT_FRAMES - 1);
+        assert_eq!(abr.in_flight_count(), MIN_IN_FLIGHT_FRAMES - 1);
         let d6 = abr.on_dirty_frame(t0 + Duration::from_millis(95));
         assert!(
             matches!(
@@ -910,6 +967,122 @@ mod tests {
         );
         assert!(abr.min_rtt_ms() >= 219.0);
         assert!(abr.queue_delay_ms() < 20.0);
+    }
+
+    /// What a viewer gets from a screen that changes 60 times a second.
+    struct LinkRun {
+        fps: f64,
+        /// Median time from sending a frame to its arrival.
+        delay_ms: f64,
+    }
+
+    /// Runs 30 s of such a screen through `on_dirty_frame` over an in-order link and reports the
+    /// last 20 s. A frame that `lost` picks arrives one round trip late, with those behind it.
+    fn run_link(
+        abr: &mut AbrController,
+        rtt_ms: f64,
+        link_bps: f64,
+        lost: fn(u32) -> bool,
+    ) -> LinkRun {
+        let start = Instant::now();
+        let at = |secs: f64| start + Duration::from_secs_f64(secs);
+        let one_way = rtt_ms / 2000.0;
+        let mut on_the_way: VecDeque<(f64, u32, u32)> = VecDeque::new();
+        let mut delays: Vec<f64> = Vec::new();
+        let mut link_free = 0.0_f64;
+        let mut last_arrival = 0.0_f64;
+        let mut next_due = 0.0_f64;
+        let mut last_sent: Option<f64> = None;
+
+        for tick in 0..30 * 60_u32 {
+            let now = f64::from(tick) / 60.0;
+            while let Some(&(arrival, seq, bytes)) = on_the_way.front() {
+                if arrival + one_way > now {
+                    break;
+                }
+                on_the_way.pop_front();
+                abr.on_ack_sample(
+                    AckSample {
+                        seq,
+                        decode_ms: None,
+                        recv_at_us: Some((arrival * 1e6) as u64),
+                        bytes: Some(bytes),
+                    },
+                    at(arrival + one_way),
+                );
+            }
+            if now < next_due {
+                continue;
+            }
+            let FrameDecision::Encode {
+                force_keyframe,
+                emit_config,
+                bitrate_bps,
+                ..
+            } = abr.on_dirty_frame(at(now))
+            else {
+                continue;
+            };
+            // The encoder spends its bitrate over the time since the frame before.
+            let bytes = match last_sent {
+                Some(sent) => (f64::from(bitrate_bps) / 8.0 * (now - sent).min(0.25)) as u32,
+                None => 120_000,
+            };
+            let seq = abr.alloc_seq();
+            abr.on_media_frame_sent(seq, bytes, force_keyframe, emit_config, at(now));
+            link_free = link_free.max(now) + f64::from(bytes) * 8.0 / link_bps;
+            let resent = if lost(seq) { rtt_ms / 1000.0 } else { 0.0 };
+            last_arrival = last_arrival.max(link_free + one_way + resent);
+            on_the_way.push_back((last_arrival, seq, bytes));
+            last_sent = Some(now);
+            next_due = (next_due + abr.frame_interval().as_secs_f64()).max(now);
+            if tick >= 10 * 60 {
+                delays.push((last_arrival - now) * 1000.0);
+            }
+        }
+        delays.sort_by(f64::total_cmp);
+        LinkRun {
+            fps: delays.len() as f64 / 20.0,
+            delay_ms: delays[delays.len() / 2],
+        }
+    }
+
+    fn direct_auto() -> AbrController {
+        AbrController::new_with_transport(QualityPreset::Auto, Some(TransportHint::Direct))
+    }
+
+    #[test]
+    fn long_round_trip_caps_neither_frame_rate_nor_bitrate() {
+        // Four frames per 350 ms round trip would be 11 fps, at the lowest bitrate.
+        let mut abr = direct_auto();
+        let run = run_link(&mut abr, 350.0, 30e6, |_| false);
+        assert!(run.fps > 55.0, "got {} fps", run.fps);
+        assert!(run.delay_ms < 235.0, "got {} ms", run.delay_ms);
+        assert!(abr.target_bitrate_bps() >= 10_000_000);
+        assert!(abr.in_flight_frame_limit() > MIN_IN_FLIGHT_FRAMES);
+
+        // A short link needs no more than the four frames.
+        let mut abr = direct_auto();
+        let run = run_link(&mut abr, 10.0, 100e6, |_| false);
+        assert!(run.fps > 55.0, "got {} fps", run.fps);
+        assert_eq!(abr.in_flight_frame_limit(), MIN_IN_FLIGHT_FRAMES);
+    }
+
+    #[test]
+    fn link_below_the_lowest_bitrate_keeps_four_frames_in_flight() {
+        // The queue never drains here, so more frames would only add seconds of delay.
+        let mut abr = direct_auto();
+        let run = run_link(&mut abr, 350.0, 1e6, |_| false);
+        assert_eq!(abr.in_flight_frame_limit(), MIN_IN_FLIGHT_FRAMES);
+        assert!(run.delay_ms < 1500.0, "got {} ms", run.delay_ms);
+    }
+
+    #[test]
+    fn lost_packets_do_not_close_the_frame_window() {
+        // Every 20th frame is sent again. Four frames in flight give 9 fps.
+        let mut abr = direct_auto();
+        let run = run_link(&mut abr, 350.0, 30e6, |seq| seq % 20 == 0);
+        assert!(run.fps > 13.5, "got {} fps", run.fps);
     }
 
     #[test]
@@ -1002,7 +1175,7 @@ mod tests {
         assert_eq!(abr.in_flight_count(), 1);
         assert!(abr.in_flight_bytes() > budget);
 
-        // Next frame is gated by byte budget even though in_flight (1) < MAX_IN_FLIGHT_FRAMES (4).
+        // Next frame is gated by byte budget even though in_flight (1) < MIN_IN_FLIGHT_FRAMES (4).
         assert_eq!(
             abr.on_dirty_frame(t0 + Duration::from_millis(20)),
             FrameDecision::Drop

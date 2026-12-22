@@ -7,7 +7,7 @@ pub mod preset;
 
 pub use controller::{
     AbrController, AbrStats, AckSample, FrameDecision, IdrReason, MAX_IN_FLIGHT_FRAMES,
-    MIN_IN_FLIGHT_BUDGET_BYTES, QUEUE_DELAY_CONGESTION_MS, TARGET_QUEUE_MS,
+    MIN_IN_FLIGHT_BUDGET_BYTES, MIN_IN_FLIGHT_FRAMES, QUEUE_DELAY_CONGESTION_MS, TARGET_QUEUE_MS,
 };
 pub use dirty::{FrameDelta, FrameDirtyDetector};
 pub use preset::{
