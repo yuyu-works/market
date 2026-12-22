@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "image-studio",
   "version": "1.0.0",
-  "description": "Generate images with your own image API profiles and keep API keys local on this host.",
+  "description": "Generate images with your own image API profiles and keep API keys local on this computer.",
   "author": {
     "name": "yuyu-works"
   },
@@ -24,7 +24,7 @@
         "zh-CN": "生图"
       },
       "description": {
-        "en": "Generate images with your own image API profiles and keep API keys local on this host.",
+        "en": "Generate images with your own image API profiles and keep API keys local on this computer.",
         "zh-CN": "使用自己配置的图片服务在左侧生图，API 密钥只保存在本机钥匙串。"
       },
       "script": "./sh.kettu/main.js",

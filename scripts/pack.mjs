@@ -103,20 +103,45 @@ if (!args.lock && source.dirty && !args['allow-dirty']) {
   process.exit(1)
 }
 
-const [publishCheck, marketPublish, themes, themePackage, pluginIcons, shikiThemes, semver] =
-  await Promise.all([
-    client.load('src/agent-host/marketplace/publish-check.ts'),
-    client.load('src/shared/market-publish.ts'),
-    client.load('src/shared/themes.ts'),
-    client.load('src/shared/theme-package.ts'),
-    client.load('src/agent-host/plugins/icon.ts'),
-    client.loadPackage('shiki/themes'),
-    client.loadPackage('semver'),
-  ])
-const marketKey = existsSync(path.join(client.root, 'src/agent-host/plugins/market-key.ts'))
-  ? await client.load('src/agent-host/plugins/market-key.ts')
-  : null
-const perVersionReview = marketKey?.MARKET_PUBLIC_KEY !== undefined
+const [
+  publishCheck,
+  marketPublish,
+  themes,
+  themePackage,
+  pluginIcons,
+  pluginPackage,
+  marketKey,
+  kettuVersion,
+  shikiThemes,
+  semver,
+] = await Promise.all([
+  client.load('src/agent-host/marketplace/publish-check.ts'),
+  client.load('src/shared/market-publish.ts'),
+  client.load('src/shared/themes.ts'),
+  client.load('src/shared/theme-package.ts'),
+  client.load('src/agent-host/plugins/icon.ts'),
+  client.load('src/agent-host/plugins/package.ts'),
+  client.load('src/agent-host/plugins/market-key.ts'),
+  client.load('src/shared/yuyu/kettu-version.ts'),
+  client.loadPackage('shiki/themes'),
+  client.loadPackage('semver'),
+])
+if (!Object.hasOwn(marketKey, 'MARKET_PUBLIC_KEY')) {
+  throw new Error('src/agent-host/plugins/market-key.ts must export MARKET_PUBLIC_KEY')
+}
+const reviewKey = marketKey.MARKET_PUBLIC_KEY
+if (
+  reviewKey !== undefined &&
+  !(
+    typeof reviewKey === 'object' &&
+    reviewKey !== null &&
+    reviewKey.type === 'public' &&
+    reviewKey.asymmetricKeyType === 'ed25519'
+  )
+) {
+  throw new Error('MARKET_PUBLIC_KEY must be undefined or an Ed25519 public KeyObject')
+}
+const perVersionReview = reviewKey !== undefined
 const plugins = await pluginReader(client, appVersion)
 const summaryOf = themeSummaries({
   themes,
@@ -150,7 +175,7 @@ for (const [key, entry] of Object.entries(chinese)) {
 stop()
 const checked = []
 for (const item of items) {
-  if (!perVersionReview && skipPendingPlatform2(item)) continue
+  if (!perVersionReview && (await skipPendingPlatform2(item))) continue
   const entry = await checkItem(item)
   if (entry && !HELD[item.key]) checked.push(entry)
 }
@@ -334,10 +359,10 @@ function findItems(root) {
 
 /**
  * Valid platform 2 plugins stay out of the data package until the client enables per-version
- * review (by pinning its Marketplace review public key). Broken manifests still fail loudly
- * via plugins.normalize (including duplicate JSON keys) instead of hiding behind a skip.
+ * review (by pinning its Marketplace review public key). Broken manifests or incomplete packages
+ * still fail loudly instead of hiding behind a skip.
  */
-function skipPendingPlatform2(item) {
+async function skipPendingPlatform2(item) {
   if (item.kind !== 'agent-plugin') return false
   const file = path.join(item.dir, 'plugin.json')
   if (!existsSync(file)) return false
@@ -350,11 +375,28 @@ function skipPendingPlatform2(item) {
     return false
   }
   const yuyu = parsed?.extensions?.['com.anzhiyu.yuyucode']
-  if (!yuyu || typeof yuyu !== 'object' || Array.isArray(yuyu) || Number(yuyu.platform) < 2) {
+  if (
+    !yuyu ||
+    typeof yuyu !== 'object' ||
+    Array.isArray(yuyu) ||
+    typeof yuyu.platform !== 'number' ||
+    yuyu.platform < 2
+  ) {
     return false
   }
   try {
     plugins.normalize(raw, parsed.version)
+    const files = await pluginPackage.readPackageFolder(item.dir)
+    const { contents } = pluginPackage.readPackage(
+      files,
+      {
+        kettu: appVersion === client.version ? kettuVersion.KETTU_VERSION : appVersion,
+        app: appVersion === kettuVersion.KETTU_VERSION ? client.version : appVersion,
+        profiles: true,
+      },
+      true,
+    )
+    if (!textOf(contents.description)) throw new Error('missing description')
   } catch (error) {
     fail(item.key, `plugin.json: ${error.message}`)
     return true
