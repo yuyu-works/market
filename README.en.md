@@ -10,7 +10,7 @@ Yuyu Code reads the Marketplace over a read-only API. What it serves is the data
 
 | Folder | Content | From |
 | --- | --- | --- |
-| `plugins/` | 17 sandboxed plugins, one folder each (`plugin.json`, `sh.kettu/main.js`, `assets/icon.png`, `README.md`), and two native ones: `dynamic-island/` (Swift, macOS) and `remote-desktop/` (Rust, macOS and Windows). Tests are in `test/` and `test-support/`, the plugin API's types in `types/` | KettuAI/plugins; `session-board/`, `pelican-test/`, `image-studio/` and `delivery-team/` are by yuyu-works |
+| `plugins/` | 18 sandboxed plugins, one folder each (`plugin.json`, `sh.kettu/main.js`, `assets/icon.png`, `README.md`), and two native ones: `dynamic-island/` (Swift, macOS) and `remote-desktop/` (Rust, macOS and Windows). Tests are in `test/` and `test-support/`, the plugin API's types in `types/` | KettuAI/plugins; `session-board/`, `pelican-test/`, `image-studio/` and `delivery-team/` are by yuyu-works |
 | `skills/` | 8 skills, each a folder with a `SKILL.md` | yuyu-works |
 | `workflows/` | 20 workflows, each a folder with `workflow.yaml` and `README.md` | KettuAI/workflows, yuyu-works |
 | `themes/` | 22 themes: 12 single files (`themes/<name>.json`) and 10 with a stylesheet or images (`packages/<name>/`), with the catalog `index.json` and `scripts/build-index.mjs`, which writes it | KettuAI/themes, yuyu-works; ported palettes are credited in `themes/NOTICE.md` |
@@ -77,9 +77,9 @@ If you are the author of an item here and want it corrected or taken down, open 
 
 | Folder | Upstream | Branch | Last commit merged |
 | --- | --- | --- | --- |
-| `plugins/` | https://github.com/KettuAI/plugins | `main` | `d737b7d`, 2026-12-17 |
-| `workflows/` | https://github.com/KettuAI/workflows | `main` | `e296ce9`, 2026-12-13 |
-| `themes/` | https://github.com/KettuAI/themes | `main` | `0499ad1`, 2026-12-13 |
+| `plugins/` | https://github.com/KettuAI/plugins | `main` | `c13e750`, 2026-12-22 |
+| `workflows/` | https://github.com/KettuAI/workflows | `main` | `3f10924`, 2026-12-22 |
+| `themes/` | https://github.com/KettuAI/themes | `main` | `d2eef47`, 2026-12-22 |
 
 Upstream's history is part of this repository's, so Git finds what was merged last. Our changes up to the first public commit are in that one commit. Add the remotes to a new clone, for fetching only:
 

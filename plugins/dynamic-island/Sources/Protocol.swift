@@ -211,4 +211,4 @@ enum HelperMessage {
   }
 }
 
-let helperVersion = "1.0.1"
+let helperVersion = "1.0.2"

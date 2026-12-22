@@ -10,7 +10,7 @@
 </h1>
 
 <p>
-  <a href="#official-plugins"><img src="https://img.shields.io/badge/plugins-18%20official-fa5615?style=flat-square&labelColor=3f3f46" alt="18 official plugins (16 Tier 2 + 2 Tier 3)"></a>
+  <a href="#official-plugins"><img src="https://img.shields.io/badge/plugins-20%20official-fa5615?style=flat-square&labelColor=3f3f46" alt="20 official plugins (18 Tier 2 + 2 Tier 3)"></a>
   <a href="#writing-a-plugin"><img src="https://img.shields.io/badge/runtime-QuickJS%20Wasm%20%2B%20Native-0f766e?style=flat-square&labelColor=3f3f46" alt="QuickJS Wasm sandbox and Native Tier 3"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-71717a?style=flat-square&labelColor=3f3f46" alt="Dual License: MIT (Tier 2) / AGPL-3.0 (Tier 3)"></a>
 </p>
@@ -42,7 +42,7 @@ These plugins are published to the Kettu Marketplace under `@kettu-labs`. Open *
 
 <a id="official-plugins"></a>
 
-## Official Plugins (17 · MIT)
+## Official Plugins (18 · MIT)
 
 | Plugin                                   | Category      | What it does                                                                                                                                         |
 | :--------------------------------------- | :------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -56,6 +56,7 @@ These plugins are published to the Kettu Marketplace under `@kettu-labs`. Open *
 | [Discord Bot](discord-bot/README.md)     | Bots          | Bidirectional Discord Bot channel for Kettu Bots over the official Gateway WebSocket — no public endpoint or cloud relay needed.                     |
 | [GitHub Bot](github-bot/README.md)       | Bots          | GitHub Issues channel polled from this computer, as your own GitHub App or with a personal token, with issue tools for the Bot.                        |
 | [Custom Bridge](custom-bridge/README.md) | Bots          | Reference Bot channel plugin using `network.custom` to connect Kettu Bots to any self-hosted HTTP or WebSocket gateway.                              |
+| [Custom Quota Source](custom-quota/README.md) | Productivity | Reference `quotaSource` plugin using `network.custom` and `providers.read` to display read-only Kettu v1 plan quotas with zero-PII SHA-256 dedup.    |
 | [S3 Cloud Sync](sync-s3/README.md)       | Productivity  | Zero-knowledge E2EE Kettu cloud sync backend for AWS S3, Cloudflare R2, MinIO, Aliyun OSS, Tencent COS, and other S3-compatible object storage.      |
 | [WebDAV Cloud Sync](sync-webdav/README.md) | Productivity | Zero-knowledge E2EE Kettu cloud sync backend for WebDAV services (Jianguoyun, Nextcloud, Alist / OpenList, Synology NAS) using a flat file layout.   |
 | [Mem0 Memory](memory-mem0/README.md)     | Productivity  | Pluggable semantic cross-app memory backend for Kettu powered by Mem0 Cloud or a self-hosted Mem0 server across global, project, and Bot layers.    |
@@ -77,13 +78,13 @@ Tier 3 native plugins are signed, platform-specific binaries distributed via ind
 
 ## Writing a Plugin
 
-1. Make a folder named for the plugin, in lowercase, with `plugin.json` at its top and a short `README.md` beside it. The listing page renders each plugin's `README.md` as plain text, so leave out Markdown syntax inside individual plugin READMEs.
+1. In a repository of your own, make a folder named for the plugin, in lowercase, with `plugin.json` at its top and a short `README.md` beside it. The listing page renders each plugin's `README.md` as plain text, so leave out Markdown syntax inside individual plugin READMEs.
 2. In `plugin.json`, use the Agent Plugins format and put Kettu's metadata under `extensions["sh.kettu"]`: `format: 1`, `category` (`bots`, `development`, `notifications`, etc.), the script (`./sh.kettu/main.js`), `api: 1`, the settings, tools, views, channels, `botChannels`, and `permissions`. Request only what the plugin uses, with the narrowest origins under `network:`, and provide every title and description in both `en` and `zh-CN`.
 3. Write the script as one JavaScript file (up to 256 KiB) that talks to Kettu through the global `kettu`. It runs in a QuickJS WebAssembly sandbox with no files, shell commands, or arbitrary network access — only the host APIs its permissions allow. The sandbox has no `URL`, `TextEncoder`, `btoa`, or `crypto` globals; use the zero-permission host calls `kettu.call('random.bytes', length)`, `crypto.sha256`, `crypto.hmacSha256`, `encoding.base64Encode`, and `encoding.base64Decode`. Start the file with `// @ts-check`.
-4. Type-check against the plugin API with `npm run typecheck`. `types/index.d.ts` mirrors [`packages/plugin-api/index.d.ts`](https://github.com/KettuAI/Kettu/tree/main/packages/plugin-api) (MIT licensed) from the Kettu repository.
-5. Add unit tests with `node:test` against the fake `kettu` harness in `test/`, and run `npm test`.
+4. Type-check against the plugin API: copy `types/index.d.ts` into your repository. It mirrors [`packages/plugin-api/index.d.ts`](https://github.com/KettuAI/Kettu/tree/main/packages/plugin-api) (MIT licensed) from the Kettu repository.
+5. Add unit tests with `node:test`. The fake `kettu` in this repository's `test-support/harness.mjs` is MIT licensed, so you can copy it.
 6. Verify inside Kettu: ask an agent to run `marketplace_check` on the folder, or test via **Marketplace › Installed › Plugins › Add plugin** (from folder).
-7. Open a pull request with the new plugin folder.
+7. Publish it from your own GitHub repository: in Kettu, open **Marketplace › Publish**, choose **GitHub repo** and enter the address. This repository does not take new plugins or outside pull requests; see [Contributing](./CONTRIBUTING.md).
 
 ## Open-Source Ecosystem
 
@@ -99,7 +100,7 @@ Tier 3 native plugins are signed, platform-specific binaries distributed via ind
 
 ## Community & Contributing
 
-- **Issues & PRs**: Open an [issue](https://github.com/KettuAI/plugins/issues/new) or pull request in any language.
+- **Issues**: Report a problem or suggest an idea in an [issue](https://github.com/KettuAI/plugins/issues/new), in any language. This repository does not take outside pull requests; see [Contributing](./CONTRIBUTING.md).
 - **Community**: Join [Discord (`kettu.sh/discord`)](https://kettu.sh/discord), the [Telegram group (`@KettuAI`)](https://t.me/KettuAI), or get the latest WeChat group QR code at [kettu.sh/community](https://www.kettu.sh/community/).
 
 <a id="license"></a>

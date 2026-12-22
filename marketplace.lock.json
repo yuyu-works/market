@@ -130,6 +130,19 @@
         "manifestSha256": "d17e42748d8096dedfde3274b2e6f51fb7d4c7bd34b2fe884696055885510bc6"
       }
     },
+    "plugins/custom-quota": {
+      "id": "vljzylcdty",
+      "version": "1.0.1",
+      "files": "c70702414ca1c470e26dcdadd37e21c61032d1e6eeb9651436af59a0a459d1e8",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "custom-quota",
+        "official": true,
+        "packageSha256": "68e7f9aeb56825e48ee25e9cec2ab22178b3e13b560f502bc1e9307ccbf5b414",
+        "manifestSha256": "c2441073335a0bbfde03aadb0256cc8704389452787cd6788b62d59d2e226fa7"
+      },
+      "updatedAt": "2026-12-22T18:46:37Z"
+    },
     "plugins/delivery-team": {
       "id": "xjtnqrqezk",
       "version": "1.0.1",
@@ -184,16 +197,16 @@
     },
     "plugins/github": {
       "id": "5at2mjv2b5",
-      "version": "1.0.2",
-      "files": "360a79cf22c552743879fd6b67ea812f1954bdc3ab93380e5c9d410886a0b82b",
-      "updatedAt": "2026-12-17T15:48:05Z",
+      "version": "1.0.3",
+      "files": "4d84ef6760c0e10b98c26919ab7558e580672e20daa148a96764a513c953cda7",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "github",
         "official": true,
-        "packageSha256": "f1abdaae10c7d0b963d96882b209da092ae41abb7d168c77a141abf63bc728ea",
-        "manifestSha256": "ad023fccc4d5b2413643c5484fe0ed53ae4d2aeefc820b64d99d4989ea96c7d9"
-      }
+        "packageSha256": "dd4600a420f40419cf69523b1e6e32b1232c1af69851f45ae4fcf4f887aaff47",
+        "manifestSha256": "508a5522e01569fa6376d7080d947019435cb0d841049d48ed832690d9a113f6"
+      },
+      "updatedAt": "2026-12-22T18:00:18Z"
     },
     "plugins/github-bot": {
       "id": "u7jycrhxrb",

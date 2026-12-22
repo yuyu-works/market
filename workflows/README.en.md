@@ -67,10 +67,10 @@ These templates are published to the Kettu Marketplace under `@kettu-labs`. Open
 
 ## Writing a Workflow
 
-1. Create a folder named for the workflow in lowercase kebab-case, containing `workflow.yaml` and a short plain-text `README.md` (the Marketplace listing renders it as plain text, so leave out Markdown syntax inside individual workflow READMEs).
+1. In a repository of your own, create a folder named for the workflow in lowercase kebab-case, containing `workflow.yaml` and a short plain-text `README.md` (the Marketplace listing renders it as plain text, so leave out Markdown syntax inside individual workflow READMEs).
 2. Write `workflow.yaml` in Kettu's workflow format: `format: 1`, `name` in English, `description`, `when`, translations under `locales` (step and outcome names included, which are only shown: a step still reports an outcome by its own name), and `steps` in order (starting from the first). Each step defines `id`, `name`, `prompt`, `by: agent` or `by: you`, its deliverable (`document`, `outcome`, or `note`), and `outcomes` routing `to` one or more steps or ending with `end: done` / `end: dropped`. Never hardcode a specific agent, harness, or model.
-3. Validate it inside Kettu by asking an agent to run `marketplace_check` on the folder, or via **Marketplace › Published › Publish › From a folder**.
-4. Open a pull request with the new workflow folder.
+3. Validate it inside Kettu by asking an agent to run `marketplace_check` on the folder, or by choosing the folder in **Marketplace › Publish**, which checks it before anything is sent.
+4. Publish it from your own GitHub repository: in Kettu, open **Marketplace › Publish**, choose **GitHub repo** and enter the address. This repository does not take new workflows or outside pull requests; see [Contributing](./CONTRIBUTING.md).
 
 ## Open-Source Ecosystem
 
@@ -86,7 +86,7 @@ These templates are published to the Kettu Marketplace under `@kettu-labs`. Open
 
 ## Community & Contributing
 
-- **Issues & PRs**: Open an [issue](https://github.com/KettuAI/workflows/issues/new) or pull request in any language.
+- **Issues**: Report a problem or suggest an idea in an [issue](https://github.com/KettuAI/workflows/issues/new), in any language. This repository does not take outside pull requests; see [Contributing](./CONTRIBUTING.md).
 - **Community**: Join [Discord (`kettu.sh/discord`)](https://kettu.sh/discord), the [Telegram group (`@KettuAI`)](https://t.me/KettuAI), or get the latest WeChat group QR code at [kettu.sh/community](https://www.kettu.sh/community/).
 
 ## License
