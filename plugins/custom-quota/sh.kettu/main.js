@@ -187,12 +187,12 @@ function publicHttpMessage(zh) {
  * Why the token may not go to `origin`, or null when it may. The first origin it goes to is kept,
  * and written before the request, so a changed address never gets the old service's token.
  * @param {string} origin
+ * @param {unknown} known the origin recorded before the token was read
  * @returns {Promise<string | null>}
  */
-async function tokenRefusal(origin) {
+async function tokenRefusal(origin, known) {
   const zh = await isChinese()
   if (isPublicHttp(origin)) return publicHttpMessage(zh)
-  const known = await kettu.call('storage.get', TOKEN_ORIGIN_KEY)
   if (known === null) {
     await kettu.call('storage.set', TOKEN_ORIGIN_KEY, origin)
     return null
@@ -288,11 +288,12 @@ async function computeAccountIdentityHash(brand, email) {
 }
 
 /**
- * Reads plugin settings and secret token.
+ * Reads plugin settings, the origin the token belongs to, and the secret token.
  * @returns {Promise<{
  *   endpoint: string
  *   authMode: 'bearer' | 'x-api-key' | 'none'
  *   token: string | null
+ *   tokenOrigin: unknown
  *   matchProvider: boolean
  *   hashEmails: boolean
  * }>}
@@ -302,6 +303,9 @@ async function loadConfig() {
   const authModeRaw = await kettu.call('settings.get', 'authMode')
   const matchProviderRaw = await kettu.call('settings.get', 'matchProvider')
   const hashEmailsRaw = await kettu.call('settings.get', 'hashEmails')
+  // Before the token: saving a new one clears this record, so read the other way round, an old
+  // token could pass as one that was never sent.
+  const tokenOrigin = await kettu.call('storage.get', TOKEN_ORIGIN_KEY)
   const tokenRaw = await kettu.call('settings.secret', 'token')
   const authMode =
     authModeRaw === 'x-api-key' || authModeRaw === 'none' ? authModeRaw : 'bearer'
@@ -310,6 +314,7 @@ async function loadConfig() {
     endpoint: typeof endpointRaw === 'string' ? endpointRaw.trim() : '',
     authMode,
     token,
+    tokenOrigin,
     matchProvider: matchProviderRaw !== false,
     hashEmails: hashEmailsRaw !== false,
   }
@@ -374,7 +379,7 @@ async function readExternalQuotas() {
   }
 
   if (cfg.token && cfg.authMode !== 'none') {
-    const refusal = await tokenRefusal(resolved.origin)
+    const refusal = await tokenRefusal(resolved.origin, cfg.tokenOrigin)
     if (refusal) return await failRead(resolved.url, refusal)
   }
 

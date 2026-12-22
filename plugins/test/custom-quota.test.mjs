@@ -260,6 +260,62 @@ test('custom-quota uses the token for a new address after the action or a new to
   assert.equal(replaced.storage.get('tokenOrigin'), 'https://b.example.com')
 })
 
+// The address is already new when a new token is saved, which also clears the record. `when` puts
+// that save just before or just after the plugin reads the record.
+const savedDuringRead = (when) => {
+  const plugin = withToken('https://b.example.com', { storage: [['tokenOrigin', 'https://a.example.com']] })
+  const { storage } = plugin
+  const save = () => {
+    plugin.setSecret('token', 'sk-second')
+    storage.delete('tokenOrigin')
+  }
+  const method = when === 'before' ? 'has' : 'get'
+  const original = storage[method].bind(storage)
+  storage[method] = (key) => {
+    storage[method] = original
+    if (when === 'before') save()
+    const value = original(key)
+    if (when === 'after') save()
+    return value
+  }
+  return plugin
+}
+
+test('custom-quota never sends the old token when a new one is saved during a read', async () => {
+  const before = savedDuringRead('before')
+  await read(before)
+  assert.deepEqual(before.requests.map((request) => request.headers.authorization), ['Bearer sk-second'])
+
+  // The old record still counts here, so this read sends nothing and the next one works.
+  const after = savedDuringRead('after')
+  await assert.rejects(() => read(after), /address changed/i)
+  assert.equal(after.requests.length, 0)
+  await read(after)
+  assert.equal(after.requests[0].headers.authorization, 'Bearer sk-second')
+})
+
+// The app reads a damaged storage file as empty instead of failing, which looks the same as a
+// token that was never sent. The plugin then sends it to the address set now, even if that changed,
+// and records that origin.
+test('custom-quota treats an empty storage as a token that was never sent', async () => {
+  const plugin = withToken('https://a.example.com')
+  await read(plugin)
+  plugin.setSetting('endpoint', 'https://b.example.com')
+  await assert.rejects(() => read(plugin), /address changed/i)
+
+  plugin.storage.clear()
+  await read(plugin)
+  assert.equal(plugin.requests.length, 2)
+  assert.equal(plugin.requests[1].url, 'https://b.example.com/v1/kettu/quotas')
+  assert.equal(plugin.requests[1].headers.authorization, 'Bearer sk-first')
+  assert.equal(plugin.storage.get('tokenOrigin'), 'https://b.example.com')
+
+  // From here the new origin is protected like any other.
+  plugin.setSetting('endpoint', 'https://a.example.com')
+  await assert.rejects(() => read(plugin), /address changed/i)
+  assert.equal(plugin.requests.length, 2)
+})
+
 test('custom-quota refuses the action when no token would be sent', async () => {
   for (const [endpoint, more] of [
     ['not a url', {}],
