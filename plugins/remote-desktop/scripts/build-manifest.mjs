@@ -8,7 +8,7 @@
 
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname, parse, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { releasePublicKey, signingLabel } from '../../release-key.mjs'
 
@@ -70,6 +70,20 @@ export function compareSemver(a, b) {
   if (pa === undefined) return 1
   if (pb === undefined) return -1
   return pa < pb ? -1 : 1
+}
+
+/**
+ * Where the mirror keeps a file of `version`, below the plugin's folder. A new build joins its
+ * release there with its number in the name ("v1.1.2/name-b2.exe"): the mirror serves an .exe only
+ * from "v<major>.<minor>.<patch>/", and nothing on it is ever replaced.
+ *
+ * @param {string} version
+ * @param {string} name
+ */
+export function mirrorPath(version, name) {
+  const [release, build] = version.split('+')
+  const { name: stem, ext } = parse(name)
+  return `v${release}/${build ? `${stem}-b${build}${ext}` : name}`
 }
 
 /** @param {Record<string, unknown>} entry */
@@ -163,7 +177,7 @@ export function buildAndSignChannelManifest(options) {
       sizeBytes: binaryBytes.length,
       sha256,
       urls: {
-        mirror: `${mirrorBase}/${encodeURIComponent(meta.id)}/v${encodeURIComponent(version)}/${encodeURIComponent(assetName)}`,
+        mirror: `${mirrorBase}/${encodeURIComponent(meta.id)}/${mirrorPath(version, assetName)}`,
         github: `${githubBase}/${encodeURIComponent(tag)}/${encodeURIComponent(assetName)}`,
       },
       minProtocolVersion: meta.minProtocolVersion,

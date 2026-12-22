@@ -218,7 +218,7 @@ test('remote-desktop channel manifest builder signs multi-platform darwin + win3
       ['1.1.0:darwin', '1.1.0:win32', '1.0.0:darwin', '1.0.0:win32'],
     )
 
-    // A new build of 1.1.0 goes before it, and the links escape its "+".
+    // A new build of 1.1.0 goes before it. The mirror has it in the same folder under another name.
     const rebuilt = buildAndSignChannelManifest({
       binaries: [
         { platform: 'darwin', binaryPath: macPath, notarized: true },
@@ -234,12 +234,22 @@ test('remote-desktop channel manifest builder signs multi-platform darwin + win3
       rebuilt.releases.map((r) => `${r.version}:${r.platforms[0]}`),
       ['1.1.0+2:darwin', '1.1.0+2:win32', '1.1.0:darwin', '1.1.0:win32', '1.0.0:darwin', '1.0.0:win32'],
     )
-    assert.deepEqual(rebuilt.releases[0].urls, {
-      mirror:
-        'https://yuyu-code-download.anzhiyu.com/native-plugins/sh.kettu.remote-desktop/v1.1.0%2B2/yuyu-remote-desktop-darwin-universal',
-      github:
-        'https://github.com/yuyu-works/native-plugins/releases/download/remote-desktop-v1.1.0%2B2/yuyu-remote-desktop-darwin-universal',
-    })
+    assert.equal(
+      rebuilt.releases[1].urls.github,
+      'https://github.com/yuyu-works/native-plugins/releases/download/remote-desktop-v1.1.0%2B2/yuyu-remote-desktop-win32-x64.exe',
+    )
+    const onMirror = rebuilt.releases.map((r) => new URL(r.urls.mirror).pathname)
+    assert.deepEqual(onMirror, [
+      '/native-plugins/sh.kettu.remote-desktop/v1.1.0/yuyu-remote-desktop-darwin-universal-b2',
+      '/native-plugins/sh.kettu.remote-desktop/v1.1.0/yuyu-remote-desktop-win32-x64-b2.exe',
+      '/native-plugins/sh.kettu.remote-desktop/v1.1.0/yuyu-remote-desktop-darwin-universal',
+      '/native-plugins/sh.kettu.remote-desktop/v1.1.0/yuyu-remote-desktop-win32-x64.exe',
+      '/native-plugins/sh.kettu.remote-desktop/v1.0.0/yuyu-remote-desktop-darwin-universal',
+      '/native-plugins/sh.kettu.remote-desktop/v1.0.0/yuyu-remote-desktop-win32-x64.exe',
+    ])
+    // The mirror serves an .exe from no other path than this.
+    const served = /^\/native-plugins\/[a-z0-9.-]+\/v[0-9]+\.[0-9]+\.[0-9]+\/[A-Za-z0-9][A-Za-z0-9._-]*\.exe$/
+    for (const exe of onMirror.filter((_, i) => i % 2)) assert.match(exe, served)
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
