@@ -2155,6 +2155,7 @@ mod tests {
         fn cursor_state(&self, _display_id: u32) -> Option<(f64, f64, bool, CursorShape)> {
             None
         }
+        fn release_all_inputs(&self) {}
         fn inject_input(
             &self,
             _display_id: u32,
@@ -2501,6 +2502,7 @@ mod tests {
         fn cursor_state(&self, _display_id: u32) -> Option<(f64, f64, bool, CursorShape)> {
             None
         }
+        fn release_all_inputs(&self) {}
         fn inject_input(
             &self,
             _display_id: u32,
@@ -2668,15 +2670,15 @@ mod tests {
     }
 
     struct TrackingInputBackend {
-        tracker: Mutex<crate::win_input::WindowsInputTracker>,
+        tracker: Mutex<crate::input_tracker::WindowsInputTracker>,
         release_calls: AtomicU32,
-        injected_key_events: Mutex<Vec<crate::win_input::WinKeyEvent>>,
+        injected_key_events: Mutex<Vec<crate::input_tracker::WinKeyEvent>>,
     }
 
     impl TrackingInputBackend {
         fn new() -> Arc<Self> {
             Arc::new(Self {
-                tracker: Mutex::new(crate::win_input::WindowsInputTracker::new()),
+                tracker: Mutex::new(crate::input_tracker::WindowsInputTracker::new()),
                 release_calls: AtomicU32::new(0),
                 injected_key_events: Mutex::new(Vec::new()),
             })

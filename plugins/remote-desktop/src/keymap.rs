@@ -5,40 +5,55 @@
 
 use rd_protocol::ModifierKey;
 
+/// macOS virtual key codes (`CGKeyCode`) of the modifier keys.
+pub const MAC_COMMAND_RIGHT: u16 = 0x36;
+pub const MAC_COMMAND_LEFT: u16 = 0x37;
+pub const MAC_SHIFT_LEFT: u16 = 0x38;
+pub const MAC_OPTION_LEFT: u16 = 0x3A;
+pub const MAC_CONTROL_LEFT: u16 = 0x3B;
+pub const MAC_SHIFT_RIGHT: u16 = 0x3C;
+pub const MAC_OPTION_RIGHT: u16 = 0x3D;
+pub const MAC_CONTROL_RIGHT: u16 = 0x3E;
+
 /// macOS `CGEventFlags` bitmasks (from `CoreGraphics/CGEventTypes.h`).
 pub const MAC_FLAG_SHIFT: u64 = 0x0002_0000;
 pub const MAC_FLAG_CONTROL: u64 = 0x0004_0000;
 pub const MAC_FLAG_ALTERNATE: u64 = 0x0008_0000;
 pub const MAC_FLAG_COMMAND: u64 = 0x0010_0000;
 
-/// Maps modifier keys into macOS `CGEventFlags`.
-/// When `map_primary_modifier` is enabled, `Primary` and `Ctrl` shortcuts map to `Command` (`⌘`)
-/// unless `Meta` is already explicitly specified alongside `Ctrl`.
-pub fn macos_modifier_flags(modifiers: &[ModifierKey], map_primary_modifier: bool) -> u64 {
-    let has_explicit_meta = modifiers.contains(&ModifierKey::Meta);
-    let mut flags = 0u64;
-    for m in modifiers {
-        match m {
-            ModifierKey::Meta => flags |= MAC_FLAG_COMMAND,
-            ModifierKey::Primary => {
-                if map_primary_modifier {
-                    flags |= MAC_FLAG_COMMAND;
-                } else {
-                    flags |= MAC_FLAG_CONTROL;
-                }
-            }
-            ModifierKey::Ctrl => {
-                if map_primary_modifier && !has_explicit_meta {
-                    flags |= MAC_FLAG_COMMAND;
-                } else {
-                    flags |= MAC_FLAG_CONTROL;
-                }
-            }
-            ModifierKey::Alt => flags |= MAC_FLAG_ALTERNATE,
-            ModifierKey::Shift => flags |= MAC_FLAG_SHIFT,
-        }
+/// Marks the arrows and the keys of the numeric keypad.
+pub const MAC_FLAG_NUMERIC_PAD: u64 = 0x0020_0000;
+/// Marks the arrows, the function keys and Home, End, Page Up, Page Down and forward Delete.
+pub const MAC_FLAG_SECONDARY_FN: u64 = 0x0080_0000;
+
+/// The `CGEventFlags` a key brings to its own event: a modifier key its modifier, and other keys
+/// the marks macOS gives them. The system's own shortcuts look for those: without fn, Control+Up
+/// does not open Mission Control.
+pub fn macos_key_flags(keycode: u16) -> u64 {
+    match keycode {
+        MAC_SHIFT_LEFT | MAC_SHIFT_RIGHT => MAC_FLAG_SHIFT,
+        MAC_CONTROL_LEFT | MAC_CONTROL_RIGHT => MAC_FLAG_CONTROL,
+        MAC_OPTION_LEFT | MAC_OPTION_RIGHT => MAC_FLAG_ALTERNATE,
+        MAC_COMMAND_LEFT | MAC_COMMAND_RIGHT => MAC_FLAG_COMMAND,
+        // Arrows.
+        0x7B..=0x7E => MAC_FLAG_SECONDARY_FN | MAC_FLAG_NUMERIC_PAD,
+        // F1 to F12, forward Delete, Home, End, Page Up and Page Down.
+        0x60..=0x65 | 0x67 | 0x6D | 0x6F | 0x73..=0x7A => MAC_FLAG_SECONDARY_FN,
+        // The numeric keypad. Its Enter is sent as the main one.
+        0x41 | 0x43 | 0x45 | 0x4B | 0x4E | 0x52..=0x59 | 0x5B | 0x5C => MAC_FLAG_NUMERIC_PAD,
+        _ => 0,
     }
-    flags
+}
+
+/// Classifies a macOS virtual key code into its modifier (if it is one).
+pub fn macos_modifier_family(keycode: u16) -> Option<ModifierKey> {
+    match keycode {
+        MAC_SHIFT_LEFT | MAC_SHIFT_RIGHT => Some(ModifierKey::Shift),
+        MAC_CONTROL_LEFT | MAC_CONTROL_RIGHT => Some(ModifierKey::Ctrl),
+        MAC_OPTION_LEFT | MAC_OPTION_RIGHT => Some(ModifierKey::Alt),
+        MAC_COMMAND_LEFT | MAC_COMMAND_RIGHT => Some(ModifierKey::Meta),
+        _ => None,
+    }
 }
 
 /// Maps a W3C `KeyboardEvent.code` string to a macOS virtual key code (`CGKeyCode`).
@@ -420,12 +435,6 @@ mod tests {
 
     #[test]
     fn maps_primary_modifiers_cleanly() {
-        assert_eq!(macos_modifier_flags(&[ModifierKey::Ctrl], true), MAC_FLAG_COMMAND);
-        assert_eq!(macos_modifier_flags(&[ModifierKey::Ctrl], false), MAC_FLAG_CONTROL);
-        assert_eq!(
-            macos_modifier_flags(&[ModifierKey::Ctrl, ModifierKey::Meta], true),
-            MAC_FLAG_CONTROL | MAC_FLAG_COMMAND
-        );
         assert_eq!(
             windows_modifier_specs(&[ModifierKey::Meta], true),
             vec![WindowsKeySpec { vk: VK_LCONTROL, extended: false }]

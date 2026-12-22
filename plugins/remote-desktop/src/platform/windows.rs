@@ -20,8 +20,8 @@ use crate::frame_transform::{
     scrgb_f16_to_sdr_bgra, sdr_white_scale_from_display_config, DisplayRotation,
     DEFAULT_HDR_SDR_WHITE_SCALE, SCRGB_REFERENCE_WHITE_NITS,
 };
+use crate::input_tracker::{WinKeyEvent, WindowsInputTracker};
 use crate::platform::{CaptureEvent, CaptureStream, CapturedFrame, InputResult, PlatformBackend};
-use crate::win_input::{WinKeyEvent, WindowsInputTracker};
 use rd_protocol::{
     annex_b_to_avcc_sample, build_avcc_config_multi, CursorShape, DisplayInfo, KeyAction,
     MouseButton, MouseButtonAction, PermissionKind, PermissionsState, RemoteDesktopInputEvent,

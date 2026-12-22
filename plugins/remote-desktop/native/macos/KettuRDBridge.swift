@@ -814,13 +814,14 @@ private final class VTH264Encoder {
         self.pixelBufferPool = VTCompressionSessionGetPixelBufferPool(vt)
     }
 
-    deinit {
-        if let vt = session {
-            // VTCompressionSessionInvalidate blocks until all in-flight async callbacks complete,
-            // guaranteeing Rust can safely free `userData` immediately after destroy returns.
-            VTCompressionSessionInvalidate(vt)
-            session = nil
-        }
+    /// VTCompressionSessionInvalidate blocks until all in-flight async callbacks complete,
+    /// guaranteeing Rust can safely free `userData` immediately after destroy returns. Call it while
+    /// the encoder is still retained, not from `deinit`: those callbacks read `VTFrameRef.encoder`,
+    /// and reading an unowned reference to an object being freed ends the process.
+    func invalidate() {
+        guard let vt = session else { return }
+        VTCompressionSessionInvalidate(vt)
+        session = nil
     }
 
     private static func applyBitrateProperties(
@@ -1156,7 +1157,9 @@ public func kettu_rd_macos_vt_encode_bgra(
 @_cdecl("kettu_rd_macos_vt_destroy")
 public func kettu_rd_macos_vt_destroy(_ handle: UnsafeMutableRawPointer?) {
     guard let handle else { return }
-    _ = Unmanaged<VTH264Encoder>.fromOpaque(handle).takeRetainedValue()
+    let encoder = Unmanaged<VTH264Encoder>.fromOpaque(handle)
+    encoder.takeUnretainedValue().invalidate()
+    encoder.release()
 }
 
 // MARK: - ImageIO Accelerated Baseline JPEG Encoder
@@ -1337,6 +1340,14 @@ public func kettu_rd_macos_mouse_move_rel(
     return true
 }
 
+/// Posts a key, a click or a text with exactly these modifiers, even when there are none. macOS takes
+/// the flags of the last event posted for the modifiers held down, for everyone, and an event whose
+/// flags are left alone starts from those. Caps Lock stays as it is.
+private func postInput(_ ev: CGEvent, modifierFlags: UInt64) {
+    ev.flags = CGEventFlags(rawValue: modifierFlags).union(ev.flags.intersection(.maskAlphaShift))
+    ev.post(tap: .cghidEventTap)
+}
+
 /// `button`: 0=left, 1=right, 2=middle.
 /// `action`: 0=down, 1=up, 2=click, 3=doubleClick.
 @_cdecl("kettu_rd_macos_mouse_button")
@@ -1358,19 +1369,15 @@ public func kettu_rd_macos_mouse_button(
         default: return (.leftMouseDown, .leftMouseUp, .left)
         }
     }()
-    let flags = CGEventFlags(rawValue: modifierFlags)
 
     func post(_ type: CGEventType, clickState: Int64) -> Bool {
         guard let ev = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: pt, mouseButton: cgBtn) else {
             return false
         }
-        if modifierFlags != 0 {
-            ev.flags = flags
-        }
         if clickState > 0 {
             ev.setIntegerValueField(.mouseEventClickState, value: clickState)
         }
-        ev.post(tap: .cghidEventTap)
+        postInput(ev, modifierFlags: modifierFlags)
         return true
     }
 
@@ -1423,33 +1430,18 @@ public func kettu_rd_macos_wheel(
     return true
 }
 
-/// `action`: 0=down, 1=up, 2=press.
 @_cdecl("kettu_rd_macos_key")
 public func kettu_rd_macos_key(
     _ keycode: UInt16,
-    _ action: UInt8,
+    _ isDown: Bool,
     _ modifierFlags: UInt64
 ) -> Bool {
     guard AXIsProcessTrusted() else { return false }
-    let flags = CGEventFlags(rawValue: modifierFlags)
-
-    func post(_ isDown: Bool) -> Bool {
-        guard let ev = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keycode), keyDown: isDown) else {
-            return false
-        }
-        if modifierFlags != 0 {
-            ev.flags = flags
-        }
-        ev.post(tap: .cghidEventTap)
-        return true
+    guard let ev = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keycode), keyDown: isDown) else {
+        return false
     }
-
-    switch action {
-    case 0: return post(true)
-    case 1: return post(false)
-    case 2: return post(true) && post(false)
-    default: return false
-    }
+    postInput(ev, modifierFlags: modifierFlags)
+    return true
 }
 
 /// Atomically injects arbitrary UTF-16 Unicode text (Chinese IME, emoji, accents) via
@@ -1458,7 +1450,8 @@ public func kettu_rd_macos_key(
 @_cdecl("kettu_rd_macos_text")
 public func kettu_rd_macos_text(
     _ utf16Ptr: UnsafePointer<UInt16>?,
-    _ utf16Len: Int
+    _ utf16Len: Int,
+    _ modifierFlags: UInt64
 ) -> Bool {
     guard AXIsProcessTrusted(), let utf16Ptr, utf16Len > 0 else { return false }
     let maxChunk = 16
@@ -1478,8 +1471,8 @@ public func kettu_rd_macos_text(
         }
         down.keyboardSetUnicodeString(stringLength: len, unicodeString: utf16Ptr.advanced(by: offset))
         up.keyboardSetUnicodeString(stringLength: len, unicodeString: utf16Ptr.advanced(by: offset))
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        postInput(down, modifierFlags: modifierFlags)
+        postInput(up, modifierFlags: modifierFlags)
         offset += len
     }
     return true

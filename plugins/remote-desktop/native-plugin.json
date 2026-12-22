@@ -1,7 +1,7 @@
 {
   "id": "sh.kettu.remote-desktop",
   "name": "Remote Desktop",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "publisher": "@yuyu-works",
   "official": true,
   "runtimeTier": 3,
@@ -43,7 +43,7 @@
     }
   },
   "releaseNotes": {
-    "en": "Fixed Windows stuck Ctrl/Win modifier keys with explicit held-key tracking and automatic release on lifecycle transitions, corrected DXGI capture orientation for rotated displays (90/180/270 degrees), and added Windows HDR desktop tone mapping so HDR monitors capture cleanly without clipping or overexposure.",
-    "zh-CN": "修复 Windows 远程桌面下 Ctrl / Win 修饰键卡死问题（引入显式按键追踪并在会话切换/失焦时自动释放），修复旋转显示器（90°/180°/270°）采集画面方向错误，并新增 Windows HDR 桌面色调映射以解决 HDR 模式下无法采集或画面过曝的问题。"
+    "en": "When you control a Mac, a shortcut no longer leaves Command held down, so the typing and clicks after it work as usual. Control+Up opens Mission Control. Keys and mouse buttons are released when you disconnect, leave or become read-only. On a Mac, the plugin no longer quits now and then when the quality changes or you leave. The picture is smoother on connections with a long delay.",
+    "zh-CN": "控制 Mac 时，发完快捷键 ⌘ 不会再一直按着，之后的打字和点击都正常。⌃↑ 能打开调度中心。断开、退出或变成只读时，按着的键和鼠标按键都会松开。换画质或离开桌面时，Mac 上的插件不会再偶尔退出。线路延迟高时，画面更流畅。"
   }
 }

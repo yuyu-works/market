@@ -11,7 +11,7 @@ use crate::encoder::{
     resize_bgra_if_needed, AsyncEncodedOutput, EncodeOptions, EncodeSubmitResult, EncodedFrame,
     FrameEncodeMeta, VideoEncoder,
 };
-use crate::keymap::{macos_modifier_flags, w3c_code_to_macos_keycode};
+use crate::mac_input::{MacInput, MacKeyEvent};
 use crate::platform::{
     CaptureEvent, CaptureStream, CapturedFrame, FrameBacking, InputResult, PlatformBackend,
 };
@@ -22,7 +22,7 @@ use rd_protocol::{
 use std::collections::HashMap;
 use std::ffi::{c_char, c_void, CStr};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{mpsc as std_mpsc, Arc, Mutex};
+use std::sync::{mpsc as std_mpsc, Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
@@ -169,8 +169,8 @@ extern "C" {
         norm_x: f64,
         norm_y: f64,
     ) -> bool;
-    fn kettu_rd_macos_key(keycode: u16, action: u8, modifier_flags: u64) -> bool;
-    fn kettu_rd_macos_text(utf16_ptr: *const u16, utf16_len: usize) -> bool;
+    fn kettu_rd_macos_key(keycode: u16, is_down: bool, modifier_flags: u64) -> bool;
+    fn kettu_rd_macos_text(utf16_ptr: *const u16, utf16_len: usize, modifier_flags: u64) -> bool;
 }
 
 /// Initializes AppKit accessory activation policy and captures `CFRunLoopGetMain()` on the OS main thread.
@@ -787,7 +787,7 @@ impl Drop for MacOsCaptureStream {
 
 /// Production macOS backend.
 pub struct MacOsBackend {
-    held_button: Arc<Mutex<Option<i32>>>,
+    input: Mutex<MacInput>,
     hardware_encoder_available: bool,
 }
 
@@ -797,9 +797,34 @@ impl MacOsBackend {
             .map(|enc| enc.is_hardware())
             .unwrap_or(false);
         Self {
-            held_button: Arc::new(Mutex::new(None)),
+            input: Mutex::new(MacInput::default()),
             hardware_encoder_available: hw_probe,
         }
+    }
+
+    fn input(&self) -> MutexGuard<'_, MacInput> {
+        self.input.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The button a pointer move drags with, or -1.
+    fn dragging_button(&self) -> i32 {
+        self.input()
+            .held_button()
+            .map_or(-1, |button| i32::from(button_index(button)))
+    }
+}
+
+fn button_index(button: MouseButton) -> u8 {
+    match button {
+        MouseButton::Left => 0,
+        MouseButton::Right => 1,
+        MouseButton::Middle => 2,
+    }
+}
+
+fn post_keys(events: &[MacKeyEvent]) {
+    for event in events {
+        unsafe { kettu_rd_macos_key(event.keycode, !event.is_up, event.flags) };
     }
 }
 
@@ -979,6 +1004,17 @@ impl PlatformBackend for MacOsBackend {
         query_macos_cursor(display_id)
     }
 
+    fn release_all_inputs(&self) {
+        let (keys, buttons) = self.input().release_all();
+        post_keys(&keys);
+        for button in buttons {
+            // Up, where the pointer is.
+            unsafe {
+                kettu_rd_macos_mouse_button(0, button_index(button), 1, false, 0.0, 0.0, 0);
+            }
+        }
+    }
+
     fn inject_input(
         &self,
         display_id: u32,
@@ -990,11 +1026,7 @@ impl PlatformBackend for MacOsBackend {
         }
         match event {
             RemoteDesktopInputEvent::MouseMove { x, y } => {
-                let drag = self
-                    .held_button
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .unwrap_or(-1);
+                let drag = self.dragging_button();
                 let _ = unsafe {
                     kettu_rd_macos_mouse_move(
                         display_id,
@@ -1006,11 +1038,7 @@ impl PlatformBackend for MacOsBackend {
                 InputResult::Ok(None)
             }
             RemoteDesktopInputEvent::MouseMoveRel { dx, dy } => {
-                let drag = self
-                    .held_button
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .unwrap_or(-1);
+                let drag = self.dragging_button();
                 let mut nx = 0.0;
                 let mut ny = 0.0;
                 if unsafe {
@@ -1031,37 +1059,31 @@ impl PlatformBackend for MacOsBackend {
                 y,
                 modifiers,
             } => {
-                let btn_u8: u8 = match button {
-                    MouseButton::Left => 0,
-                    MouseButton::Right => 1,
-                    MouseButton::Middle => 2,
-                };
                 let act_u8: u8 = match action {
                     MouseButtonAction::Down => 0,
                     MouseButtonAction::Up => 1,
                     MouseButtonAction::Click => 2,
                     MouseButtonAction::DoubleClick => 3,
                 };
-                {
-                    let mut held = self.held_button.lock().unwrap_or_else(|e| e.into_inner());
-                    match action {
-                        MouseButtonAction::Down => *held = Some(btn_u8 as i32),
-                        MouseButtonAction::Up
-                        | MouseButtonAction::Click
-                        | MouseButtonAction::DoubleClick => {
-                            if *held == Some(btn_u8 as i32) {
-                                *held = None;
-                            }
-                        }
-                    }
-                }
+                let plan =
+                    self.input()
+                        .mouse_button(*button, *action, modifiers, map_primary_modifier);
                 let has_pos = x.is_some() && y.is_some();
                 let nx = x.unwrap_or(0.0).clamp(0.0, 1.0);
                 let ny = y.unwrap_or(0.0).clamp(0.0, 1.0);
-                let flags = macos_modifier_flags(modifiers, map_primary_modifier);
+                post_keys(&plan.before);
                 let _ = unsafe {
-                    kettu_rd_macos_mouse_button(display_id, btn_u8, act_u8, has_pos, nx, ny, flags)
+                    kettu_rd_macos_mouse_button(
+                        display_id,
+                        button_index(*button),
+                        act_u8,
+                        has_pos,
+                        nx,
+                        ny,
+                        plan.flags,
+                    )
                 };
+                post_keys(&plan.after);
                 InputResult::Ok(None)
             }
             RemoteDesktopInputEvent::Wheel {
@@ -1083,21 +1105,18 @@ impl PlatformBackend for MacOsBackend {
                 action,
                 modifiers,
             } => {
-                if let Some(kc) = w3c_code_to_macos_keycode(code) {
-                    let act_u8 = match action {
-                        rd_protocol::KeyAction::Down => 0,
-                        rd_protocol::KeyAction::Up => 1,
-                        rd_protocol::KeyAction::Press => 2,
-                    };
-                    let flags = macos_modifier_flags(modifiers, map_primary_modifier);
-                    let _ = unsafe { kettu_rd_macos_key(kc, act_u8, flags) };
-                }
+                let events = self
+                    .input()
+                    .key(code, *action, modifiers, map_primary_modifier);
+                post_keys(&events);
                 InputResult::Ok(None)
             }
             RemoteDesktopInputEvent::Text { text } => {
                 let utf16: Vec<u16> = text.encode_utf16().collect();
                 if !utf16.is_empty() {
-                    let _ = unsafe { kettu_rd_macos_text(utf16.as_ptr(), utf16.len()) };
+                    let plan = self.input().text();
+                    post_keys(&plan.before);
+                    let _ = unsafe { kettu_rd_macos_text(utf16.as_ptr(), utf16.len(), plan.flags) };
                 }
                 InputResult::Ok(None)
             }
@@ -1258,5 +1277,23 @@ mod tests {
         assert!(jpg.len() > 200);
         assert_eq!(&jpg[0..2], &[0xFF, 0xD8]);
         assert_eq!(&jpg[jpg.len() - 2..], &[0xFF, 0xD9]);
+    }
+
+    /// As when the picture changes size or the viewer leaves: the encoder ends with frames still in it.
+    #[test]
+    fn macos_videotoolbox_ends_with_frames_in_flight() {
+        let (w, h) = (1280u32, 720u32);
+        let pictures: Vec<_> = (0..4).map(|tick| synthetic_bgra(w, h, tick)).collect();
+        for _ in 0..10 {
+            let (tx, _rx) = mpsc::unbounded_channel();
+            let Some(mut vt) = VideoToolboxH264Encoder::new(w, h, 30, 1_000_000, Some(tx)) else {
+                return;
+            };
+            for (i, picture) in pictures.iter().enumerate() {
+                vt.encode_bgra(picture, w, h, w as usize * 4, (i as u64 + 1) * 33_333, i == 0)
+                    .expect("async VT submit");
+            }
+            drop(vt);
+        }
     }
 }

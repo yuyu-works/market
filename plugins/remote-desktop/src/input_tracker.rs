@@ -1,4 +1,5 @@
-//! Platform-independent Windows keyboard & mouse input state machine.
+//! Platform-independent keyboard & mouse input state machine, over the keys of Windows or macOS
+//! ([`KeyLayout`]).
 //!
 //! Tracks every synthetic key, modifier, and mouse button pressed by a remote viewer session so
 //! that:
@@ -24,54 +25,130 @@ use crate::keymap::{
 };
 use rd_protocol::{KeyAction, ModifierKey, MouseButton, MouseButtonAction};
 use std::collections::HashMap;
+use std::hash::Hash;
 
-/// A single low-level Windows keyboard event (`SendInput` `INPUT_KEYBOARD`) produced by
-/// [`WindowsInputTracker`].
+/// The keys of one operating system, for [`InputTracker`].
+pub trait KeyLayout {
+    /// How the system names a key.
+    type Key: Copy + Ord + Hash;
+
+    /// The modifier of the system's own shortcuts. While a viewer holds it, the smart modifier map
+    /// leaves the other system's one as it is.
+    const SHORTCUT: ModifierKey;
+
+    /// The key for a W3C `KeyboardEvent.code`.
+    fn resolve(
+        code: &str,
+        modifiers: &[ModifierKey],
+        map_primary_modifier: bool,
+        shortcut_held: bool,
+    ) -> Option<Self::Key>;
+
+    /// The key pressed for a modifier that comes without a key of its own.
+    fn modifier(
+        modifier: ModifierKey,
+        map_primary_modifier: bool,
+        shortcut_held: bool,
+    ) -> Self::Key;
+
+    /// The keys pressed for all of `modifiers`, each once.
+    fn modifiers(modifiers: &[ModifierKey], map_primary_modifier: bool) -> Vec<Self::Key>;
+
+    /// Which modifier `key` is, if it is one: `Shift`, `Ctrl`, `Alt` or `Meta`.
+    fn family(key: Self::Key) -> Option<ModifierKey>;
+}
+
+/// The keys of Windows, by virtual-key code.
+#[derive(Debug)]
+pub struct WindowsKeys;
+
+impl KeyLayout for WindowsKeys {
+    type Key = WindowsKeySpec;
+
+    const SHORTCUT: ModifierKey = ModifierKey::Ctrl;
+
+    fn resolve(
+        code: &str,
+        modifiers: &[ModifierKey],
+        map_primary_modifier: bool,
+        shortcut_held: bool,
+    ) -> Option<WindowsKeySpec> {
+        resolve_windows_key_spec(code, modifiers, map_primary_modifier, shortcut_held)
+    }
+
+    fn modifier(
+        modifier: ModifierKey,
+        map_primary_modifier: bool,
+        shortcut_held: bool,
+    ) -> WindowsKeySpec {
+        modifier_to_windows_spec(modifier, map_primary_modifier, shortcut_held)
+    }
+
+    fn modifiers(modifiers: &[ModifierKey], map_primary_modifier: bool) -> Vec<WindowsKeySpec> {
+        windows_modifier_specs(modifiers, map_primary_modifier)
+    }
+
+    fn family(key: WindowsKeySpec) -> Option<ModifierKey> {
+        windows_vk_modifier_family(key.vk).map(|family| match family {
+            WindowsModifierFamily::Shift => ModifierKey::Shift,
+            WindowsModifierFamily::Ctrl => ModifierKey::Ctrl,
+            WindowsModifierFamily::Alt => ModifierKey::Alt,
+            WindowsModifierFamily::Win => ModifierKey::Meta,
+        })
+    }
+}
+
+/// A single low-level keyboard event produced by [`InputTracker`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WinKeyEvent {
-    pub spec: WindowsKeySpec,
+pub struct KeyEvent<K> {
+    pub spec: K,
     pub is_up: bool,
 }
 
-impl WinKeyEvent {
+impl<K> KeyEvent<K> {
     #[inline]
-    pub const fn down(spec: WindowsKeySpec) -> Self {
+    pub const fn down(spec: K) -> Self {
         Self { spec, is_up: false }
     }
 
     #[inline]
-    pub const fn up(spec: WindowsKeySpec) -> Self {
+    pub const fn up(spec: K) -> Self {
         Self { spec, is_up: true }
     }
 }
 
+/// A Windows keyboard event (`SendInput` `INPUT_KEYBOARD`).
+pub type WinKeyEvent = KeyEvent<WindowsKeySpec>;
+/// The tracker for Windows.
+pub type WindowsInputTracker = InputTracker<WindowsKeys>;
+
 /// Planned key transitions surrounding a `MouseButton` event.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct MouseButtonKeyPlan {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MouseButtonKeyPlan<K> {
     /// Key events to inject BEFORE the mouse move/button action (stale modifier releases +
     /// temporary modifier downs not already held).
-    pub pre_keys: Vec<WinKeyEvent>,
+    pub pre_keys: Vec<KeyEvent<K>>,
     /// Key events to inject AFTER the mouse button action (releasing only the temporary
     /// modifiers pressed in `pre_keys`, never disturbing modifiers actively held via `Key`).
-    pub post_keys: Vec<WinKeyEvent>,
+    pub post_keys: Vec<KeyEvent<K>>,
 }
 
-/// Result of [`WindowsInputTracker::release_all`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ReleaseAllPlan {
-    pub key_ups: Vec<WinKeyEvent>,
+/// Result of [`InputTracker::release_all`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseAllPlan<K> {
+    pub key_ups: Vec<KeyEvent<K>>,
     pub mouse_ups: Vec<MouseButton>,
 }
 
-impl ReleaseAllPlan {
+impl<K> ReleaseAllPlan<K> {
     pub fn is_empty(&self) -> bool {
         self.key_ups.is_empty() && self.mouse_ups.is_empty()
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct TrackedCode {
-    spec: WindowsKeySpec,
+struct TrackedCode<K> {
+    spec: K,
     modifier_key: Option<ModifierKey>,
     /// True when the `Down` event that pressed this modifier reported the modifier itself in
     /// `event.modifiers` (true for browser/desktop viewer `keydown` events), allowing safe stale
@@ -79,17 +156,28 @@ struct TrackedCode {
     reported_in_modifiers: bool,
 }
 
-/// Stateful per-host Windows input tracker guaranteeing symmetric press/release of every
-/// synthetic Virtual-Key and mouse button.
-#[derive(Debug, Default)]
-pub struct WindowsInputTracker {
-    pressed_codes: HashMap<String, TrackedCode>,
-    implicit_mods: Vec<(ModifierKey, WindowsKeySpec)>,
-    held_vk_counts: HashMap<WindowsKeySpec, u32>,
+/// Stateful per-host input tracker guaranteeing symmetric press/release of every synthetic key and
+/// mouse button.
+#[derive(Debug)]
+pub struct InputTracker<L: KeyLayout> {
+    pressed_codes: HashMap<String, TrackedCode<L::Key>>,
+    implicit_mods: Vec<(ModifierKey, L::Key)>,
+    held_vk_counts: HashMap<L::Key, u32>,
     held_mouse_buttons: Vec<MouseButton>,
 }
 
-impl WindowsInputTracker {
+impl<L: KeyLayout> Default for InputTracker<L> {
+    fn default() -> Self {
+        Self {
+            pressed_codes: HashMap::new(),
+            implicit_mods: Vec::new(),
+            held_vk_counts: HashMap::new(),
+            held_mouse_buttons: Vec::new(),
+        }
+    }
+}
+
+impl<L: KeyLayout> InputTracker<L> {
     pub fn new() -> Self {
         Self::default()
     }
@@ -99,43 +187,47 @@ impl WindowsInputTracker {
         !self.held_vk_counts.is_empty() || !self.held_mouse_buttons.is_empty()
     }
 
-    /// Returns a sorted snapshot of all currently held `WindowsKeySpec`s (useful for diagnostics
-    /// and tests).
-    pub fn held_keys(&self) -> Vec<WindowsKeySpec> {
-        let mut keys: Vec<WindowsKeySpec> = self.held_vk_counts.keys().copied().collect();
+    /// Returns a sorted snapshot of all currently held keys (useful for diagnostics and tests).
+    pub fn held_keys(&self) -> Vec<L::Key> {
+        let mut keys: Vec<L::Key> = self.held_vk_counts.keys().copied().collect();
         keys.sort();
         keys
     }
 
-    fn has_modifier_family(&self, family: WindowsModifierFamily) -> bool {
-        self.held_vk_counts
-            .keys()
-            .any(|spec| windows_vk_modifier_family(spec.vk) == Some(family))
+    /// The mouse button pressed last of those still held.
+    pub fn held_mouse_button(&self) -> Option<MouseButton> {
+        self.held_mouse_buttons.last().copied()
     }
 
-    fn has_explicit_ctrl_held(&self) -> bool {
+    fn has_modifier_family(&self, family: ModifierKey) -> bool {
+        self.held_vk_counts
+            .keys()
+            .any(|&spec| L::family(spec) == Some(family))
+    }
+
+    fn has_explicit_shortcut_held(&self) -> bool {
         self.pressed_codes
             .values()
-            .any(|t| t.modifier_key == Some(ModifierKey::Ctrl))
+            .any(|t| t.modifier_key == Some(L::SHORTCUT))
     }
 
     fn has_non_modifier_code_held(&self) -> bool {
         self.pressed_codes.values().any(|t| t.modifier_key.is_none())
     }
 
-    fn acquire_vk(&mut self, spec: WindowsKeySpec, ops: &mut Vec<WinKeyEvent>) {
+    fn acquire_vk(&mut self, spec: L::Key, ops: &mut Vec<KeyEvent<L::Key>>) {
         let entry = self.held_vk_counts.entry(spec).or_insert(0);
         if *entry == 0 {
-            ops.push(WinKeyEvent::down(spec));
+            ops.push(KeyEvent::down(spec));
         }
         *entry += 1;
     }
 
-    fn release_vk(&mut self, spec: WindowsKeySpec, ops: &mut Vec<WinKeyEvent>) {
+    fn release_vk(&mut self, spec: L::Key, ops: &mut Vec<KeyEvent<L::Key>>) {
         if let Some(count) = self.held_vk_counts.get_mut(&spec) {
             if *count <= 1 {
                 self.held_vk_counts.remove(&spec);
-                ops.push(WinKeyEvent::up(spec));
+                ops.push(KeyEvent::up(spec));
             } else {
                 *count -= 1;
             }
@@ -161,7 +253,7 @@ impl WindowsInputTracker {
         &mut self,
         modifiers: &[ModifierKey],
         exclude_code: Option<&str>,
-        ops: &mut Vec<WinKeyEvent>,
+        ops: &mut Vec<KeyEvent<L::Key>>,
     ) {
         let mut stale_codes: Vec<String> = self
             .pressed_codes
@@ -201,21 +293,21 @@ impl WindowsInputTracker {
         self.implicit_mods = retained;
     }
 
-    fn release_all_implicit_mods(&mut self, ops: &mut Vec<WinKeyEvent>) {
+    fn release_all_implicit_mods(&mut self, ops: &mut Vec<KeyEvent<L::Key>>) {
         let implicit = std::mem::take(&mut self.implicit_mods);
         for (_, spec) in implicit.into_iter().rev() {
             self.release_vk(spec, ops);
         }
     }
 
-    /// Plans low-level Windows key events for a `RemoteDesktopInputEvent::Key`.
+    /// Plans low-level key events for a `RemoteDesktopInputEvent::Key`.
     pub fn plan_key(
         &mut self,
         code: &str,
         action: KeyAction,
         modifiers: &[ModifierKey],
         map_primary_modifier: bool,
-    ) -> Vec<WinKeyEvent> {
+    ) -> Vec<KeyEvent<L::Key>> {
         let mut ops = Vec::new();
         let self_mod = w3c_code_modifier_key(code);
 
@@ -227,14 +319,13 @@ impl WindowsInputTracker {
                     // Suppress OS key-repeat for already-held modifier keys (prevents duplicate
                     // modifier downs and refcount inflation); allow repeat for regular keys.
                     if existing.modifier_key.is_none() {
-                        ops.push(WinKeyEvent::down(existing.spec));
+                        ops.push(KeyEvent::down(existing.spec));
                     }
                     return ops;
                 }
 
-                let explicit_ctrl_held = self.has_explicit_ctrl_held();
-                let Some(spec) =
-                    resolve_windows_key_spec(code, modifiers, map_primary_modifier, explicit_ctrl_held)
+                let shortcut_held = self.has_explicit_shortcut_held();
+                let Some(spec) = L::resolve(code, modifiers, map_primary_modifier, shortcut_held)
                 else {
                     return ops;
                 };
@@ -257,12 +348,10 @@ impl WindowsInputTracker {
                     // Non-modifier key: synthesize any modifier reported in `event.modifiers`
                     // that is not already covered by an active physical modifier key, tracking
                     // it in `implicit_mods` so it is guaranteed to be released on key-up.
-                    let has_explicit_ctrl =
-                        explicit_ctrl_held || modifiers.contains(&ModifierKey::Ctrl);
+                    let shortcut_held = shortcut_held || modifiers.contains(&L::SHORTCUT);
                     for &m in modifiers {
-                        let mod_spec =
-                            modifier_to_windows_spec(m, map_primary_modifier, has_explicit_ctrl);
-                        let family = windows_vk_modifier_family(mod_spec.vk);
+                        let mod_spec = L::modifier(m, map_primary_modifier, shortcut_held);
+                        let family = L::family(mod_spec);
                         let already_held = family
                             .map(|f| self.has_modifier_family(f))
                             .unwrap_or(false);
@@ -285,7 +374,7 @@ impl WindowsInputTracker {
             }
             KeyAction::Up => {
                 if let Some(tracked) = self.pressed_codes.remove(code) {
-                    // Always release the EXACT WindowsKeySpec that was pressed for `code`, even
+                    // Always release the EXACT key that was pressed for `code`, even
                     // if `map_primary_modifier` changed or `modifiers` is empty on `keyup`.
                     self.release_vk(tracked.spec, &mut ops);
                 } else if let Some(mod_key) = self_mod {
@@ -315,16 +404,15 @@ impl WindowsInputTracker {
                 // Atomic press+release (typically programmatic shortcuts): synthesize only
                 // modifiers that are neither the key itself nor already held, then release them
                 // symmetrically in reverse order.
-                let explicit_ctrl_held = self.has_explicit_ctrl_held();
-                let Some(spec) =
-                    resolve_windows_key_spec(code, modifiers, map_primary_modifier, explicit_ctrl_held)
+                let shortcut_held = self.has_explicit_shortcut_held();
+                let Some(spec) = L::resolve(code, modifiers, map_primary_modifier, shortcut_held)
                 else {
                     return ops;
                 };
-                let self_family = windows_vk_modifier_family(spec.vk);
+                let self_family = L::family(spec);
                 let mut temp_mods = Vec::new();
-                for mod_spec in windows_modifier_specs(modifiers, map_primary_modifier) {
-                    let family = windows_vk_modifier_family(mod_spec.vk);
+                for mod_spec in L::modifiers(modifiers, map_primary_modifier) {
+                    let family = L::family(mod_spec);
                     if self_family.is_some() && family == self_family {
                         continue;
                     }
@@ -337,12 +425,12 @@ impl WindowsInputTracker {
                 }
 
                 for &m in &temp_mods {
-                    ops.push(WinKeyEvent::down(m));
+                    ops.push(KeyEvent::down(m));
                 }
-                ops.push(WinKeyEvent::down(spec));
-                ops.push(WinKeyEvent::up(spec));
+                ops.push(KeyEvent::down(spec));
+                ops.push(KeyEvent::up(spec));
                 for &m in temp_mods.iter().rev() {
-                    ops.push(WinKeyEvent::up(m));
+                    ops.push(KeyEvent::up(m));
                 }
             }
         }
@@ -358,16 +446,19 @@ impl WindowsInputTracker {
         action: MouseButtonAction,
         modifiers: &[ModifierKey],
         map_primary_modifier: bool,
-    ) -> MouseButtonKeyPlan {
-        let mut plan = MouseButtonKeyPlan::default();
+    ) -> MouseButtonKeyPlan<L::Key> {
+        let mut plan = MouseButtonKeyPlan {
+            pre_keys: Vec::new(),
+            post_keys: Vec::new(),
+        };
 
         // Clicking back into the viewer with `modifiers: []` immediately heals any stale
         // modifier whose `keyup` was missed while unfocused.
         self.reconcile_stale_modifiers(modifiers, None, &mut plan.pre_keys);
 
         let mut temp_mods = Vec::new();
-        for mod_spec in windows_modifier_specs(modifiers, map_primary_modifier) {
-            let family = windows_vk_modifier_family(mod_spec.vk);
+        for mod_spec in L::modifiers(modifiers, map_primary_modifier) {
+            let family = L::family(mod_spec);
             let already_held = family
                 .map(|f| self.has_modifier_family(f))
                 .unwrap_or(false);
@@ -377,10 +468,10 @@ impl WindowsInputTracker {
         }
 
         for &m in &temp_mods {
-            plan.pre_keys.push(WinKeyEvent::down(m));
+            plan.pre_keys.push(KeyEvent::down(m));
         }
         for &m in temp_mods.iter().rev() {
-            plan.post_keys.push(WinKeyEvent::up(m));
+            plan.post_keys.push(KeyEvent::up(m));
         }
 
         match action {
@@ -397,18 +488,18 @@ impl WindowsInputTracker {
         plan
     }
 
-    /// Releases any currently held `Ctrl`, `Alt`, or `Win` modifiers before injecting Unicode text
-    /// (`KEYEVENTF_UNICODE`). This prevents `Cmd+V` / `Ctrl+V` clipboard pastes (when the viewer
+    /// Releases any currently held `Ctrl`, `Alt`, or `Win` / `Command` modifiers before injecting
+    /// Unicode text. This prevents `Cmd+V` / `Ctrl+V` clipboard pastes (when the viewer
     /// sent `MetaLeft`/`ControlLeft` `Down` before handling native paste as `Text`) from either
     /// interfering with text injection or stranding the modifier if focus shifts.
-    pub fn plan_before_text(&mut self) -> Vec<WinKeyEvent> {
+    pub fn plan_before_text(&mut self) -> Vec<KeyEvent<L::Key>> {
         let mut ops = Vec::new();
         let mut to_release: Vec<String> = self
             .pressed_codes
             .iter()
             .filter_map(|(code, tracked)| {
-                let family = windows_vk_modifier_family(tracked.spec.vk)?;
-                if family != WindowsModifierFamily::Shift {
+                let family = L::family(tracked.spec)?;
+                if family != ModifierKey::Shift {
                     Some(code.clone())
                 } else {
                     None
@@ -426,7 +517,7 @@ impl WindowsInputTracker {
         let mut retained = Vec::with_capacity(self.implicit_mods.len());
         let implicit = std::mem::take(&mut self.implicit_mods);
         for (m, spec) in implicit {
-            if windows_vk_modifier_family(spec.vk) == Some(WindowsModifierFamily::Shift) {
+            if L::family(spec) == Some(ModifierKey::Shift) {
                 retained.push((m, spec));
             } else {
                 self.release_vk(spec, &mut ops);
@@ -439,12 +530,12 @@ impl WindowsInputTracker {
 
     /// Releases EVERY currently held key, modifier, and mouse button cleanly and resets tracking
     /// state. Idempotent: calling twice produces an empty plan on the second call.
-    pub fn release_all(&mut self) -> ReleaseAllPlan {
+    pub fn release_all(&mut self) -> ReleaseAllPlan<L::Key> {
         let mut non_mod_specs = Vec::new();
         let mut mod_specs = Vec::new();
 
         for &spec in self.held_vk_counts.keys() {
-            if windows_vk_modifier_family(spec.vk).is_some() {
+            if L::family(spec).is_some() {
                 mod_specs.push(spec);
             } else {
                 non_mod_specs.push(spec);
@@ -455,10 +546,10 @@ impl WindowsInputTracker {
 
         let mut key_ups = Vec::with_capacity(non_mod_specs.len() + mod_specs.len());
         for spec in non_mod_specs {
-            key_ups.push(WinKeyEvent::up(spec));
+            key_ups.push(KeyEvent::up(spec));
         }
         for spec in mod_specs {
-            key_ups.push(WinKeyEvent::up(spec));
+            key_ups.push(KeyEvent::up(spec));
         }
 
         let mouse_ups: Vec<MouseButton> = self.held_mouse_buttons.drain(..).rev().collect();

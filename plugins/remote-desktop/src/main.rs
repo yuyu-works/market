@@ -7,10 +7,11 @@
 
 mod encoder;
 mod frame_transform;
+mod input_tracker;
 mod keymap;
+mod mac_input;
 mod platform;
 mod session;
-mod win_input;
 
 use platform::create_backend;
 use rd_ipc::{read_stdio_lines, BusEvent, StdioWriter, StreamBusClient};
