@@ -11,7 +11,7 @@ use crate::encoder::{
     resize_bgra_if_needed, AsyncEncodedOutput, EncodeOptions, EncodeSubmitResult, EncodedFrame,
     FrameEncodeMeta, VideoEncoder,
 };
-use crate::keymap::{macos_modifier_flags, w3c_code_to_macos_keycode};
+use crate::mac_input::{MacInput, MacKeyEvent};
 use crate::platform::{
     CaptureEvent, CaptureStream, CapturedFrame, FrameBacking, InputResult, PlatformBackend,
 };
@@ -22,7 +22,7 @@ use rd_protocol::{
 use std::collections::HashMap;
 use std::ffi::{c_char, c_void, CStr};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{mpsc as std_mpsc, Arc, Mutex};
+use std::sync::{mpsc as std_mpsc, Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
@@ -787,7 +787,7 @@ impl Drop for MacOsCaptureStream {
 
 /// Production macOS backend.
 pub struct MacOsBackend {
-    held_button: Arc<Mutex<Option<i32>>>,
+    input: Mutex<MacInput>,
     hardware_encoder_available: bool,
 }
 
@@ -797,9 +797,35 @@ impl MacOsBackend {
             .map(|enc| enc.is_hardware())
             .unwrap_or(false);
         Self {
-            held_button: Arc::new(Mutex::new(None)),
+            input: Mutex::new(MacInput::default()),
             hardware_encoder_available: hw_probe,
         }
+    }
+
+    fn input(&self) -> MutexGuard<'_, MacInput> {
+        self.input.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The button a pointer move drags with, or -1.
+    fn dragging_button(&self) -> i32 {
+        self.input()
+            .held_button()
+            .map_or(-1, |button| i32::from(button_index(button)))
+    }
+}
+
+fn button_index(button: MouseButton) -> u8 {
+    match button {
+        MouseButton::Left => 0,
+        MouseButton::Right => 1,
+        MouseButton::Middle => 2,
+    }
+}
+
+fn post_keys(events: &[MacKeyEvent]) {
+    for event in events {
+        let flags = event.flags.unwrap_or(0);
+        unsafe { kettu_rd_macos_key(event.keycode, u8::from(event.is_up), flags) };
     }
 }
 
@@ -990,11 +1016,7 @@ impl PlatformBackend for MacOsBackend {
         }
         match event {
             RemoteDesktopInputEvent::MouseMove { x, y } => {
-                let drag = self
-                    .held_button
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .unwrap_or(-1);
+                let drag = self.dragging_button();
                 let _ = unsafe {
                     kettu_rd_macos_mouse_move(
                         display_id,
@@ -1006,11 +1028,7 @@ impl PlatformBackend for MacOsBackend {
                 InputResult::Ok(None)
             }
             RemoteDesktopInputEvent::MouseMoveRel { dx, dy } => {
-                let drag = self
-                    .held_button
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .unwrap_or(-1);
+                let drag = self.dragging_button();
                 let mut nx = 0.0;
                 let mut ny = 0.0;
                 if unsafe {
@@ -1031,37 +1049,25 @@ impl PlatformBackend for MacOsBackend {
                 y,
                 modifiers,
             } => {
-                let btn_u8: u8 = match button {
-                    MouseButton::Left => 0,
-                    MouseButton::Right => 1,
-                    MouseButton::Middle => 2,
-                };
                 let act_u8: u8 = match action {
                     MouseButtonAction::Down => 0,
                     MouseButtonAction::Up => 1,
                     MouseButtonAction::Click => 2,
                     MouseButtonAction::DoubleClick => 3,
                 };
-                {
-                    let mut held = self.held_button.lock().unwrap_or_else(|e| e.into_inner());
-                    match action {
-                        MouseButtonAction::Down => *held = Some(btn_u8 as i32),
-                        MouseButtonAction::Up
-                        | MouseButtonAction::Click
-                        | MouseButtonAction::DoubleClick => {
-                            if *held == Some(btn_u8 as i32) {
-                                *held = None;
-                            }
-                        }
-                    }
-                }
+                let plan =
+                    self.input()
+                        .mouse_button(*button, *action, modifiers, map_primary_modifier);
                 let has_pos = x.is_some() && y.is_some();
                 let nx = x.unwrap_or(0.0).clamp(0.0, 1.0);
                 let ny = y.unwrap_or(0.0).clamp(0.0, 1.0);
-                let flags = macos_modifier_flags(modifiers, map_primary_modifier);
+                let btn_u8 = button_index(*button);
+                let flags = plan.flags.unwrap_or(0);
+                post_keys(&plan.before);
                 let _ = unsafe {
                     kettu_rd_macos_mouse_button(display_id, btn_u8, act_u8, has_pos, nx, ny, flags)
                 };
+                post_keys(&plan.after);
                 InputResult::Ok(None)
             }
             RemoteDesktopInputEvent::Wheel {
@@ -1083,15 +1089,10 @@ impl PlatformBackend for MacOsBackend {
                 action,
                 modifiers,
             } => {
-                if let Some(kc) = w3c_code_to_macos_keycode(code) {
-                    let act_u8 = match action {
-                        rd_protocol::KeyAction::Down => 0,
-                        rd_protocol::KeyAction::Up => 1,
-                        rd_protocol::KeyAction::Press => 2,
-                    };
-                    let flags = macos_modifier_flags(modifiers, map_primary_modifier);
-                    let _ = unsafe { kettu_rd_macos_key(kc, act_u8, flags) };
-                }
+                let events = self
+                    .input()
+                    .key(code, *action, modifiers, map_primary_modifier);
+                post_keys(&events);
                 InputResult::Ok(None)
             }
             RemoteDesktopInputEvent::Text { text } => {

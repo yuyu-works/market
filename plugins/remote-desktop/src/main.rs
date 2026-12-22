@@ -8,6 +8,7 @@
 mod encoder;
 mod frame_transform;
 mod keymap;
+mod mac_input;
 mod platform;
 mod session;
 mod win_input;
