@@ -31,7 +31,7 @@
   <a href="https://kettu.sh/discord">Discord</a> ·
   <a href="https://t.me/KettuAI">Telegram</a> ·
   <a href="https://www.kettu.sh/community/">Community</a> ·
-  <a href="./README.zh-CN.md">简体中文</a>
+  <a href="./README.md">简体中文</a>
 </p>
 
 </div>
