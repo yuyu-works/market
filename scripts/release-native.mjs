@@ -272,6 +272,10 @@ function stage({ sources, dest, keys, identity, windows, work, commit }) {
   }
 }
 
+// Raise the patch number and drop a build number, which Remote Desktop does not report.
+export const nextVersion = (version) =>
+  version.replace(/(\d+)(\+\d+)?$/, (_, patch) => String(Number(patch) + 1))
+
 // Build an actual second version in a private copy, with both helpers reporting the new version.
 function nextSources(work) {
   const sources = join(work, 'next-src')
@@ -285,7 +289,7 @@ function nextSources(work) {
     const metaFile = join(src, 'native-plugin.json')
     const meta = json(metaFile)
     const old = meta.version
-    meta.version = old.replace(/\d+$/, (n) => String(Number(n) + 1))
+    meta.version = nextVersion(old)
     writeJson(metaFile, meta)
     const files = slug === island ? ['Sources/Protocol.swift'] : ['Cargo.toml', 'Cargo.lock']
     for (const file of files) {

@@ -17,7 +17,9 @@ export const CHANNEL_SCHEMA_VERSION = 2
 export const DEFAULT_MIRROR_BASE_URL = 'https://yuyu-code-download.anzhiyu.com/native-plugins'
 export const DEFAULT_GITHUB_RELEASES_BASE_URL = 'https://github.com/yuyu-works/native-plugins/releases/download'
 export const DEFAULT_SIGNING_IDENTITY = 'Yuyu Code · Team 6HR7NG45WU'
-const SAFE_VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]{1,64})?$/
+// "1.1.2+2" is a new build of 1.1.2: unlike in semver, it sorts after 1.1.2.
+const SAFE_VERSION_RE =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]{1,64}))?(?:\+([1-9]\d*))?$/
 const MAX_RETAINED_ENTRIES = 16
 
 /**
@@ -48,7 +50,7 @@ function toEd25519PublicKey(rawBase64) {
 }
 
 /**
- * Compares two semver strings (`a` vs `b`); returns -1, 0, or 1.
+ * Compares two versions (`a` vs `b`), build numbers last; returns -1, 0, or 1.
  *
  * @param {string} a
  * @param {string} b
@@ -64,10 +66,10 @@ export function compareSemver(a, b) {
   }
   const pa = ma[4]
   const pb = mb[4]
-  if (pa === undefined && pb === undefined) return 0
+  if (pa === pb) return Math.sign(Number(ma[5] ?? 0) - Number(mb[5] ?? 0))
   if (pa === undefined) return 1
   if (pb === undefined) return -1
-  return pa < pb ? -1 : pa > pb ? 1 : 0
+  return pa < pb ? -1 : 1
 }
 
 /** @param {Record<string, unknown>} entry */

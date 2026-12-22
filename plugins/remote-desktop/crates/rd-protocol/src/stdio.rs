@@ -23,8 +23,15 @@ pub const PLUGIN_CAPABILITIES: [&str; 2] = [
     "control.skipUnknown",
 ];
 
-/// Semantic version compiled from workspace `Cargo.toml`.
-pub const PLUGIN_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Version compiled from workspace `Cargo.toml`, as `rd.ready` reports it: without the build number.
+/// Yuyu Code sends no `input.releaseAll` to a binary that reports "1.1.2+2".
+pub const PLUGIN_VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION_MAJOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_MINOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_PATCH"),
+);
 
 /// Local Stream Bus connection details passed inside `kettu.handshake`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,6 +223,10 @@ mod tests {
         };
         let v = serde_json::to_value(&ready).unwrap();
         assert_eq!(v["type"], "rd.ready");
+        assert_eq!(
+            v["version"],
+            env!("CARGO_PKG_VERSION").split('+').next().unwrap()
+        );
         assert_eq!(v["protocolVersion"], 4);
         assert_eq!(
             v["capabilities"],

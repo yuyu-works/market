@@ -125,6 +125,8 @@ export function buildMacAppBundle(binaryPath, destinationDir, version) {
   const bundleDir = join(destinationDir, MAC_BUNDLE_NAME)
   const contentsDir = join(bundleDir, 'Contents')
   const macosDir = join(contentsDir, 'MacOS')
+  // macOS takes only digits and periods in both versions, so 1.1.2+2 is build 1.1.2.2 of 1.1.2.
+  const [shortVersion] = version.split('+')
   rmSync(bundleDir, { recursive: true, force: true })
   mkdirSync(macosDir, { recursive: true })
 
@@ -147,9 +149,9 @@ export function buildMacAppBundle(binaryPath, destinationDir, version) {
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>${version}</string>
+  <string>${shortVersion}</string>
   <key>CFBundleVersion</key>
-  <string>${version}</string>
+  <string>${version.replace('+', '.')}</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>LSUIElement</key>

@@ -6,11 +6,13 @@ import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { buildMacAppBundle } from '../remote-desktop/build.mjs'
 import {
   buildAndSignChannelManifest,
   CHANNEL_MANIFEST_SIGNING_DOMAIN,
   CHANNEL_SCHEMA_VERSION,
   canonicalJson,
+  compareSemver,
 } from '../remote-desktop/scripts/build-manifest.mjs'
 import {
   formatSigningIdentity,
@@ -109,6 +111,8 @@ test('remote-desktop native-plugin.json and Cargo.toml metadata stay in sync', (
   const verMatch = /\[workspace\.package\][\s\S]*?version\s*=\s*"([^"]+)"/.exec(cargoToml)
   assert.ok(verMatch, 'Cargo.toml must declare [workspace.package] version')
   assert.equal(verMatch[1], meta.version, 'Cargo.toml version must match native-plugin.json')
+  // Yuyu Code compares versions with a build number as text, so 1.1.2+10 would not update 1.1.2+2.
+  assert.doesNotMatch(meta.version, /\+\d\d/, 'a build number has one digit')
 
   const stdioRs = readFileSync(path.join(RD_DIR, 'crates', 'rd-protocol', 'src', 'stdio.rs'), 'utf8')
   const protoMatch = /pub const PLUGIN_PROTOCOL_VERSION:\s*u32\s*=\s*(\d+);/.exec(stdioRs)
@@ -213,6 +217,58 @@ test('remote-desktop channel manifest builder signs multi-platform darwin + win3
       v2.releases.map((r) => `${r.version}:${r.platforms[0]}`),
       ['1.1.0:darwin', '1.1.0:win32', '1.0.0:darwin', '1.0.0:win32'],
     )
+
+    // A new build of 1.1.0 goes before it, and the links escape its "+".
+    const rebuilt = buildAndSignChannelManifest({
+      binaries: [
+        { platform: 'darwin', binaryPath: macPath, notarized: true },
+        { platform: 'win32', binaryPath: winPath, notarized: false },
+      ],
+      version: '1.1.0+2',
+      privateKeyPem,
+      publicKeyRawBase64: rawPubBase64,
+      releasedAt: '2026-12-16T00:00:00Z',
+      previousReleases: v2.releases,
+    })
+    assert.deepEqual(
+      rebuilt.releases.map((r) => `${r.version}:${r.platforms[0]}`),
+      ['1.1.0+2:darwin', '1.1.0+2:win32', '1.1.0:darwin', '1.1.0:win32', '1.0.0:darwin', '1.0.0:win32'],
+    )
+    assert.deepEqual(rebuilt.releases[0].urls, {
+      mirror:
+        'https://yuyu-code-download.anzhiyu.com/native-plugins/sh.kettu.remote-desktop/v1.1.0%2B2/yuyu-remote-desktop-darwin-universal',
+      github:
+        'https://github.com/yuyu-works/native-plugins/releases/download/remote-desktop-v1.1.0%2B2/yuyu-remote-desktop-darwin-universal',
+    })
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test('remote-desktop build numbers sort after their release and before the next one', () => {
+  const versions = ['1.1.2-rc.1', '1.1.2', '1.1.2+2', '1.1.2+10', '1.1.3-rc.1', '1.1.3']
+  for (const [i, a] of versions.entries()) {
+    for (const [j, b] of versions.entries()) {
+      assert.equal(compareSemver(a, b), Math.sign(i - j), `${a} against ${b}`)
+    }
+  }
+})
+
+test('remote-desktop helper bundle keeps "+" out of the versions macOS reads', () => {
+  const work = mkdtempSync(path.join(tmpdir(), 'yuyu-rd-bundle-'))
+  try {
+    const binary = path.join(work, 'binary')
+    writeFileSync(binary, 'test')
+    for (const [version, shown, build] of [
+      ['1.1.2+2', '1.1.2', '1.1.2.2'],
+      ['1.1.3', '1.1.3', '1.1.3'],
+    ]) {
+      const bundle = buildMacAppBundle(binary, work, version)
+      const plist = readFileSync(path.join(bundle, 'Contents', 'Info.plist'), 'utf8')
+      const value = (key) => new RegExp(`<key>${key}</key>\\s*<string>(.*)</string>`).exec(plist)?.[1]
+      assert.equal(value('CFBundleShortVersionString'), shown)
+      assert.equal(value('CFBundleVersion'), build)
+    }
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
@@ -246,17 +302,22 @@ if (process.platform === 'win32') {
     const binPath = resolveCompiledBinary()
     if (!binPath) return t.skip('build the Windows binary first')
     const version = JSON.parse(readFileSync(path.join(RD_DIR, 'native-plugin.json'), 'utf8')).version
+    const [major, minor, patch, build = 0] = version.split(/[.+]/).map(Number)
     const output = execFileSync('powershell.exe', [
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      '(Get-Item -LiteralPath $env:KETTU_RD_BIN).VersionInfo | Select-Object ProductName, FileDescription, OriginalFilename, ProductVersion | ConvertTo-Json -Compress',
+      '(Get-Item -LiteralPath $env:KETTU_RD_BIN).VersionInfo | Select-Object ProductName, FileDescription, OriginalFilename, ProductVersion, FileMajorPart, FileMinorPart, FileBuildPart, FilePrivatePart | ConvertTo-Json -Compress',
     ], { encoding: 'utf8', env: { ...process.env, KETTU_RD_BIN: binPath } })
     assert.deepEqual(JSON.parse(output), {
       ProductName: 'Yuyu Code',
       FileDescription: 'Yuyu Code Remote Desktop',
       OriginalFilename: 'yuyu-remote-desktop.exe',
       ProductVersion: version,
+      FileMajorPart: major,
+      FileMinorPart: minor,
+      FileBuildPart: patch,
+      FilePrivatePart: build,
     })
   })
 }
@@ -454,7 +515,7 @@ test('remote-desktop binary E2E: stdio handshake, 0600 Stream Bus, H.264 avcC+ID
     await waitFor(() => stdioMsgs.some((m) => m.type === 'rd.ready'), 5000, 'rd.ready')
     const expectedMeta = JSON.parse(readFileSync(path.join(RD_DIR, 'native-plugin.json'), 'utf8'))
     const ready = stdioMsgs.find((m) => m.type === 'rd.ready')
-    assert.equal(ready.version, expectedMeta.version)
+    assert.equal(ready.version, expectedMeta.version.split('+')[0])
     assert.equal(ready.protocolVersion, 4)
     assert.deepEqual(ready.capabilities, ['input.releaseAll', 'control.skipUnknown'])
     assert.equal(ready.permissions.screenRecording, true)

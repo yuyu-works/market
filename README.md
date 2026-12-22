@@ -70,6 +70,7 @@ node --test scripts/release-native.test.mjs
 - 改过的条目，版本号是上游版本的修订号加一（1.1.1 变成 1.1.2）。没改过的工作流和主题沿用上游的版本号。
 - `upstream-versions.json` 记着每个改过的条目基于上游的哪个版本。上游发了新版，就合并进来，把新版本的修订号加一，再更新这个文件。
 - 原生插件在代码里也写了版本：灵动岛在 `native-plugin.json` 和 `Sources/Protocol.swift` 的 `helperVersion`，远程桌面在 `native-plugin.json`、`Cargo.toml` 和 `Cargo.lock`。测试会核对它们是否一致。
+- 远程桌面同一个版本重新编译发布时，在后面加构建号，例如 `1.1.2+2`。客户端按文字比较带构建号的版本，`1.1.2+10` 和 `1.1.10` 都会排在 `1.1.2+2` 前面，所以构建号和修订号都不要超过 9。
 - 删掉条目、把它加进 `scripts/pack.mjs` 的 `HELD`，或者把它放回来以后，运行 `--lock` 并提交锁文件。离开的条目留在 `retired` 下面，放回来时还用原来的 id。不要删这段历史，也不要把旧路径给新条目用。
 
 ## 和上游同步

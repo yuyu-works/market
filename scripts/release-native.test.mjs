@@ -8,6 +8,7 @@ import {
   checkIdentity,
   checkWindowsFiles,
   checkWindowsRun,
+  nextVersion,
   signingKeys,
 } from './release-native.mjs'
 import { releasePublicKey } from '../plugins/release-key.mjs'
@@ -73,6 +74,11 @@ test('both standalone builders use the client table lazily and reject a stale re
     )
     assert.throws(() => build(options), /does not match/)
   }
+})
+
+test('an update rehearsal raises the patch number and leaves a build number out', () => {
+  assert.equal(nextVersion('1.0.6'), '1.0.7')
+  assert.equal(nextVersion('1.1.2+2'), '1.1.3')
 })
 
 test('only the requested Developer ID certificate on the Yuyu Code team is eligible', () => {
