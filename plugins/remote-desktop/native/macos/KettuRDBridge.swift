@@ -814,13 +814,14 @@ private final class VTH264Encoder {
         self.pixelBufferPool = VTCompressionSessionGetPixelBufferPool(vt)
     }
 
-    deinit {
-        if let vt = session {
-            // VTCompressionSessionInvalidate blocks until all in-flight async callbacks complete,
-            // guaranteeing Rust can safely free `userData` immediately after destroy returns.
-            VTCompressionSessionInvalidate(vt)
-            session = nil
-        }
+    /// VTCompressionSessionInvalidate blocks until all in-flight async callbacks complete,
+    /// guaranteeing Rust can safely free `userData` immediately after destroy returns. Call it while
+    /// the encoder is still retained, not from `deinit`: those callbacks read `VTFrameRef.encoder`,
+    /// and reading an unowned reference to an object being freed ends the process.
+    func invalidate() {
+        guard let vt = session else { return }
+        VTCompressionSessionInvalidate(vt)
+        session = nil
     }
 
     private static func applyBitrateProperties(
@@ -1156,7 +1157,9 @@ public func kettu_rd_macos_vt_encode_bgra(
 @_cdecl("kettu_rd_macos_vt_destroy")
 public func kettu_rd_macos_vt_destroy(_ handle: UnsafeMutableRawPointer?) {
     guard let handle else { return }
-    _ = Unmanaged<VTH264Encoder>.fromOpaque(handle).takeRetainedValue()
+    let encoder = Unmanaged<VTH264Encoder>.fromOpaque(handle)
+    encoder.takeUnretainedValue().invalidate()
+    encoder.release()
 }
 
 // MARK: - ImageIO Accelerated Baseline JPEG Encoder
