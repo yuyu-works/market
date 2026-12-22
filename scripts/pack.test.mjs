@@ -1,15 +1,19 @@
 // YUYU_CODE_DIR=<client checkout> node --test scripts/pack.test.mjs
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
+import { generateKeyPairSync } from 'node:crypto'
 import {
   appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import os from 'node:os'
@@ -42,14 +46,17 @@ function fixture(t) {
   writeFileSync(script, holding)
   const read = (name = lock) => JSON.parse(readFileSync(file(name), 'utf8'))
   const write = (name, data) => writeFileSync(file(name), JSON.stringify(data, null, 2) + '\n')
-  const run = (update, expectedError) => {
-    const args = ['scripts/pack.mjs', '--client', client, update ? '--lock' : '--allow-dirty']
+  const run = (update, expectedError, opts = {}) => {
+    const targetClient = opts.client ?? client
+    const extra = opts.appVersion ? ['--app-version', opts.appVersion] : []
+    const args = ['scripts/pack.mjs', '--client', targetClient, ...extra, update ? '--lock' : '--allow-dirty']
     const state = () => existsSync(file(lock)) ? readFileSync(file(lock), 'utf8') : null
     const before = state()
     const result = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' })
     assert.equal(result.status, expectedError ? 1 : 0, result.stderr || result.stdout)
     if (expectedError) assert.match(result.stderr, expectedError)
     if (expectedError || !update) assert.equal(state(), before)
+    if (opts.withOutput) return { lock: expectedError ? null : read(), stdout: result.stdout, stderr: result.stderr }
     if (!expectedError) return read()
   }
   write(lock, { format: 1, listings: {} })
@@ -57,8 +64,9 @@ function fixture(t) {
     file,
     read,
     write,
-    update: (error) => run(true, error),
-    pack: (error) => run(false, error),
+    run,
+    update: (error, opts) => run(true, error, opts),
+    pack: (error, opts) => run(false, error, opts),
     remove: (key) => renameSync(file(key), file(path.basename(key))),
     restore: (key) => renameSync(file(path.basename(key)), file(key)),
   }
@@ -289,4 +297,159 @@ test('upgrading the lock keeps old file pins, dates and retired versions', (t) =
   write(lock, legacy)
   appendFileSync(file(`${plugin}/README.md`), '\nChanged.\n')
   update(/raise the version/)
+})
+
+test('platform 2 plugins are skipped until per-version review is enabled in the client, then pack automatically', (t) => {
+  const platformPlugin = 'plugins/image-studio'
+  const { file, read, update, pack } = fixture(t)
+  cpSync(path.join(repo, platformPlugin), file(platformPlugin), { recursive: true })
+
+  // 1. Before per-version review is enabled (market-key.json has publicKey: null), pack skips
+  // valid platform 2 plugins with an explicit line and still packs v1 items cleanly.
+  const lockSkip = update(undefined, { withOutput: true })
+  assert.ok(!Object.hasOwn(lockSkip.lock.listings, platformPlugin))
+  assert.match(lockSkip.stdout, /Not packed: plugins\/image-studio, a platform 2 plugin/)
+
+  const packSkip = pack(undefined, { withOutput: true })
+  assert.match(packSkip.stdout, /Not packed: plugins\/image-studio, a platform 2 plugin/)
+  const skippedManifest = read('dist/marketplace/manifest.json')
+  assert.ok(!skippedManifest.listings.some((item) => item.key === platformPlugin))
+  assert.ok(skippedManifest.skipped.some((item) => item.key === platformPlugin && /per-version review/.test(item.reason)))
+  assert.ok(skippedManifest.listings.some((item) => item.key === plugin))
+
+  // A broken platform 2 manifest or incomplete package must still fail loudly instead of hiding behind the skip.
+  const manifestPath = file(`${platformPlugin}/plugin.json`)
+  const originalManifest = readFileSync(manifestPath, 'utf8')
+  writeFileSync(manifestPath, originalManifest.replace('{', '{"dup":{"x":1,"\\u0078":2},'))
+  pack(/Duplicate JSON key/)
+  writeFileSync(manifestPath, originalManifest)
+
+  // Deleting the declared script or description must also fail instead of skipping silently.
+  const scriptPath = file(`${platformPlugin}/sh.kettu/main.js`)
+  const originalScript = readFileSync(scriptPath)
+  rmSync(scriptPath)
+  pack(/sh\.kettu\/main\.js|script|not found|missing/i)
+  writeFileSync(scriptPath, originalScript)
+
+  const withoutDesc = JSON.parse(originalManifest)
+  delete withoutDesc.description
+  writeFileSync(manifestPath, `${JSON.stringify(withoutDesc, null, 2)}\n`)
+  pack(/description/i)
+  writeFileSync(manifestPath, originalManifest)
+
+  // A valid v1 plugin declaring com.anzhiyu.yuyucode.app (without platform: 2) must NEVER be
+  // misclassified as platform 2 or dropped from the lock.
+  const ntfyManifestPath = file(`${plugin}/plugin.json`)
+  const originalNtfy = readFileSync(ntfyManifestPath, 'utf8')
+  const ntfyWithYuyuApp = JSON.parse(originalNtfy)
+  ntfyWithYuyuApp.version = '1.2.0'
+  ntfyWithYuyuApp.extensions['com.anzhiyu.yuyucode'] = { app: '>=0.2.0' }
+  writeFileSync(ntfyManifestPath, `${JSON.stringify(ntfyWithYuyuApp, null, 2)}\n`)
+  const v1Lock = update(undefined, { withOutput: true })
+  assert.ok(Object.hasOwn(v1Lock.lock.listings, plugin), 'v1 plugin with com.anzhiyu.yuyucode.app must stay locked')
+  assert.ok(!/Not packed: plugins\/ntfy/.test(v1Lock.stdout))
+  const v1Pack = pack(undefined, { withOutput: true })
+  assert.ok(!/Not packed: plugins\/ntfy/.test(v1Pack.stdout))
+  assert.ok(read('dist/marketplace/manifest.json').listings.some((item) => item.key === plugin))
+  writeFileSync(ntfyManifestPath, originalNtfy)
+
+  // 2. Once the client enables per-version review by pinning an Ed25519 key in market-key.json,
+  // pack automatically stops skipping platform 2 plugins with no manual flag in scripts/pack.mjs.
+  const marketKeyFile = path.join(client, 'src/agent-host/plugins/market-key.json')
+  assert.ok(existsSync(marketKeyFile), 'expected client checkout to provide src/agent-host/plugins/market-key.json')
+
+  const makeClientCopy = () => {
+    const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'market-client-review-')))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    for (const name of readdirSync(client)) {
+      if (name.startsWith('.') || name === 'src') continue
+      symlinkSync(path.join(client, name), path.join(dir, name))
+    }
+    cpSync(path.join(client, 'src'), path.join(dir, 'src'), { recursive: true })
+    execFileSync('git', ['-C', dir, 'init', '-q'])
+    execFileSync('git', ['-C', dir, 'add', 'src/agent-host/plugins/market-key.json'])
+    execFileSync('git', [
+      '-C',
+      dir,
+      '-c',
+      'user.name=test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-q',
+      '-m',
+      'init',
+    ])
+    return dir
+  }
+
+  // Fail closed: missing/renamed market-key.ts, renamed MARKET_PUBLIC_KEY, or an invalid export
+  // value must stop packing with a non-zero exit rather than silently treating review as disabled.
+  const missingKeyModule = makeClientCopy()
+  rmSync(path.join(missingKeyModule, 'src/agent-host/plugins/market-key.ts'))
+  pack(/market-key/, { client: missingKeyModule })
+
+  const renamedExport = makeClientCopy()
+  const keyTsPath = path.join(renamedExport, 'src/agent-host/plugins/market-key.ts')
+  writeFileSync(keyTsPath, readFileSync(keyTsPath, 'utf8').replaceAll('MARKET_PUBLIC_KEY', 'REVIEW_PUBLIC_KEY'))
+  const reviewTsPath = path.join(renamedExport, 'src/agent-host/plugins/market-review.ts')
+  writeFileSync(reviewTsPath, readFileSync(reviewTsPath, 'utf8').replaceAll('MARKET_PUBLIC_KEY', 'REVIEW_PUBLIC_KEY'))
+  pack(/MARKET_PUBLIC_KEY/, { client: renamedExport })
+
+  const badExportValue = makeClientCopy()
+  writeFileSync(
+    path.join(badExportValue, 'src/agent-host/plugins/market-key.ts'),
+    'export const MARKET_PUBLIC_KEY = null\nexport function parseMarketPublicKey() { return undefined }\n',
+  )
+  pack(/MARKET_PUBLIC_KEY/, { client: badExportValue })
+
+  const reviewClient = makeClientCopy()
+
+  const { publicKey } = generateKeyPairSync('ed25519')
+  const rawPub = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64')
+  writeFileSync(
+    path.join(reviewClient, 'src/agent-host/plugins/market-key.json'),
+    `${JSON.stringify({ publicKey: rawPub }, null, 2)}\n`,
+  )
+
+  // Even before publish-check.ts is updated, pinning the review key stops skipping image-studio
+  // and sends it directly into publish-check.
+  pack(/per-version review/, { client: reviewClient })
+
+  // When publish-check.ts also enables platform 2 publishing (checking desktop capabilities),
+  // pack.mjs locks, packs, and verifies plugins/image-studio automatically (including under
+  // --app-version set to KETTU_VERSION, matching release packaging).
+  const publishCheckPath = path.join(reviewClient, 'src/agent-host/marketplace/publish-check.ts')
+  const publishCheckSource = readFileSync(publishCheckPath, 'utf8')
+  const opened = publishCheckSource.replace(
+    /if \(contents\.platform\) \{[\s\S]*?\n  \}/,
+    `if (contents.platform) {\n    for (const message of getPlatformIssues(contents.platform, '', true)) {\n      check.problems.push({ path: MANIFEST_FILE, message })\n    }\n  }`,
+  )
+  assert.notEqual(opened, publishCheckSource)
+  writeFileSync(publishCheckPath, opened)
+
+  // Re-lock ntfy at its original version before verifying full platform 2 packing.
+  writeFileSync(
+    file(lock),
+    `${JSON.stringify({ format: 1, listings: {} }, null, 2)}\n`,
+  )
+
+  // Only run the full verifyPackage check if the client advertises both yuyu.pages@1 and yuyu.profiles@1.
+  const platformSrc = readFileSync(path.join(reviewClient, 'src/shared/plugin-platform.ts'), 'utf8')
+  if (platformSrc.includes('yuyu.pages@1') && platformSrc.includes('yuyu.profiles@1')) {
+    const kettuVersionSrc = readFileSync(path.join(reviewClient, 'src/shared/yuyu/kettu-version.ts'), 'utf8')
+    const kettuVersion = kettuVersionSrc.match(/KETTU_VERSION\s*=\s*'([^']+)'/)?.[1]
+    assert.ok(kettuVersion, 'expected KETTU_VERSION constant in client')
+
+    const locked = update(undefined, { client: reviewClient })
+    assert.ok(Object.hasOwn(locked.listings, platformPlugin))
+    assert.equal(locked.listings[platformPlugin].plugin.slug, 'image-studio')
+    assert.match(locked.listings[platformPlugin].plugin.manifestSha256, /^[a-f0-9]{64}$/)
+    assert.match(locked.listings[platformPlugin].plugin.packageSha256, /^[a-f0-9]{64}$/)
+    const packed = pack(undefined, { client: reviewClient, appVersion: kettuVersion, withOutput: true })
+    assert.ok(!/Not packed: plugins\/image-studio/.test(packed.stdout))
+    const fullManifest = read('dist/marketplace/manifest.json')
+    assert.ok(fullManifest.listings.some((item) => item.key === platformPlugin))
+    assert.ok(!fullManifest.skipped.some((item) => item.key === platformPlugin))
+  }
 })

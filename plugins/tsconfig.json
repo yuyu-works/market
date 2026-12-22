@@ -11,6 +11,6 @@
     "noEmit": true,
     "skipLibCheck": false
   },
-  "files": ["types/index.d.ts"],
+  "files": ["types/index.d.ts", "types/yuyu.d.ts"],
   "include": ["*/sh.kettu/*.js"]
 }

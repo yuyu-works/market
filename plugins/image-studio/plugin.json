@@ -1,0 +1,199 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "image-studio",
+  "version": "1.0.0",
+  "description": "Generate images with your own image API profiles and keep API keys local on this computer.",
+  "author": {
+    "name": "yuyu-works"
+  },
+  "license": "MIT",
+  "keywords": [
+    "yuyu-code",
+    "images",
+    "image-generation",
+    "studio",
+    "profiles"
+  ],
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "category": "productivity",
+      "kettu": ">=0.1.85 || 0.0.0",
+      "title": {
+        "en": "Image Studio",
+        "zh-CN": "生图"
+      },
+      "description": {
+        "en": "Generate images with your own image API profiles and keep API keys local on this computer.",
+        "zh-CN": "使用自己配置的图片服务在左侧生图，API 密钥只保存在本机钥匙串。"
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": []
+    },
+    "com.anzhiyu.yuyucode": {
+      "app": ">=0.3.0",
+      "platform": 2,
+      "requires": [
+        "yuyu.pages@1",
+        "yuyu.profiles@1"
+      ],
+      "permissions": [
+        "yuyu.pages",
+        "yuyu.profiles.use"
+      ],
+      "pages": [
+        {
+          "id": "studio",
+          "title": {
+            "en": "Images",
+            "zh-CN": "生图"
+          },
+          "icon": "image"
+        }
+      ],
+      "sidebar": [
+        {
+          "id": "images",
+          "page": "studio",
+          "title": {
+            "en": "Images",
+            "zh-CN": "生图"
+          },
+          "icon": "image"
+        }
+      ],
+      "profiles": [
+        {
+          "id": "images",
+          "kind": "endpoint",
+          "auth": "bearer",
+          "secret": {
+            "key": "apiKey",
+            "type": "secret",
+            "title": {
+              "en": "API key",
+              "zh-CN": "API 密钥"
+            },
+            "required": true,
+            "sync": false,
+            "access": "inject"
+          },
+          "operations": [
+            {
+              "id": "create",
+              "method": "POST",
+              "path": "images/generations",
+              "body": "json",
+              "parameters": {
+                "model": {
+                  "from": "profile.model"
+                },
+                "prompt": {
+                  "from": "request.prompt",
+                  "maxLength": 8000
+                },
+                "n": {
+                  "from": "request.count",
+                  "minimum": 1,
+                  "maximum": 4,
+                  "default": 1
+                },
+                "size": {
+                  "from": "request.size",
+                  "enum": [
+                    "1024x1024",
+                    "1536x1024",
+                    "1024x1536"
+                  ],
+                  "optional": true
+                },
+                "quality": {
+                  "from": "request.quality",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "auto"
+                  ],
+                  "optional": true
+                }
+              },
+              "result": {
+                "kind": "json",
+                "each": "data[]",
+                "firstOf": [
+                  {
+                    "field": "b64_json",
+                    "as": "base64"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "edit",
+              "method": "POST",
+              "path": "images/edits",
+              "body": "multipart",
+              "parameters": [
+                {
+                  "name": "model",
+                  "from": "profile.model"
+                },
+                {
+                  "name": "prompt",
+                  "from": "request.prompt",
+                  "maxLength": 8000
+                },
+                {
+                  "name": "n",
+                  "from": "request.count",
+                  "minimum": 1,
+                  "maximum": 4,
+                  "default": 1
+                },
+                {
+                  "name": "size",
+                  "from": "request.size",
+                  "enum": [
+                    "1024x1024",
+                    "1536x1024",
+                    "1024x1536"
+                  ],
+                  "optional": true
+                },
+                {
+                  "name": "quality",
+                  "from": "request.quality",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "auto"
+                  ],
+                  "optional": true
+                },
+                {
+                  "name": "image[]",
+                  "each": "refs",
+                  "as": "part",
+                  "minItems": 1
+                }
+              ],
+              "result": {
+                "kind": "json",
+                "each": "data[]",
+                "firstOf": [
+                  {
+                    "field": "b64_json",
+                    "as": "base64"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

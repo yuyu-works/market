@@ -21,6 +21,7 @@ const NAMES = [
   'memory-mem0',
   'session-board',
   'pelican-test',
+  'image-studio',
 ]
 // Roles, commands and skills only: nothing to run, so no script, permission or view.
 const DECLARATIVE = ['delivery-team']
@@ -55,6 +56,7 @@ const EXPECTED_CATEGORIES = {
   'memory-mem0': 'productivity',
   'session-board': 'productivity',
   'pelican-test': 'development',
+  'image-studio': 'productivity',
 }
 const ALLOWED_CATEGORIES = new Set(['bots', 'development', 'notifications', 'desktop-ui', 'productivity', 'automation'])
 
@@ -77,7 +79,14 @@ for (const name of NAMES) {
   test(`${name}: the manifest is the format Kettu reads`, () => {
     const manifest = read(name)
     const entry = manifest.extensions['sh.kettu']
-    assert.equal(manifest.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json')
+    const yuyu = manifest.extensions['com.anzhiyu.yuyucode']
+    const isPlatform2 = yuyu?.platform === 2
+    assert.equal(
+      manifest.$schema,
+      isPlatform2
+        ? 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json'
+        : 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+    )
     assert.equal(manifest.name, name)
     assert.match(manifest.version, /^1\.\d+\.\d+$/)
     assert.ok(manifest.description.length > 0 && manifest.license === 'MIT')
@@ -173,6 +182,50 @@ for (const name of NAMES) {
       if (view.page !== undefined) assert.equal(typeof view.page, 'boolean', `view ${view.id} page`)
       assert.ok(!(view.pane && view.page), `view ${view.id} cannot be both pane and page`)
     }
+    if (isPlatform2) {
+      assert.equal(typeof yuyu.app, 'string', `${name} yuyu.app`)
+      assert.ok(yuyu.app.trim().length > 0 && !yuyu.app.includes('MIN_APP'), `${name} yuyu.app`)
+      assert.ok(Array.isArray(yuyu.requires) && yuyu.requires.length > 0, `${name} yuyu.requires`)
+      assert.equal(new Set(yuyu.requires).size, yuyu.requires.length, `${name} duplicate requires`)
+      for (const cap of yuyu.requires) {
+        assert.match(cap, /^yuyu\.[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*@[1-9][0-9]*$/, `${name} capability ${cap}`)
+      }
+      const platformPerms = yuyu.permissions ?? []
+      assert.equal(new Set(platformPerms).size, platformPerms.length, `${name} duplicate platform permissions`)
+      const pageIds = new Set()
+      const reservedIcons = new Set(['settings', 'user', 'lock', 'check'])
+      for (const page of yuyu.pages ?? []) {
+        assert.match(page.id, /^[a-z][a-z0-9-]{0,31}$/, `${name} page id ${page.id}`)
+        assert.ok(!pageIds.has(page.id), `${name} duplicate page ${page.id}`)
+        pageIds.add(page.id)
+        assert.deepEqual(Object.keys(page.title).sort(), ['en', 'zh-CN'], `${name} page title ${page.id}`)
+        if (page.icon !== undefined) assert.ok(!reservedIcons.has(page.icon), `${name} reserved page icon ${page.icon}`)
+      }
+      assert.ok((yuyu.sidebar ?? []).length <= 1, `${name} at most 1 sidebar entry`)
+      for (const item of yuyu.sidebar ?? []) {
+        assert.match(item.id, /^[a-z][a-z0-9-]{0,31}$/, `${name} sidebar id ${item.id}`)
+        assert.ok(pageIds.has(item.page), `${name} sidebar page ${item.page}`)
+        if (item.title !== undefined) {
+          assert.deepEqual(Object.keys(item.title).sort(), ['en', 'zh-CN'], `${name} sidebar title ${item.id}`)
+        }
+        if (item.icon !== undefined) {
+          assert.ok(!reservedIcons.has(item.icon), `${name} reserved sidebar icon ${item.icon}`)
+        }
+      }
+      const oldSettingKeys = new Set((entry.settings ?? []).map((s) => s.key))
+      for (const profile of yuyu.profiles ?? []) {
+        assert.match(profile.id, /^[a-z][a-z0-9-]{0,31}$/, `${name} profile id ${profile.id}`)
+        assert.equal(profile.kind, 'endpoint', `${name} profile kind`)
+        assert.ok(['bearer', 'x-goog-api-key'].includes(profile.auth), `${name} profile auth`)
+        assert.ok(Array.isArray(profile.operations) && profile.operations.length > 0, `${name} profile operations`)
+        assert.ok(profile.secret && !profile.secretKey, `${name} inline injected secret`)
+        assert.equal(profile.secret.type, 'secret', `${name} profile secret type`)
+        assert.equal(profile.secret.access, 'inject', `${name} profile secret access`)
+        assert.equal(profile.secret.sync, false, `${name} profile secret sync must be false`)
+        assert.deepEqual(Object.keys(profile.secret.title).sort(), ['en', 'zh-CN'], `${name} profile secret title`)
+        assert.ok(!oldSettingKeys.has(profile.secret.key), `${name} profile secret collides with sh.kettu.settings`)
+      }
+    }
   })
 
   test(`${name}: the script is checked, small and listens to what the manifest declares`, () => {
@@ -190,6 +243,12 @@ for (const name of NAMES) {
     const plugin = loadPlugin(name)
     for (const [group, event] of Object.entries(LISTENERS)) {
       if ((entry[group] ?? []).length > 0) assert.match(source, new RegExp(`kettu\\.on\\('${event.replace('.', '\\.')}'`), `${group} need ${event}`)
+    }
+    const yuyu = read(name).extensions['com.anzhiyu.yuyucode']
+    if ((yuyu?.pages ?? []).length > 0) {
+      assert.match(source, /kettu\.on\('yuyu\.page\.data'/, `${name} pages need yuyu.page.data`)
+      assert.match(source, /kettu\.on\('yuyu\.page\.action'/, `${name} pages need yuyu.page.action`)
+      assert.match(source, /kettu\.on\('yuyu\.page\.closed'/, `${name} pages need yuyu.page.closed`)
     }
     for (const tool of entry.tools ?? []) {
       assert.equal(typeof plugin.exports[tool.name], 'function', `tool ${tool.name}`)
@@ -390,7 +449,7 @@ test('harness exposes zero-permission crypto and encoding primitives', async () 
 // The pack gives a plugin with no LICENSE the one in plugins/, which names upstream.
 test('a plugin we wrote carries our own license', () => {
   const ours = [...NAMES, ...DECLARATIVE].filter((name) => read(name).author.name === 'yuyu-works')
-  assert.deepEqual(ours.sort(), ['delivery-team', 'pelican-test', 'session-board'])
+  assert.deepEqual(ours.sort(), ['delivery-team', 'image-studio', 'pelican-test', 'session-board'])
   for (const name of ours) {
     assert.match(readFileSync(path.join(ROOT, name, 'LICENSE'), 'utf8'), /^MIT License\n\nCopyright \(c\) \d{4} yuyu-works\n/)
   }

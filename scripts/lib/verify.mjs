@@ -27,6 +27,7 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
     themePackage,
     icons,
     marketPublish,
+    kettuVersion,
   ] = await Promise.all([
     client.load('src/main/market-api.ts'),
     client.load('src/agent-host/marketplace/community.ts'),
@@ -38,6 +39,7 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
     client.load('src/shared/theme-package.ts'),
     client.load('src/agent-host/plugins/icon.ts'),
     client.load('src/shared/market-publish.ts'),
+    client.load('src/shared/yuyu/kettu-version.ts'),
   ])
   const { MarketApi, MarketApiError, MarketUnauthorized, iconPath, marketCallOf } = marketApi
   const { checkFileList, matches, modeOf } = community
@@ -52,6 +54,11 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
   const signedIn = token ? new MarketApi({ base, token, fetch }) : null
   const all = [...expected.values()]
   const keyOf = (id) => expected.get(id)?.key ?? id
+  const installVersions = {
+    kettu: appVersion === client.version ? kettuVersion.KETTU_VERSION : appVersion,
+    app: appVersion === kettuVersion.KETTU_VERSION ? client.version : appVersion,
+    profiles: true,
+  }
 
   // Each listing as the client parses it is what the package says, field by field.
   for (const { key, listing } of all) {
@@ -310,7 +317,7 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
       const { files } = await service.download(listing.id, 'agent-plugin')
       pluginPackage.readPackage(
         files.map(({ path, data }) => ({ path, data, mode: modeOf(data) })),
-        appVersion,
+        installVersions,
       )
     } else if (listing.kind === 'skill') {
       kept.push(await installer.add({ kind: 'kettu', id: listing.id }))
@@ -324,7 +331,7 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
     if (listing.kind === 'agent-plugin') {
       const { contents } = pluginPackage.readPackage(
         downloaded.map(({ path, data }) => ({ path, data, mode: modeOf(data) })),
-        appVersion,
+        installVersions,
       )
       if (contents.version !== listing.version) {
         throw new Error(`the package is version ${contents.version}, the listing ${listing.version}`)
