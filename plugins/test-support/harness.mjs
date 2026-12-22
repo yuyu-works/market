@@ -143,6 +143,12 @@ function encodingBase64Decode(rawInput) {
 const json = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)))
 const macrotask = () => new Promise((resolve) => setImmediate(resolve))
 
+function apiError(code, message) {
+  const err = new Error(message)
+  err.code = code
+  return err
+}
+
 function covers(domain, host) {
   if (!domain.startsWith('*.')) return host === domain
   return host.endsWith(domain.slice(1)) && host.length > domain.length - 1
@@ -176,8 +182,15 @@ export function loadPlugin(name, options = {}) {
   const dir = path.join(ROOT, name)
   const manifest = JSON.parse(readFileSync(path.join(dir, 'plugin.json'), 'utf8'))
   const entry = manifest.extensions['sh.kettu']
+  const yuyu = manifest.extensions?.['com.anzhiyu.yuyucode'] ?? null
   const source = readFileSync(path.join(dir, entry.script), 'utf8')
   const permissions = entry.permissions ?? []
+  const platformPermissions = yuyu?.permissions ?? []
+  const grantedPermissions = [...permissions, ...(options.grantedPlatformPermissions ?? platformPermissions)]
+  const capabilities =
+    options.capabilities ??
+    (yuyu?.platform === 2 ? ['yuyu.manifest@1', 'yuyu.pages@1', 'yuyu.profiles@1'] : ['yuyu.manifest@1'])
+  const platforms = options.platforms ?? [1, 2]
   const domains = permissions.filter((p) => p.startsWith('network:')).map((p) => p.slice(8))
   const hasCustomNetwork = permissions.includes('network.custom')
   const declared = new Map((entry.settings ?? []).map((setting) => [setting.key, setting]))
@@ -188,6 +201,12 @@ export function loadPlugin(name, options = {}) {
   const settings = { ...options.settings }
   const credentials = { ...options.credentials }
   const secrets = { ...options.secrets }
+  let colorMode = options.colorMode ?? 'light'
+  let profiles = Array.isArray(options.profiles) ? options.profiles.map((item) => ({ ...item })) : []
+  let profilesUnavailable = Boolean(options.profilesUnavailable)
+  const profileManageRequests = []
+  const pageInvalidations = []
+  let nextPendingId = 1
   const storage = new Map()
   const listeners = new Map()
   const requests = []
@@ -207,7 +226,13 @@ export function loadPlugin(name, options = {}) {
   const clock = { now: options.now ?? Date.UTC(2026, 10, 24, 12, 0, 0), timers: [], next: 1 }
 
   const need = (permission) => {
-    if (!permissions.includes(permission)) throw new Error(`This call needs the permission "${permission}"`)
+    if (!permissions.includes(permission)) throw apiError('permission_denied', `This call needs the permission "${permission}"`)
+  }
+
+  const needPlatform = (permission) => {
+    if (!grantedPermissions.includes(permission)) {
+      throw apiError('permission_denied', `This call needs the permission "${permission}"`)
+    }
   }
 
   const customOrigins = () => {
@@ -256,7 +281,7 @@ export function loadPlugin(name, options = {}) {
   const calls = {
     'api.version': () => 1,
     'app.locale': () => options.locale ?? 'en',
-    'app.colorMode': () => 'light',
+    'app.colorMode': () => colorMode,
     'settings.get': (key) => {
       const setting = declared.get(key)
       if (!setting || setting.type === 'secret') throw new Error(`No setting "${key}"`)
@@ -446,12 +471,135 @@ export function loadPlugin(name, options = {}) {
       await options.remoteStreamSend?.(entryMsg)
       return null
     },
+    'yuyu.profiles.list': (input) => {
+      needPlatform('yuyu.profiles.use')
+      if (profilesUnavailable || !capabilities.includes('yuyu.profiles@1')) {
+        throw apiError('unavailable', 'Protected plugin settings are unavailable')
+      }
+      if (!yuyu || yuyu.platform !== 2) throw apiError('permission_denied', 'Platform 2 required')
+      if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+        throw apiError('invalid_params', 'Invalid profile arguments')
+      }
+      const keys = Object.keys(input)
+      if (keys.length === 0) {
+        if (!(yuyu.profiles ?? []).length) throw apiError('permission_denied', 'No profiles declared')
+      } else if (keys.length === 1 && typeof input.template === 'string') {
+        if (!(yuyu.profiles ?? []).some((item) => item.id === input.template)) {
+          throw apiError('permission_denied', `Undeclared profile template "${input.template}"`)
+        }
+      } else {
+        throw apiError('invalid_params', 'Invalid profile arguments')
+      }
+      const rows = profiles
+        .filter((row) => input.template === undefined || (row.template ?? yuyu.profiles[0]?.id) === input.template)
+        .map(({ id, label, kind = 'endpoint', model, enabled, isDefault, revision, secretState }) => ({
+          id,
+          label,
+          kind,
+          model,
+          enabled: Boolean(enabled),
+          isDefault: Boolean(isDefault),
+          revision: Number.isSafeInteger(revision) ? revision : 1,
+          secretState,
+        }))
+      return json(rows)
+    },
+    'yuyu.profiles.manage': async (input) => {
+      needPlatform('yuyu.profiles.use')
+      if (profilesUnavailable || !capabilities.includes('yuyu.profiles@1')) {
+        throw apiError('unavailable', 'Protected plugin settings are unavailable')
+      }
+      if (!yuyu || yuyu.platform !== 2) throw apiError('permission_denied', 'Platform 2 required')
+      if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+        throw apiError('invalid_params', 'Invalid profile arguments')
+      }
+      const keys = Object.keys(input)
+      const { template, action, id } = input
+      if (typeof template !== 'string' || !(yuyu.profiles ?? []).some((item) => item.id === template)) {
+        throw apiError('permission_denied', 'Undeclared profile template')
+      }
+      if (action === 'add') {
+        if (keys.length !== 2) throw apiError('invalid_params', 'Invalid add arguments')
+      } else if (
+        ['edit', 'copy', 'delete', 'disable', 'setDefault'].includes(action) &&
+        keys.length === 3 &&
+        typeof id === 'string' &&
+        /^[a-zA-Z0-9_-]{1,128}$/.test(id)
+      ) {
+        const exists = profiles.some(
+          (row) => row.id === id && (row.template ?? yuyu.profiles[0]?.id) === template,
+        )
+        if (!exists) throw apiError('unavailable', 'Profile not found')
+      } else {
+        throw apiError('invalid_params', 'Invalid profile arguments')
+      }
+      const recorded = json(input)
+      profileManageRequests.push(recorded)
+      if (options.onProfileManage) return json(await options.onProfileManage(recorded))
+      return { pending: `pending-${nextPendingId++}` }
+    },
+    'yuyu.pages.invalidate': (input) => {
+      needPlatform('yuyu.pages')
+      if (!capabilities.includes('yuyu.pages@1')) {
+        throw apiError('unavailable', 'Plugin pages are unavailable')
+      }
+      if (
+        typeof input !== 'object' ||
+        input === null ||
+        Array.isArray(input) ||
+        Object.keys(input).length !== 1 ||
+        typeof input.page !== 'string' ||
+        !(yuyu?.pages ?? []).some((page) => page.id === input.page)
+      ) {
+        throw apiError('invalid_params', 'Invalid page name')
+      }
+      pageInvalidations.push(input.page)
+      return { queued: true }
+    },
+  }
+
+  if (!options.legacy) {
+    calls['yuyu.api.info'] = () =>
+      json({
+        app: 'yuyu-code',
+        appVersion: options.appVersion === undefined ? '0.3.0' : options.appVersion,
+        kettuVersion: '0.1.85',
+        api: 1,
+        apiVersions: [1],
+        platforms,
+        capabilities,
+        limits: {
+          pages: 8,
+          sidebar: 1,
+          profiles: 8,
+          profileInstances: 32,
+          operations: 8,
+          idChars: 32,
+          mediaItems: 14,
+          resultRules: 8,
+          parameterDepth: 12,
+          descriptorBytes: 65536,
+        },
+        calls: Object.keys(calls).sort(),
+        events: [
+          'app.locale',
+          'app.colorMode',
+          'settings.changed',
+          'view.data',
+          'view.action',
+          'action.run',
+          ...(capabilities.includes('yuyu.pages@1')
+            ? ['yuyu.page.data', 'yuyu.page.action', 'yuyu.page.closed']
+            : []),
+        ].sort(),
+        granted: [...grantedPermissions],
+      })
   }
 
   const sandbox = vm.createContext({})
   const kettu = {
     call: async (call, ...args) => {
-      if (!Object.hasOwn(calls, call)) throw new Error(`The plugin API has no call "${call}"`)
+      if (!Object.hasOwn(calls, call)) throw apiError('unknown_function', `The plugin API has no call "${call}"`)
       return json(await calls[call](...json(args)))
     },
     on(event, listener) {
@@ -501,9 +649,14 @@ export function loadPlugin(name, options = {}) {
     statuses,
     storage,
     clock,
+    profileManageRequests,
+    pageInvalidations,
     setSetting: (key, value) => void (settings[key] = value),
     setSecret: (key, value) => void (secrets[key] = value),
     setCredentials: (connection, values) => void (credentials[connection] = values),
+    setColorMode: (mode) => void (colorMode = mode),
+    setProfiles: (next) => void (profiles = next.map((item) => ({ ...item }))),
+    setProfilesUnavailable: (next) => void (profilesUnavailable = Boolean(next)),
     /** The listeners' answers for an event, in the order they were added. */
     async emit(event, payload) {
       const out = []
