@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -8,6 +15,8 @@ import {
   checkIdentity,
   checkWindowsFiles,
   checkWindowsRun,
+  copyToMirror,
+  nextVersion,
   signingKeys,
 } from './release-native.mjs'
 import { releasePublicKey } from '../plugins/release-key.mjs'
@@ -73,6 +82,53 @@ test('both standalone builders use the client table lazily and reject a stale re
     )
     assert.throws(() => build(options), /does not match/)
   }
+})
+
+test('an update rehearsal raises the patch number and leaves a build number out', () => {
+  assert.equal(nextVersion('1.0.6'), '1.0.7')
+  assert.equal(nextVersion('1.1.2+2'), '1.1.3')
+})
+
+test('a new build joins its release on the mirror, where the manifest links to it', (t) => {
+  const work = temp(t)
+  const keys = signingKeys(true)
+  const channel = join(work, 'native-plugins', 'sh.kettu.remote-desktop')
+  const [mac, exe] = ['yuyu-remote-desktop-darwin-universal', 'yuyu-remote-desktop-win32-x64.exe']
+  for (const version of ['1.1.2', '1.1.2+2']) {
+    const folder = join(work, 'github', `remote-desktop-v${version}`)
+    mkdirSync(folder, { recursive: true })
+    for (const name of [mac, exe, 'LICENSE', 'manifest.json']) {
+      writeFileSync(join(folder, name), `${name} of ${version}`)
+    }
+    copyToMirror(folder, channel, version)
+    assert.throws(() => copyToMirror(folder, channel, version), /EEXIST/)
+    const { releases } = remote({
+      ...keys,
+      version,
+      binaries: [
+        { platform: 'darwin', binaryPath: join(folder, mac) },
+        { platform: 'win32', binaryPath: join(folder, exe) },
+      ],
+    })
+    assert.equal(releases.length, 2)
+    for (const { urls, sha256 } of releases) {
+      const file = readFileSync(join(work, new URL(urls.mirror).pathname))
+      assert.equal(createHash('sha256').update(file).digest('hex'), sha256)
+    }
+  }
+  assert.deepEqual(readdirSync(channel), ['v1.1.2'])
+  assert.deepEqual(readdirSync(join(channel, 'v1.1.2')).sort(), [
+    'LICENSE',
+    'LICENSE-b2',
+    'manifest-b2.json',
+    'manifest.json',
+    'yuyu-remote-desktop-darwin-universal',
+    'yuyu-remote-desktop-darwin-universal-b2',
+    'yuyu-remote-desktop-win32-x64-b2.exe',
+    'yuyu-remote-desktop-win32-x64.exe',
+  ])
+  const manifest = readFileSync(join(channel, 'v1.1.2', 'manifest.json'), 'utf8')
+  assert.equal(manifest, 'manifest.json of 1.1.2')
 })
 
 test('only the requested Developer ID certificate on the Yuyu Code team is eligible', () => {

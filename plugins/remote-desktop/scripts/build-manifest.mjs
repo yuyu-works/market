@@ -8,7 +8,7 @@
 
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname, parse, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { releasePublicKey, signingLabel } from '../../release-key.mjs'
 
@@ -17,7 +17,9 @@ export const CHANNEL_SCHEMA_VERSION = 2
 export const DEFAULT_MIRROR_BASE_URL = 'https://yuyu-code-download.anzhiyu.com/native-plugins'
 export const DEFAULT_GITHUB_RELEASES_BASE_URL = 'https://github.com/yuyu-works/native-plugins/releases/download'
 export const DEFAULT_SIGNING_IDENTITY = 'Yuyu Code · Team 6HR7NG45WU'
-const SAFE_VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]{1,64})?$/
+// "1.1.2+2" is a new build of 1.1.2: unlike in semver, it sorts after 1.1.2.
+const SAFE_VERSION_RE =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]{1,64}))?(?:\+([1-9]\d*))?$/
 const MAX_RETAINED_ENTRIES = 16
 
 /**
@@ -48,7 +50,7 @@ function toEd25519PublicKey(rawBase64) {
 }
 
 /**
- * Compares two semver strings (`a` vs `b`); returns -1, 0, or 1.
+ * Compares two versions (`a` vs `b`), build numbers last; returns -1, 0, or 1.
  *
  * @param {string} a
  * @param {string} b
@@ -64,10 +66,24 @@ export function compareSemver(a, b) {
   }
   const pa = ma[4]
   const pb = mb[4]
-  if (pa === undefined && pb === undefined) return 0
+  if (pa === pb) return Math.sign(Number(ma[5] ?? 0) - Number(mb[5] ?? 0))
   if (pa === undefined) return 1
   if (pb === undefined) return -1
-  return pa < pb ? -1 : pa > pb ? 1 : 0
+  return pa < pb ? -1 : 1
+}
+
+/**
+ * Where the mirror keeps a file of `version`, below the plugin's folder. A new build joins its
+ * release there with its number in the name ("v1.1.2/name-b2.exe"): the mirror serves an .exe only
+ * from "v<major>.<minor>.<patch>/", and nothing on it is ever replaced.
+ *
+ * @param {string} version
+ * @param {string} name
+ */
+export function mirrorPath(version, name) {
+  const [release, build] = version.split('+')
+  const { name: stem, ext } = parse(name)
+  return `v${release}/${build ? `${stem}-b${build}${ext}` : name}`
 }
 
 /** @param {Record<string, unknown>} entry */
@@ -161,7 +177,7 @@ export function buildAndSignChannelManifest(options) {
       sizeBytes: binaryBytes.length,
       sha256,
       urls: {
-        mirror: `${mirrorBase}/${encodeURIComponent(meta.id)}/v${encodeURIComponent(version)}/${encodeURIComponent(assetName)}`,
+        mirror: `${mirrorBase}/${encodeURIComponent(meta.id)}/${mirrorPath(version, assetName)}`,
         github: `${githubBase}/${encodeURIComponent(tag)}/${encodeURIComponent(assetName)}`,
       },
       minProtocolVersion: meta.minProtocolVersion,

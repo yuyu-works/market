@@ -25,8 +25,9 @@ fn build_windows_resources() {
     let rc = out.join("remote-desktop.rc");
     let res = out.join("remote-desktop.res");
     let version = env!("CARGO_PKG_VERSION");
+    let build = version.split_once('+').map_or("0", |(_, build)| build);
     let numbers = format!(
-        "{},{},{},0",
+        "{},{},{},{build}",
         env!("CARGO_PKG_VERSION_MAJOR"),
         env!("CARGO_PKG_VERSION_MINOR"),
         env!("CARGO_PKG_VERSION_PATCH"),

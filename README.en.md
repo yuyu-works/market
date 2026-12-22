@@ -70,6 +70,7 @@ If you are the author of an item here and want it corrected or taken down, open 
 - A changed item has upstream's version with the patch number raised by one (1.1.1 becomes 1.1.2). Workflows and themes we did not change keep upstream's version.
 - `upstream-versions.json` holds the upstream version each changed item is based on. When upstream releases a new one, merge it, raise the patch number of that version by one and update the file.
 - Native plugins say their version in code too: Dynamic Island in `native-plugin.json` and `helperVersion` in `Sources/Protocol.swift`, Remote Desktop in `native-plugin.json`, `Cargo.toml` and `Cargo.lock`. The tests compare them.
+- A new build of the same Remote Desktop version adds a build number, as in `1.1.2+2`. The client compares versions that have one as text, so `1.1.2+10` and `1.1.10` both come before `1.1.2+2`: keep the build number and the patch number at 9 or below.
 - After removing an item, adding it to `HELD` in `scripts/pack.mjs` or bringing it back, run `--lock` and commit the lock file. An item that left stays under `retired`, so it gets the same id if it comes back. Do not delete that history or give an old path to a new item.
 
 ## Sync with upstream

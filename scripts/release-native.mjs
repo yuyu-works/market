@@ -3,10 +3,12 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto'
 import {
+  constants,
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -18,7 +20,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { releasePublicKey } from '../plugins/release-key.mjs'
 import { buildAndSignChannelManifest as islandManifest } from '../plugins/dynamic-island/scripts/build-manifest.mjs'
-import { buildAndSignChannelManifest as remoteManifest } from '../plugins/remote-desktop/scripts/build-manifest.mjs'
+import {
+  buildAndSignChannelManifest as remoteManifest,
+  mirrorPath,
+} from '../plugins/remote-desktop/scripts/build-manifest.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const repo = 'yuyu-works/market'
@@ -229,13 +234,23 @@ function checkCheckout(commit) {
   }
 }
 
+// Stops at a file that is there already: every build stays on the mirror.
+export function copyToMirror(folder, channel, version) {
+  for (const name of readdirSync(folder)) {
+    const file = join(channel, mirrorPath(version, name))
+    mkdirSync(dirname(file), { recursive: true })
+    copyFileSync(join(folder, name), file, constants.COPYFILE_EXCL)
+  }
+}
+
+// Writes github/<tag>/ with the files of each release, and native-plugins/ as the mirror has them.
 function stage({ sources, dest, keys, identity, windows, work, commit }) {
   const builds = []
   for (const slug of [island, remote]) {
     const src = join(sources, slug)
     const meta = json(join(src, 'native-plugin.json'))
     const channel = join(dest, 'native-plugins', meta.id)
-    const folder = join(channel, `v${meta.version}`)
+    const folder = join(dest, 'github', `${slug}-v${meta.version}`)
     const name = slug === island ? meta.assetName : meta.assets.darwin.assetName
     const binaryPath = join(folder, name)
     run(process.execPath, [join(src, 'build.mjs'), folder, '--universal', '--name', name], true)
@@ -248,9 +263,9 @@ function stage({ sources, dest, keys, identity, windows, work, commit }) {
     const license = slug === island ? 'assets/MARKS-LICENSES.txt' : 'THIRD_PARTY_NOTICES.md'
     copyFileSync(join(src, license), join(folder, basename(license)))
     if (slug === remote && windows) copyFileSync(windows, join(folder, meta.assets.win32.assetName))
-    builds.push({ slug, src, channel, folder, binaryPath })
+    builds.push({ slug, src, version: meta.version, channel, folder, binaryPath })
   }
-  for (const { slug, src, channel, folder, binaryPath } of builds) {
+  for (const { slug, src, version, channel, folder, binaryPath } of builds) {
     if (commit) checkCheckout(commit)
     const signed = signMac(binaryPath, slug, identity, work)
     const options = { ...keys, metaPath: join(src, 'native-plugin.json') }
@@ -267,10 +282,15 @@ function stage({ sources, dest, keys, identity, windows, work, commit }) {
         ? islandManifest({ ...options, binaryPath, ...signed })
         : remoteManifest({ ...options, binaries })
     writeJson(join(folder, 'manifest.json'), manifest)
+    copyToMirror(folder, channel, version)
     mkdirSync(join(channel, 'latest'))
     writeJson(join(channel, 'latest', 'manifest.json'), manifest)
   }
 }
+
+// Raise the patch number and drop a build number, which Remote Desktop does not report.
+export const nextVersion = (version) =>
+  version.replace(/(\d+)(\+\d+)?$/, (_, patch) => String(Number(patch) + 1))
 
 // Build an actual second version in a private copy, with both helpers reporting the new version.
 function nextSources(work) {
@@ -285,7 +305,7 @@ function nextSources(work) {
     const metaFile = join(src, 'native-plugin.json')
     const meta = json(metaFile)
     const old = meta.version
-    meta.version = old.replace(/\d+$/, (n) => String(Number(n) + 1))
+    meta.version = nextVersion(old)
     writeJson(metaFile, meta)
     const files = slug === island ? ['Sources/Protocol.swift'] : ['Cargo.toml', 'Cargo.lock']
     for (const file of files) {
