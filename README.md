@@ -1,84 +1,86 @@
-# Yuyu Code Marketplace content
+# 鱼鱼 Code 市场内容
 
-The plugins, skills, workflows and themes in the Marketplace of [Yuyu Code](https://code.anzhiyu.com) (鱼鱼 Code), and the scripts that check and pack them. Some items are written by yuyu-works, most are kept in step with Kettu's three public repositories, and a few come from other authors.
+[English](./README.en.md) · **简体中文**
 
-Yuyu Code reads the Marketplace over a read-only API. What it serves is the data package `scripts/pack.mjs` makes from this repository.
+[鱼鱼 Code](https://code.anzhiyu.com)（Yuyu Code）市场里的插件、技能、工作流和主题，以及检查和打包它们的脚本。一部分是 yuyu-works 自己写的，大部分跟着 Kettu 的三个公开仓库同步，还有几个来自其他作者。
 
-## What is here
+鱼鱼 Code 通过只读接口读取市场。接口提供的数据包由 `scripts/pack.mjs` 从这个仓库生成。
 
-| Folder | Content | From |
+## 仓库里有什么
+
+| 文件夹 | 内容 | 来源 |
 | --- | --- | --- |
-| `plugins/` | 17 sandboxed plugins, one folder each (`plugin.json`, `sh.kettu/main.js`, `assets/icon.png`, `README.md`), and two native ones: `dynamic-island/` (Swift, macOS) and `remote-desktop/` (Rust, macOS and Windows). Tests are in `test/` and `test-support/`, the plugin API's types in `types/` | KettuAI/plugins; `session-board/`, `pelican-test/`, `image-studio/` and `delivery-team/` are by yuyu-works |
-| `skills/` | 8 skills, each a folder with a `SKILL.md` | yuyu-works |
-| `workflows/` | 20 workflows, each a folder with `workflow.yaml` and `README.md` | KettuAI/workflows, yuyu-works |
-| `themes/` | 22 themes: 12 single files (`themes/<name>.json`) and 10 with a stylesheet or images (`packages/<name>/`), with the catalog `index.json` and `scripts/build-index.mjs`, which writes it | KettuAI/themes, yuyu-works; ported palettes are credited in `themes/NOTICE.md` |
-| `community/` | Items by other authors: 2 plugins and 15 themes, each with its `LICENSE` and a `SOURCE.md` | The author each `SOURCE.md` names |
-| `locales/` | Chinese titles and descriptions of skills and themes | yuyu-works |
-| `scripts/`, `docs/` | Packing, checks and the [data package's format](docs/data-package.md) | yuyu-works |
-| `native-public/` | The README, notices, license and CI of [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) | yuyu-works |
+| `plugins/` | 17 个沙箱插件，每个一个文件夹（`plugin.json`、`sh.kettu/main.js`、`assets/icon.png`、`README.md`），另有两个原生插件：`dynamic-island/`（Swift，macOS）和 `remote-desktop/`（Rust，macOS 和 Windows）。测试在 `test/` 和 `test-support/`，插件 API 的类型在 `types/` | KettuAI/plugins；`session-board/`、`pelican-test/`、`image-studio/` 和 `delivery-team/` 是 yuyu-works 写的 |
+| `skills/` | 8 个技能，每个文件夹里有一份 `SKILL.md` | yuyu-works |
+| `workflows/` | 20 个工作流，每个文件夹里有 `workflow.yaml` 和 `README.md` | KettuAI/workflows、yuyu-works |
+| `themes/` | 22 个主题：12 个是单个文件（`themes/<name>.json`），10 个带样式表或图片（`packages/<name>/`）。目录文件 `index.json` 由 `scripts/build-index.mjs` 生成 | KettuAI/themes、yuyu-works；移植的配色在 `themes/NOTICE.md` 里注明出处 |
+| `community/` | 其他作者的条目：2 个插件和 15 个主题，各带 `LICENSE` 和 `SOURCE.md` | 各自的 `SOURCE.md` 里写明的作者 |
+| `locales/` | 技能和主题的中文标题和说明 | yuyu-works |
+| `scripts/`、`docs/` | 打包、检查和[数据包格式](docs/data-package.md) | yuyu-works |
+| `native-public/` | [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) 的 README、声明、许可证和 CI | yuyu-works |
 
-The READMEs and `.github/` folders inside `plugins/`, `workflows/` and `themes/` are upstream's, with as few changes as possible so that merging stays simple. They describe Kettu, not Yuyu Code, and GitHub runs no workflow from them because they are not at the root.
+`plugins/`、`workflows/` 和 `themes/` 里的 README 和 `.github/` 是上游的，改得越少，合并越省事。它们介绍的是 Kettu，不是鱼鱼 Code；这些 `.github/` 不在仓库根目录，GitHub 不会运行里面的工作流。README 只有文件名和上游不同：这里 `README.md` 是中文，`README.en.md` 是英文；上游的英文在 `README.md`，中文在 `README.zh-CN.md`。中英文要一起改。
 
-## Pack and check
+## 打包和检查
 
-You need Node.js 24 and a checkout of [yuyu-works/yuyu-code](https://github.com/yuyu-works/yuyu-code) with its dependencies installed (`pnpm install`). The scripts look for it in `$YUYU_CODE_DIR`, then in `../yuyu-code`.
+需要 Node.js 24，以及装好依赖（`pnpm install`）的 [yuyu-works/yuyu-code](https://github.com/yuyu-works/yuyu-code) 检出。脚本先找 `$YUYU_CODE_DIR`，再找 `../yuyu-code`。
 
 ```sh
-node scripts/pack.mjs           # check every item, write dist/marketplace.tar
-node scripts/pack.mjs --lock    # record changed items in marketplace.lock.json
-node scripts/serve.mjs          # serve the package on 127.0.0.1 to try it
+node scripts/pack.mjs           # 检查每个条目，生成 dist/marketplace.tar
+node scripts/pack.mjs --lock    # 把改过的条目记进 marketplace.lock.json
+node scripts/serve.mjs          # 在 127.0.0.1 上提供数据包，用来试
 ```
 
-The pack checks each item with the client's own publish rules, then reads the package back with the client's own API client. The same commit, client checkout and options give the same bytes. [docs/data-package.md](docs/data-package.md) describes the package, the lock file and every endpoint. See [plugin index signing](docs/data-package.md#review-and-sign-a-plugin-index) and the [shared review vectors](docs/plugin-review-v1.md) for per-version approvals.
+打包时用客户端自己的发布规则检查每个条目，再用客户端自己的 API 客户端把数据包读一遍。提交、客户端检出和选项都相同，生成的文件就逐字节相同。数据包、锁文件和各个接口见 [docs/data-package.md](docs/data-package.md)。逐个版本的审核见[插件索引签名](docs/data-package.md#review-and-sign-a-plugin-index)和[共用的审核向量](docs/plugin-review-v1.md)。
 
-Tests:
+测试：
 
 ```sh
 (cd plugins && node --test "test/*.test.mjs")
-YUYU_CODE_DIR=<client checkout> node --experimental-transform-types --test scripts/pack.test.mjs scripts/plugin-index.test.mjs scripts/themes.test.mjs
+YUYU_CODE_DIR=<客户端检出> node --experimental-transform-types --test scripts/pack.test.mjs scripts/plugin-index.test.mjs scripts/themes.test.mjs
 node --test scripts/release-native.test.mjs
 ```
 
-## Change an item
+## 修改条目
 
-- Keep a change small and in the file it belongs to, so that upstream still merges.
-- Where users see the product's name it is Yuyu Code (鱼鱼 Code). Identifiers the client parses stay as they are: `sh.kettu`, the global `kettu` in plugin scripts, `kettuTheme` and `KETTU_*` variables.
-- Raise the version of a changed item (see Versions), run `node scripts/pack.mjs --lock`, and commit the lock file with the change.
-- Never put keys, tokens, private addresses or anyone's personal details in an item, a test or a commit.
-- Commit messages are in English and follow [Conventional Commits](https://www.conventionalcommits.org), with a title of at most 50 characters and a body that says why.
+- 改动要小，写在它所属的文件里，这样还能合并上游。
+- 用户看得到的产品名写鱼鱼 Code（英文 Yuyu Code）。客户端要解析的标识保持原样：`sh.kettu`、插件脚本里的全局对象 `kettu`、`kettuTheme` 和 `KETTU_*` 变量。
+- 改了条目就提高它的版本号（见[版本](#版本)），运行 `node scripts/pack.mjs --lock`，把锁文件和改动一起提交。
+- 条目、测试和提交里不要出现密钥、令牌、私有地址或任何人的个人信息。
+- 提交说明用英文，遵循 [Conventional Commits](https://www.conventionalcommits.org)，标题最多 50 个字符，正文写明为什么改。
 
-### Our own items
+### 我们自己的条目
 
-- A skill is `skills/<name>/SKILL.md`. Its `name` is lowercase with hyphens and the same as the folder, and its `description` is in English.
-- A workflow has its English text and `locales.zh-CN` in `workflow.yaml`, and its own `LICENSE`.
-- The Chinese title and description of a skill or theme go in `locales/zh-CN.json`, under the same path as in the lock file. A description has at most 120 characters in each language.
-- Themes use format 2, with a light and a dark palette and options. After changing one, run `node themes/scripts/build-index.mjs`. A theme that needs `theme.css` or images goes in `themes/packages/<name>/` and not in `index.json`.
+- 技能是 `skills/<name>/SKILL.md`。`name` 用小写字母和连字符，和文件夹同名；`description` 用英文。
+- 工作流的英文和 `locales.zh-CN` 都写在 `workflow.yaml` 里，并自带 `LICENSE`。
+- 技能和主题的中文标题和说明写在 `locales/zh-CN.json`，路径和锁文件里的一致。每种语言的说明最多 120 个字符。
+- 主题用格式 2，带浅色、深色两套配色和选项。改完运行 `node themes/scripts/build-index.mjs`。需要 `theme.css` 或图片的主题放进 `themes/packages/<name>/`，不写进 `index.json`。
 
-### Community items
+### 社区条目
 
-- We only carry items whose license allows it. Items with no license or an unclear origin, or that use somebody else's characters, music or trademarks, are not carried, whatever license they state.
-- An item is `community/{plugins,skills,workflows,themes}/<name>/`. `LICENSE` has the full text of its license. `SOURCE.md` starts with `handle`, `author`, `license` (an SPDX name), `source`, `version` and `commit`, or `snapshot` in place of `commit` when the author published no repository, then says what was changed. For a plugin it also says what reading its code found: what it connects to, which permissions it asks for, whether it reads credentials and whether it runs code it fetches.
-- The listing names the original author as the publisher, has `official: false`, and ends its description with the author, license and source. A theme package cannot hold a license file, so the license is in the `notice` of its `theme.json`.
-- Only names that no longer fit the client are changed. Item names and authors stay as they are.
+- 只收许可证允许我们收录的条目。没有许可证、来源不清，或者用了别人的角色、音乐、商标的，不管写着什么许可证都不收。
+- 条目放在 `community/{plugins,skills,workflows,themes}/<name>/`。`LICENSE` 是许可证全文。`SOURCE.md` 开头写 `handle`、`author`、`license`（SPDX 名称）、`source`、`version` 和 `commit`，作者没有公开仓库的用 `snapshot` 代替 `commit`，接着写改了什么。插件还要写明读代码时看到了什么：它连接哪里、申请哪些权限、是否读取凭据、是否运行自己下载的代码。
+- 市场里以原作者为发布者，标为 `official: false`，说明末尾写上作者、许可证和来源。主题包里放不了许可证文件，许可证写在 `theme.json` 的 `notice` 里。
+- 只改在客户端里已经不适用的名称。条目名和作者保持原样。
 
-If you are the author of an item here and want it corrected or taken down, open an issue and we will do it.
+如果你是这里某个条目的作者，想更正或下架，提一个 issue，我们会处理。
 
-## Versions
+## 版本
 
-- A changed item has upstream's version with the patch number raised by one (1.1.1 becomes 1.1.2). Workflows and themes we did not change keep upstream's version.
-- `upstream-versions.json` holds the upstream version each changed item is based on. When upstream releases a new one, merge it, raise the patch number of that version by one and update the file.
-- Native plugins say their version in code too: Dynamic Island in `native-plugin.json` and `helperVersion` in `Sources/Protocol.swift`, Remote Desktop in `native-plugin.json`, `Cargo.toml` and `Cargo.lock`. The tests compare them.
-- After removing an item, adding it to `HELD` in `scripts/pack.mjs` or bringing it back, run `--lock` and commit the lock file. An item that left stays under `retired`, so it gets the same id if it comes back. Do not delete that history or give an old path to a new item.
+- 改过的条目，版本号是上游版本的修订号加一（1.1.1 变成 1.1.2）。没改过的工作流和主题沿用上游的版本号。
+- `upstream-versions.json` 记着每个改过的条目基于上游的哪个版本。上游发了新版，就合并进来，把新版本的修订号加一，再更新这个文件。
+- 原生插件在代码里也写了版本：灵动岛在 `native-plugin.json` 和 `Sources/Protocol.swift` 的 `helperVersion`，远程桌面在 `native-plugin.json`、`Cargo.toml` 和 `Cargo.lock`。测试会核对它们是否一致。
+- 删掉条目、把它加进 `scripts/pack.mjs` 的 `HELD`，或者把它放回来以后，运行 `--lock` 并提交锁文件。离开的条目留在 `retired` 下面，放回来时还用原来的 id。不要删这段历史，也不要把旧路径给新条目用。
 
-## Sync with upstream
+## 和上游同步
 
-| Folder | Upstream | Branch | Last commit merged |
+| 文件夹 | 上游 | 分支 | 最后合并的提交 |
 | --- | --- | --- | --- |
-| `plugins/` | https://github.com/KettuAI/plugins | `main` | `d737b7d`, 2026-12-17 |
-| `workflows/` | https://github.com/KettuAI/workflows | `main` | `e296ce9`, 2026-12-13 |
-| `themes/` | https://github.com/KettuAI/themes | `main` | `0499ad1`, 2026-12-13 |
+| `plugins/` | https://github.com/KettuAI/plugins | `main` | `d737b7d`，2026-12-17 |
+| `workflows/` | https://github.com/KettuAI/workflows | `main` | `e296ce9`，2026-12-13 |
+| `themes/` | https://github.com/KettuAI/themes | `main` | `0499ad1`，2026-12-13 |
 
-Upstream's history is part of this repository's, so Git finds what was merged last. Our changes up to the first public commit are in that one commit. Add the remotes to a new clone, for fetching only:
+上游的历史是这个仓库历史的一部分，所以 Git 能找到上次合并到哪里。第一个公开提交以前我们的改动，都在那一个提交里。新克隆的仓库先加上这几个远端，只用来拉取：
 
 ```sh
 for r in plugins workflows themes; do
@@ -88,24 +90,27 @@ for r in plugins workflows themes; do
 done
 ```
 
-Then, for plugins as an example:
+然后，以插件为例：
 
 ```sh
 git fetch upstream-plugins
 git log --oneline "$(git merge-base HEAD upstream-plugins/main)"..upstream-plugins/main
-git switch -c sync/<date>-plugins
-git merge -X subtree=plugins upstream-plugins/main
+git switch -c sync/<日期>-plugins
+git merge --no-commit -X subtree=plugins upstream-plugins/main
+scripts/merge-readmes.sh plugins
 ```
 
-A sync has to reach `main` as a merge commit. Squashing or rebasing it loses the point Git merges from next time. Update the table above with it.
+`merge-readmes.sh` 把上游的 `README.md` 合进我们的 `README.en.md`，把它的 `README.zh-CN.md` 合进我们的 `README.md`。再解决剩下的冲突，运行 `git commit`。
 
-GitHub Bot is our own version for now: it can sign in as your own GitHub App, and needs settings upstream has since dropped. When a sync touches it, keep ours.
+同步必须以合并提交进 `main`。压缩或变基会丢掉 Git 下次合并的起点。同步时一起更新上面的表格，中英文两份都要改。
 
-## Native plugins
+GitHub Bot 目前是我们自己的版本：它可以用你自己的 GitHub App 登录，需要的几项设置上游后来去掉了。同步碰到它时，保留我们的。
 
-Dynamic Island and Remote Desktop are not in the data package. Yuyu Code downloads their binaries from a signed channel and checks them against keys it ships with. Their source is also exported to [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) with each release, by `scripts/export-native.mjs`.
+## 原生插件
 
-Dynamic Island needs macOS, Node.js 22 and the Xcode command line tools. Remote Desktop also needs stable Rust, on Windows the MSVC build tools, and for a universal macOS binary both targets (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`).
+灵动岛和远程桌面不在数据包里。鱼鱼 Code 从签过名的频道下载它们的二进制，再用自带的公钥核对。每次发布时，`scripts/export-native.mjs` 也把源码导出到 [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins)。
+
+灵动岛需要 macOS、Node.js 22 和 Xcode 命令行工具。远程桌面还需要 Rust stable，在 Windows 上需要 MSVC 生成工具，编 macOS 的通用二进制要装两个目标（`rustup target add aarch64-apple-darwin x86_64-apple-darwin`）。
 
 ```sh
 cd plugins
@@ -119,16 +124,16 @@ KETTU_RD_BIN=release/yuyu-remote-desktop \
   node --test test/remote-desktop.test.mjs test/remote-desktop-notices.test.mjs
 ```
 
-The workflow `native-plugins.yml` does the same on GitHub's runners. It only starts by hand, builds one target at a time (`dynamic-island-mac`, `remote-desktop-mac` or `remote-desktop-win-x64`), uses no secrets and publishes nothing. The unsigned binary and its `SHA256SUMS` are kept for a day as the run's artifact, for testing only.
+工作流 `native-plugins.yml` 在 GitHub 的机器上做同样的事。它只能手动启动，一次编一个目标（`dynamic-island-mac`、`remote-desktop-mac` 或 `remote-desktop-win-x64`），不用任何密钥，也不发布。没签名的二进制和它的 `SHA256SUMS` 作为这次运行的产物保留一天，只供测试。
 
-`node scripts/release-native.mjs --dry-run --out <new folder>` goes through a release's steps on a Mac with ad hoc signing and a throwaway key. Maintainers make the real releases.
+`node scripts/release-native.mjs --dry-run --out <新文件夹>` 在 Mac 上用 ad hoc 签名和一次性密钥把发布步骤走一遍。正式发布由维护者来做。
 
-After changing `Cargo.lock`, write the third-party notices again with `node plugins/remote-desktop/scripts/third-party-notices.mjs`; a test fails otherwise.
+改了 `Cargo.lock` 以后，用 `node plugins/remote-desktop/scripts/third-party-notices.mjs` 重新生成第三方声明，否则有一项测试会失败。
 
-## License
+## 许可证
 
-There is no single license for the whole repository. [LICENSE.md](LICENSE.md) says which one covers which folder: MIT for most of it, AGPL-3.0-only for the two native plugins, and each community item under its own. The Yuyu Code name, logo and mascot are not licensed.
+整个仓库没有统一的许可证。[LICENSE.md](LICENSE.md) 写明哪个文件夹用哪一种：大部分是 MIT，两个原生插件是 AGPL-3.0-only，社区条目各用各的。鱼鱼 Code 的名称、标识和吉祥物不在许可范围内。
 
-## Issues
+## 反馈
 
-Bugs in an item and ideas for new ones are welcome as issues. Report a security problem privately, through "Report a vulnerability" on the Security tab.
+条目里的错误和新条目的想法，欢迎提 issue。安全问题请私下报告，在 Security 标签页点「Report a vulnerability」。

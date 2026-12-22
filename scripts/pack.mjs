@@ -633,7 +633,7 @@ function reconcile(entries, lock) {
     if (!semver.gt(entry.authored, locked.version)) {
       fail(
         entry.key,
-        `changed since ${locked.version} was locked, but its version is ${entry.authored}; raise the version in ${where} (see "Versions" in README.md)`,
+        `changed since ${locked.version} was locked, but its version is ${entry.authored}; raise the version in ${where} (see "Versions" in README.en.md)`,
       )
       continue
     }

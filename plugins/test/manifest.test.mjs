@@ -63,7 +63,7 @@ const ALLOWED_CATEGORIES = new Set(['bots', 'development', 'notifications', 'des
 test('the folders are the plugins the README lists', () => {
   const folders = readdirSync(ROOT).filter((name) => existsSync(path.join(ROOT, name, 'plugin.json')))
   assert.deepEqual(folders.sort(), [...NAMES, ...DECLARATIVE].sort())
-  for (const file of ['README.md', 'README.zh-CN.md']) {
+  for (const file of ['README.md', 'README.en.md']) {
     const readme = readFileSync(path.join(ROOT, file), 'utf8')
     for (const name of [...NAMES, ...DECLARATIVE]) assert.ok(readme.includes(`(${name}/README.md)`), `${file}: ${name}`)
     for (const nativeName of ['dynamic-island', 'remote-desktop']) {
