@@ -24,7 +24,7 @@
 
 <p>
   <a href="#内置与社区主题"><b>浏览主题</b></a> ·
-  <a href="#投稿新主题">制作与投稿</a> ·
+  <a href="#制作新主题">制作主题</a> ·
   <a href="https://github.com/KettuAI/Kettu">桌面端</a> ·
   <a href="https://www.kettu.sh/zh-CN/">官网</a> ·
   <a href="https://www.kettu.sh/zh-CN/docs/">文档</a> ·
@@ -54,17 +54,17 @@
 
 Paper 是 Kettu 经典的暖纸色调主题（正文与标题采用 Source Serif 4，界面采用 Inter）；其余主题均忠实保留原色板配色，并对对比度低于 4.5:1 的文字色做同色相明暗微调以确保清晰可读（Solarized 默认保留原始正文色调，因此 Kettu 会在卡片上标注对比度提示，同时提供 **增强正文对比度** 开关以便一键达到 WCAG AA 标准）。
 
-<a id="投稿新主题"></a>
+<a id="制作新主题"></a>
 
-## 制作与投稿新主题
+## 制作新主题
 
 1. 在 Kettu 中打开 **设置 › 外观**，点击任意主题菜单中的 **导出…**，导出完整的颜色变量模板。
 2. 修改 `name`、`author`、`version`、`license`、`source` 及浅/深色配色，并在各变体的 `code` 字段中指定对应的 [Shiki 代码高亮主题](https://shiki.style/themes)。
 3. 使用 **从文件安装…** 在本地试装检查（对比度不足 4.5:1 的色值会在卡片上提示）。
-4. 将文件保存到 `themes/<id>.json`（`id` 为小写 ASCII 字母、数字与短横线，如 `Rosé Pine` 对应 `rose-pine`）。
-5. 使用 Node.js 22+ 运行 `node scripts/build-index.mjs` 校验格式并更新 `index.json`，随后将主题文件与 `index.json` 一并提交 Pull Request。
+4. 在你自己的 GitHub 仓库里保存为 `theme.json`。
+5. 从你自己的 GitHub 仓库发布：在 Kettu 里打开**市场 › 发布**，选 **GitHub 仓库**，填上地址。本仓库不接收新主题，也不接收外部 Pull Request，详见[参与说明](./CONTRIBUTING.zh-CN.md)。
 
-所有投稿主题需采用允许使用与分发的开源许可证，并在 `author` 与 `source` 中标明原作者。更新主题时请递增 `version`，以便 Kettu 向已安装用户推送更新。
+你发布的主题需采用允许使用与分发的开源许可证，并在 `author` 与 `source` 中标明配色原作者。更新主题时请递增 `version`，以便 Kettu 向已安装用户推送更新。
 
 ## 主题格式说明
 
@@ -117,7 +117,7 @@ Paper 是 Kettu 经典的暖纸色调主题（正文与标题采用 Source Serif
 
 ## 社区与参与贡献
 
-- **问题与投稿**：欢迎用任意语言提交 [Issue](https://github.com/KettuAI/themes/issues/new) 或 Pull Request。
+- **问题与建议**：欢迎用任意语言提交 [Issue](https://github.com/KettuAI/themes/issues/new)。本仓库不接收外部 Pull Request，详见[参与说明](./CONTRIBUTING.zh-CN.md)。
 - **用户交流群**：加入 [Discord（`kettu.sh/discord`）](https://kettu.sh/discord)、[Telegram 群（`@KettuAI`）](https://t.me/KettuAI)，或访问 [kettu.sh/zh-CN/community](https://www.kettu.sh/zh-CN/community/) 获取最新微信交流群二维码。
 
 ## 许可证

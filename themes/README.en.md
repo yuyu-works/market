@@ -18,13 +18,13 @@
 <h3>Curated color palettes for your Kettu workbench.</h3>
 
 <p>
-  Official and community color themes for <b>Kettu</b> — install in one click from<br>
+  Official color themes for <b>Kettu</b> — install in one click from<br>
   <b>Settings › Appearance › Browse themes</b>, with matched Shiki syntax themes.
 </p>
 
 <p>
   <a href="#themes"><b>Browse Themes</b></a> ·
-  <a href="#adding-a-theme">Add a Theme</a> ·
+  <a href="#making-a-theme">Make a Theme</a> ·
   <a href="https://github.com/KettuAI/Kettu">Desktop App</a> ·
   <a href="https://www.kettu.sh">Website</a> ·
   <a href="https://www.kettu.sh/docs/">Docs</a> ·
@@ -54,17 +54,17 @@ Color themes for [Kettu](https://github.com/KettuAI/Kettu). Kettu lists every th
 
 Paper is Kettu's former built-in look: warm paper tones with Source Serif 4 for prose and headings and Inter for the interface. The others each preserve their palette's published colors. Where a token is too faint for text on its own surfaces (under 4.5:1 contrast), the theme uses a lighter or darker shade of the same hue for text. Solarized keeps its original body text tone by default (so Kettu marks its tile with a contrast warning) and provides a **Higher text contrast** toggle to reach WCAG AA contrast while keeping Solarized hues.
 
-<a id="adding-a-theme"></a>
+<a id="making-a-theme"></a>
 
-## Adding a Theme
+## Making a Theme
 
 1. In Kettu, open **Settings › Appearance** and choose **Export…** from a theme's menu. The exported file sets every color token Kettu uses.
 2. Update `name`, `author`, `version`, `license`, `source`, and the colors of both variants. Each variant's `code` field names a [Shiki theme](https://shiki.style/themes) for syntax highlighting.
 3. Test locally with **Install from file…**. Any text color below 4.5:1 contrast is flagged on the theme's tile.
-4. Save it in `themes/` as `<id>.json`. The id uses lowercase ASCII letters, digits, and dashes (for example, `Rosé Pine` → `rose-pine`).
-5. Run `node scripts/build-index.mjs` (Node.js 22+) to validate, format, and regenerate `index.json`, then open a pull request with both files.
+4. Save it as `theme.json` in a GitHub repository of your own.
+5. Publish it from your own GitHub repository: in Kettu, open **Marketplace › Publish**, choose **GitHub repo** and enter the address. This repository does not take new themes or outside pull requests; see [Contributing](./CONTRIBUTING.md).
 
-Every theme must carry a license permitting use and redistribution and credit the palette's author in `author` and `source`. Bump `version` when updating a theme so Kettu offers the update to installed users.
+A theme you publish must carry a license permitting use and redistribution and credit the palette's author in `author` and `source`. Bump `version` when updating it so Kettu offers the update to installed users.
 
 ## Theme Format
 
@@ -117,7 +117,7 @@ Every theme must carry a license permitting use and redistribution and credit th
 
 ## Community & Contributing
 
-- **Issues & PRs**: Open an [issue](https://github.com/KettuAI/themes/issues/new) or pull request in any language.
+- **Issues**: Report a problem or suggest an idea in an [issue](https://github.com/KettuAI/themes/issues/new), in any language. This repository does not take outside pull requests; see [Contributing](./CONTRIBUTING.md).
 - **Community**: Join [Discord (`kettu.sh/discord`)](https://kettu.sh/discord), the [Telegram group (`@KettuAI`)](https://t.me/KettuAI), or get the latest WeChat group QR code at [kettu.sh/community](https://www.kettu.sh/community/).
 
 ## License

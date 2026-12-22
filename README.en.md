@@ -79,7 +79,7 @@ If you are the author of an item here and want it corrected or taken down, open 
 | --- | --- | --- | --- |
 | `plugins/` | https://github.com/KettuAI/plugins | `main` | `c13e750`, 2026-12-22 |
 | `workflows/` | https://github.com/KettuAI/workflows | `main` | `3f10924`, 2026-12-22 |
-| `themes/` | https://github.com/KettuAI/themes | `main` | `0499ad1`, 2026-12-13 |
+| `themes/` | https://github.com/KettuAI/themes | `main` | `d2eef47`, 2026-12-22 |
 
 Upstream's history is part of this repository's, so Git finds what was merged last. Our changes up to the first public commit are in that one commit. Add the remotes to a new clone, for fetching only:
 
