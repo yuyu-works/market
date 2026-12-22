@@ -1,29 +1,94 @@
 //! Which events a viewer's keys, clicks and text become on macOS.
+//!
+//! Windows works out a shortcut from the keys that are down. macOS reads it from the flags of each
+//! event, and takes the flags of the last event posted, by anyone, for the modifiers still held. So
+//! a shortcut presses its modifiers and lets go of them like a keyboard, and every event names what
+//! is held at that moment, even when that is nothing.
 
 #![allow(dead_code)]
 
-use crate::keymap::{macos_modifier_flags, w3c_code_to_macos_keycode};
+use crate::input_tracker::{InputTracker, KeyEvent, KeyLayout};
+use crate::keymap::{
+    macos_key_flags, macos_modifier_family, w3c_code_to_macos_keycode, MAC_COMMAND_LEFT,
+    MAC_COMMAND_RIGHT, MAC_CONTROL_LEFT, MAC_OPTION_LEFT, MAC_SHIFT_LEFT,
+};
 use rd_protocol::{KeyAction, ModifierKey, MouseButton, MouseButtonAction};
+
+/// The keys of macOS, by `CGKeyCode`.
+#[derive(Debug)]
+pub struct MacKeys;
+
+impl KeyLayout for MacKeys {
+    type Key = u16;
+
+    const SHORTCUT: ModifierKey = ModifierKey::Meta;
+
+    fn resolve(
+        code: &str,
+        modifiers: &[ModifierKey],
+        map_primary_modifier: bool,
+        shortcut_held: bool,
+    ) -> Option<u16> {
+        if map_primary_modifier && !shortcut_held && !modifiers.contains(&ModifierKey::Meta) {
+            match code {
+                "ControlLeft" => return Some(MAC_COMMAND_LEFT),
+                "ControlRight" => return Some(MAC_COMMAND_RIGHT),
+                _ => {}
+            }
+        }
+        w3c_code_to_macos_keycode(code)
+    }
+
+    fn modifier(modifier: ModifierKey, map_primary_modifier: bool, shortcut_held: bool) -> u16 {
+        match modifier {
+            ModifierKey::Meta => MAC_COMMAND_LEFT,
+            ModifierKey::Primary if map_primary_modifier => MAC_COMMAND_LEFT,
+            ModifierKey::Ctrl if map_primary_modifier && !shortcut_held => MAC_COMMAND_LEFT,
+            ModifierKey::Primary | ModifierKey::Ctrl => MAC_CONTROL_LEFT,
+            ModifierKey::Alt => MAC_OPTION_LEFT,
+            ModifierKey::Shift => MAC_SHIFT_LEFT,
+        }
+    }
+
+    fn modifiers(modifiers: &[ModifierKey], map_primary_modifier: bool) -> Vec<u16> {
+        let shortcut_held = modifiers.contains(&ModifierKey::Meta);
+        let mut keys = Vec::with_capacity(modifiers.len());
+        for &modifier in modifiers {
+            let key = Self::modifier(modifier, map_primary_modifier, shortcut_held);
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        keys
+    }
+
+    fn family(key: u16) -> Option<ModifierKey> {
+        macos_modifier_family(key)
+    }
+}
 
 /// One key event to post, with the `CGEventFlags` it carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MacKeyEvent {
     pub keycode: u16,
     pub is_up: bool,
-    pub flags: Option<u64>,
+    pub flags: u64,
 }
 
 /// The flags a click or a text carries, with the keys to post before and after it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MacPlan {
     pub before: Vec<MacKeyEvent>,
-    pub flags: Option<u64>,
+    pub flags: u64,
     pub after: Vec<MacKeyEvent>,
 }
 
+/// What remote viewers hold on this Mac.
 #[derive(Debug, Default)]
 pub struct MacInput {
-    held_button: Option<MouseButton>,
+    tracker: InputTracker<MacKeys>,
+    /// The modifier keys that are down after the events planned so far.
+    modifiers: Vec<u16>,
 }
 
 impl MacInput {
@@ -34,20 +99,10 @@ impl MacInput {
         modifiers: &[ModifierKey],
         map_primary_modifier: bool,
     ) -> Vec<MacKeyEvent> {
-        let Some(keycode) = w3c_code_to_macos_keycode(code) else {
-            return Vec::new();
-        };
-        let flags = flags_of(modifiers, map_primary_modifier);
-        let event = |is_up| MacKeyEvent {
-            keycode,
-            is_up,
-            flags,
-        };
-        match action {
-            KeyAction::Down => vec![event(false)],
-            KeyAction::Up => vec![event(true)],
-            KeyAction::Press => vec![event(false), event(true)],
-        }
+        let events = self
+            .tracker
+            .plan_key(code, action, modifiers, map_primary_modifier);
+        self.with_flags(events)
     }
 
     pub fn mouse_button(
@@ -57,36 +112,63 @@ impl MacInput {
         modifiers: &[ModifierKey],
         map_primary_modifier: bool,
     ) -> MacPlan {
-        match action {
-            MouseButtonAction::Down => self.held_button = Some(button),
-            _ if self.held_button == Some(button) => self.held_button = None,
-            _ => {}
-        }
+        let plan = self
+            .tracker
+            .plan_mouse_button(button, action, modifiers, map_primary_modifier);
+        let before = self.with_flags(plan.pre_keys);
+        let flags = self.held_flags();
+        let after = self.with_flags(plan.post_keys);
         MacPlan {
-            flags: flags_of(modifiers, map_primary_modifier),
-            ..MacPlan::default()
+            before,
+            flags,
+            after,
         }
     }
 
     pub fn text(&mut self) -> MacPlan {
-        MacPlan::default()
+        let events = self.tracker.plan_before_text();
+        MacPlan {
+            before: self.with_flags(events),
+            flags: self.held_flags(),
+            after: Vec::new(),
+        }
     }
 
     /// The button a pointer move drags with.
     pub fn held_button(&self) -> Option<MouseButton> {
-        self.held_button
+        self.tracker.held_mouse_button()
     }
 
     /// The key events that let go of every key, and the mouse buttons to let go of.
     pub fn release_all(&mut self) -> (Vec<MacKeyEvent>, Vec<MouseButton>) {
-        (Vec::new(), Vec::new())
+        let plan = self.tracker.release_all();
+        (self.with_flags(plan.key_ups), plan.mouse_ups)
     }
-}
 
-fn flags_of(modifiers: &[ModifierKey], map_primary_modifier: bool) -> Option<u64> {
-    match macos_modifier_flags(modifiers, map_primary_modifier) {
-        0 => None,
-        flags => Some(flags),
+    fn with_flags(&mut self, events: Vec<KeyEvent<u16>>) -> Vec<MacKeyEvent> {
+        let mut planned = Vec::with_capacity(events.len());
+        for KeyEvent { spec, is_up } in events {
+            if macos_modifier_family(spec).is_some() {
+                self.modifiers.retain(|&held| held != spec);
+                if !is_up {
+                    self.modifiers.push(spec);
+                }
+            }
+            // A key brings its marks on the way down only, or fn would stay held after an arrow.
+            let own = if is_up { 0 } else { macos_key_flags(spec) };
+            planned.push(MacKeyEvent {
+                keycode: spec,
+                is_up,
+                flags: self.held_flags() | own,
+            });
+        }
+        planned
+    }
+
+    fn held_flags(&self) -> u64 {
+        self.modifiers
+            .iter()
+            .fold(0, |flags, &key| flags | macos_key_flags(key))
     }
 }
 

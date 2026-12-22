@@ -52,6 +52,8 @@ impl PlatformBackend for StubBackend {
         None
     }
 
+    fn release_all_inputs(&self) {}
+
     fn inject_input(
         &self,
         _display_id: u32,

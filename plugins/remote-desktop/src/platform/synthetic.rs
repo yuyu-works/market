@@ -180,6 +180,8 @@ impl PlatformBackend for SyntheticTestBackend {
         Some((x, y, true, CursorShape::Arrow))
     }
 
+    fn release_all_inputs(&self) {}
+
     fn inject_input(
         &self,
         _display_id: u32,

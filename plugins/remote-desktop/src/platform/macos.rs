@@ -169,8 +169,8 @@ extern "C" {
         norm_x: f64,
         norm_y: f64,
     ) -> bool;
-    fn kettu_rd_macos_key(keycode: u16, action: u8, modifier_flags: u64) -> bool;
-    fn kettu_rd_macos_text(utf16_ptr: *const u16, utf16_len: usize) -> bool;
+    fn kettu_rd_macos_key(keycode: u16, is_down: bool, modifier_flags: u64) -> bool;
+    fn kettu_rd_macos_text(utf16_ptr: *const u16, utf16_len: usize, modifier_flags: u64) -> bool;
 }
 
 /// Initializes AppKit accessory activation policy and captures `CFRunLoopGetMain()` on the OS main thread.
@@ -824,8 +824,7 @@ fn button_index(button: MouseButton) -> u8 {
 
 fn post_keys(events: &[MacKeyEvent]) {
     for event in events {
-        let flags = event.flags.unwrap_or(0);
-        unsafe { kettu_rd_macos_key(event.keycode, u8::from(event.is_up), flags) };
+        unsafe { kettu_rd_macos_key(event.keycode, !event.is_up, event.flags) };
     }
 }
 
@@ -1005,6 +1004,17 @@ impl PlatformBackend for MacOsBackend {
         query_macos_cursor(display_id)
     }
 
+    fn release_all_inputs(&self) {
+        let (keys, buttons) = self.input().release_all();
+        post_keys(&keys);
+        for button in buttons {
+            // Up, where the pointer is.
+            unsafe {
+                kettu_rd_macos_mouse_button(0, button_index(button), 1, false, 0.0, 0.0, 0);
+            }
+        }
+    }
+
     fn inject_input(
         &self,
         display_id: u32,
@@ -1061,11 +1071,17 @@ impl PlatformBackend for MacOsBackend {
                 let has_pos = x.is_some() && y.is_some();
                 let nx = x.unwrap_or(0.0).clamp(0.0, 1.0);
                 let ny = y.unwrap_or(0.0).clamp(0.0, 1.0);
-                let btn_u8 = button_index(*button);
-                let flags = plan.flags.unwrap_or(0);
                 post_keys(&plan.before);
                 let _ = unsafe {
-                    kettu_rd_macos_mouse_button(display_id, btn_u8, act_u8, has_pos, nx, ny, flags)
+                    kettu_rd_macos_mouse_button(
+                        display_id,
+                        button_index(*button),
+                        act_u8,
+                        has_pos,
+                        nx,
+                        ny,
+                        plan.flags,
+                    )
                 };
                 post_keys(&plan.after);
                 InputResult::Ok(None)
@@ -1098,7 +1114,9 @@ impl PlatformBackend for MacOsBackend {
             RemoteDesktopInputEvent::Text { text } => {
                 let utf16: Vec<u16> = text.encode_utf16().collect();
                 if !utf16.is_empty() {
-                    let _ = unsafe { kettu_rd_macos_text(utf16.as_ptr(), utf16.len()) };
+                    let plan = self.input().text();
+                    post_keys(&plan.before);
+                    let _ = unsafe { kettu_rd_macos_text(utf16.as_ptr(), utf16.len(), plan.flags) };
                 }
                 InputResult::Ok(None)
             }
