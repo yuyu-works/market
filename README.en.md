@@ -1,5 +1,7 @@
 # Yuyu Code Marketplace content
 
+**English** · [简体中文](./README.md)
+
 The plugins, skills, workflows and themes in the Marketplace of [Yuyu Code](https://code.anzhiyu.com) (鱼鱼 Code), and the scripts that check and pack them. Some items are written by yuyu-works, most are kept in step with Kettu's three public repositories, and a few come from other authors.
 
 Yuyu Code reads the Marketplace over a read-only API. What it serves is the data package `scripts/pack.mjs` makes from this repository.
@@ -17,7 +19,7 @@ Yuyu Code reads the Marketplace over a read-only API. What it serves is the data
 | `scripts/`, `docs/` | Packing, checks and the [data package's format](docs/data-package.md) | yuyu-works |
 | `native-public/` | The README, notices, license and CI of [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) | yuyu-works |
 
-The READMEs and `.github/` folders inside `plugins/`, `workflows/` and `themes/` are upstream's, with as few changes as possible so that merging stays simple. They describe Kettu, not Yuyu Code, and GitHub runs no workflow from them because they are not at the root.
+The READMEs and `.github/` folders inside `plugins/`, `workflows/` and `themes/` are upstream's, with as few changes as possible so that merging stays simple. They describe Kettu, not Yuyu Code, and GitHub runs no workflow from them because they are not at the root. Only the file names of the READMEs differ: here `README.md` is Chinese and `README.en.md` English, while upstream has English in `README.md` and Chinese in `README.zh-CN.md`. Change both languages together.
 
 ## Pack and check
 
@@ -94,10 +96,13 @@ Then, for plugins as an example:
 git fetch upstream-plugins
 git log --oneline "$(git merge-base HEAD upstream-plugins/main)"..upstream-plugins/main
 git switch -c sync/<date>-plugins
-git merge -X subtree=plugins upstream-plugins/main
+git merge --no-commit -X subtree=plugins upstream-plugins/main
+scripts/merge-readmes.sh plugins
 ```
 
-A sync has to reach `main` as a merge commit. Squashing or rebasing it loses the point Git merges from next time. Update the table above with it.
+`merge-readmes.sh` merges upstream's `README.md` into our `README.en.md` and its `README.zh-CN.md` into our `README.md`. Then resolve what is left and run `git commit`.
+
+A sync has to reach `main` as a merge commit. Squashing or rebasing it loses the point Git merges from next time. Update the table above with it, in both READMEs.
 
 GitHub Bot is our own version for now: it can sign in as your own GitHub App, and needs settings upstream has since dropped. When a sync touches it, keep ours.
 

@@ -31,7 +31,7 @@
   <a href="https://kettu.sh/discord">Discord</a> ·
   <a href="https://t.me/KettuAI">Telegram 群</a> ·
   <a href="https://www.kettu.sh/zh-CN/community/">交流群</a> ·
-  <a href="./README.md">English</a>
+  <a href="./README.en.md">English</a>
 </p>
 
 </div>
