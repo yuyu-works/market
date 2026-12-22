@@ -67,10 +67,10 @@
 
 ## 编写新工作流
 
-1. 在仓库根目录创建小写短横线命名的文件夹（如 `my-workflow/`），内含 `workflow.yaml` 与简短的纯文本 `README.md`（商店详情页按纯文本展示，目录内的 README 请不要使用 Markdown 语法）。
+1. 在你自己的仓库里创建小写短横线命名的文件夹（如 `my-workflow/`），内含 `workflow.yaml` 与简短的纯文本 `README.md`（商店详情页按纯文本展示，目录内的 README 请不要使用 Markdown 语法）。
 2. 按 Kettu 工作流格式编写 `workflow.yaml`：包含 `format: 1`、英文 `name` 与 `description`、`locales` 多语言翻译，以及按顺序排列的 `steps`（每步定义 `id`、`name`、`prompt`、`by: agent` 或 `by: you`、交付物类型 `document`/`outcome`/`note`，以及流向后续步骤或 `end: done` / `end: dropped` 的 `outcomes`）。请勿硬编码具体的 Agent、Harness 或模型名。
-3. 在 Kettu 应用内让 Agent 对目录运行 `marketplace_check`，或通过 **Marketplace › Published › Publish › From a folder** 检查所有字段。
-4. 提交 Pull Request。
+3. 在 Kettu 应用内让 Agent 对目录运行 `marketplace_check`，或在**市场 › 发布**里选这个文件夹，提交前会先检查所有字段。
+4. 从你自己的 GitHub 仓库发布：在 Kettu 里打开**市场 › 发布**，选 **GitHub 仓库**，填上地址。本仓库不接收新工作流，也不接收外部 Pull Request，详见[参与说明](./CONTRIBUTING.zh-CN.md)。
 
 ## 开源生态
 
@@ -86,7 +86,7 @@
 
 ## 社区与参与贡献
 
-- **问题与投稿**：欢迎用任意语言提交 [Issue](https://github.com/KettuAI/workflows/issues/new) 或 Pull Request。
+- **问题与建议**：欢迎用任意语言提交 [Issue](https://github.com/KettuAI/workflows/issues/new)。本仓库不接收外部 Pull Request，详见[参与说明](./CONTRIBUTING.zh-CN.md)。
 - **用户交流群**：加入 [Discord（`kettu.sh/discord`）](https://kettu.sh/discord)、[Telegram 群（`@KettuAI`）](https://t.me/KettuAI)，或访问 [kettu.sh/zh-CN/community](https://www.kettu.sh/zh-CN/community/) 获取最新微信交流群二维码。
 
 ## 许可证

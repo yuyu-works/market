@@ -78,7 +78,7 @@ node --test scripts/release-native.test.mjs
 | 文件夹 | 上游 | 分支 | 最后合并的提交 |
 | --- | --- | --- | --- |
 | `plugins/` | https://github.com/KettuAI/plugins | `main` | `c13e750`，2026-12-22 |
-| `workflows/` | https://github.com/KettuAI/workflows | `main` | `e296ce9`，2026-12-13 |
+| `workflows/` | https://github.com/KettuAI/workflows | `main` | `3f10924`，2026-12-22 |
 | `themes/` | https://github.com/KettuAI/themes | `main` | `0499ad1`，2026-12-13 |
 
 上游的历史是这个仓库历史的一部分，所以 Git 能找到上次合并到哪里。第一个公开提交以前我们的改动，都在那一个提交里。新克隆的仓库先加上这几个远端，只用来拉取：
