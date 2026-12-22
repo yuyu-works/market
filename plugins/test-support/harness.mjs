@@ -169,6 +169,50 @@ function customOrigin(raw) {
   }
 }
 
+// The host's own limits on a plugin's storage and managed jobs.
+const STORAGE_MAX_BYTES = 256 * 1024
+const STORAGE_MAX_KEYS = 1000
+const JOBS_QUEUED = 8
+const JOBS_PER_WINDOW = 10
+const JOBS_WINDOW_MS = 10 * 60_000
+const JOBS_LIST_MAX = 50
+
+/** The request fields an operation's parameters take, each with its rule. */
+function requestFields(value, out = new Map()) {
+  if (Array.isArray(value)) for (const item of value) requestFields(item, out)
+  else if (value && typeof value === 'object') {
+    if (typeof value.from === 'string') {
+      if (value.from.startsWith('request.')) out.set(value.from.slice('request.'.length), value)
+    } else for (const item of Object.values(value)) requestFields(item, out)
+  }
+  return out
+}
+
+function checkJobRequest(operation, request) {
+  const refuse = (message) => {
+    throw apiError('invalid_params', message)
+  }
+  if (typeof request !== 'object' || request === null || Array.isArray(request)) refuse('request must be an object')
+  const fields = requestFields(operation.parameters)
+  for (const key of Object.keys(request)) if (!fields.has(key)) refuse(`Undeclared request field "${key}"`)
+  for (const [key, rule] of fields) {
+    const value = request[key]
+    if (value === undefined) {
+      if (!rule.optional && rule.default === undefined) refuse(`Missing required request field "${key}"`)
+    } else if (rule.enum) {
+      if (!rule.enum.includes(value)) refuse(`Field "${key}" is not one of the allowed values`)
+    } else if (rule.minimum !== undefined || rule.maximum !== undefined) {
+      if (typeof value !== 'number' || value < (rule.minimum ?? value) || value > (rule.maximum ?? value)) {
+        refuse(`Field "${key}" is out of range`)
+      }
+    } else {
+      // eslint-disable-next-line no-control-regex
+      if (typeof value !== 'string' || /[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)) refuse(`Field "${key}" is not plain text`)
+      if (value.length > (rule.maxLength ?? 8000)) refuse(`Field "${key}" is too long`)
+    }
+  }
+}
+
 /**
  * Loads `<root>/<name>/<script>` as the manifest names it.
  *
@@ -177,6 +221,7 @@ function customOrigin(raw) {
  * `network.fetch` and `network.download` with `{ status, headers?, body }` (an object body is sent
  * as JSON, a Buffer as its bytes; a download's request has `download: true`), and options.answer
  * answers `requests.answer`. options.sessions answers `sessions.list` with the sessions, newest first.
+ * options.storage and options.jobs start the plugin with what an earlier run left, as a restart does.
  */
 export function loadPlugin(name, options = {}) {
   const dir = path.join(ROOT, name)
@@ -189,7 +234,9 @@ export function loadPlugin(name, options = {}) {
   const grantedPermissions = [...permissions, ...(options.grantedPlatformPermissions ?? platformPermissions)]
   const capabilities =
     options.capabilities ??
-    (yuyu?.platform === 2 ? ['yuyu.manifest@1', 'yuyu.pages@1', 'yuyu.profiles@1'] : ['yuyu.manifest@1'])
+    (yuyu?.platform === 2
+      ? ['yuyu.manifest@1', 'yuyu.pages@1', 'yuyu.profiles@1', 'yuyu.jobs@1']
+      : ['yuyu.manifest@1'])
   const platforms = options.platforms ?? [1, 2]
   const domains = permissions.filter((p) => p.startsWith('network:')).map((p) => p.slice(8))
   const hasCustomNetwork = permissions.includes('network.custom')
@@ -207,7 +254,13 @@ export function loadPlugin(name, options = {}) {
   const profileManageRequests = []
   const pageInvalidations = []
   let nextPendingId = 1
-  const storage = new Map()
+  // Managed jobs, oldest first, as the host keeps them: a test moves one on with `moveJob`.
+  const jobs = json(options.jobs ?? [])
+  const jobRequests = []
+  const jobRefusals = []
+  let liveActions = 0
+  const storage = new Map(options.storage)
+  let storageUnreadable = false
   const listeners = new Map()
   const requests = []
   const answers = []
@@ -234,6 +287,20 @@ export function loadPlugin(name, options = {}) {
       throw apiError('permission_denied', `This call needs the permission "${permission}"`)
     }
   }
+
+  const needJobs = () => {
+    needPlatform('yuyu.jobs.submit')
+    needPlatform('yuyu.profiles.use')
+    if (!capabilities.includes('yuyu.jobs@1')) throw apiError('unavailable', 'Managed jobs are unavailable')
+  }
+
+  const ownJob = (input) => {
+    const record = jobs.find((item) => item.job === input?.job)
+    if (!record) throw apiError('not_found', 'Job not found')
+    return record
+  }
+
+  const jobChanged = ({ job, state, sequence }) => plugin.emit('yuyu.job.changed', { job, state, sequence })
 
   const customOrigins = () => {
     if (!hasCustomNetwork) return []
@@ -298,8 +365,20 @@ export function loadPlugin(name, options = {}) {
       statuses.push(text)
       return null
     },
-    'storage.get': (key) => (storage.has(key) ? json(storage.get(key)) : null),
-    'storage.set': (key, value) => (storage.set(key, json(value ?? null)), null),
+    'storage.get': (key) => {
+      if (storageUnreadable) throw new Error('The storage cannot be read')
+      return storage.has(key) ? json(storage.get(key)) : null
+    },
+    'storage.set': (key, value) => {
+      if (typeof key !== 'string' || key.length === 0 || key.length > 128) {
+        throw apiError('invalid_params', 'A storage key takes 1 to 128 characters')
+      }
+      const next = Object.fromEntries([...storage, [key, value ?? null]])
+      if (Object.keys(next).length > STORAGE_MAX_KEYS) throw apiError('too_large', 'Storage holds too many keys')
+      if (Buffer.byteLength(JSON.stringify(next)) > STORAGE_MAX_BYTES) throw apiError('too_large', 'Storage is full')
+      storage.set(key, json(value ?? null))
+      return null
+    },
     'storage.delete': (key) => (storage.delete(key), null),
     'storage.keys': () => [...storage.keys()].sort(),
     'network.fetch': async (target, init = {}) => {
@@ -538,6 +617,74 @@ export function loadPlugin(name, options = {}) {
       if (options.onProfileManage) return json(await options.onProfileManage(recorded))
       return { pending: `pending-${nextPendingId++}` }
     },
+    'yuyu.jobs.submit': (input) => {
+      needJobs()
+      if (liveActions === 0) throw apiError('permission_denied', 'Jobs can only be submitted from a live user action')
+      const refused = jobRefusals.shift()
+      if (refused) throw apiError(refused, `The host refused the job: ${refused}`)
+      const { profile, revision, operation, request, ...rest } = input ?? {}
+      if (Object.keys(rest).some((key) => key !== 'refs' && key !== 'collection')) {
+        throw apiError('invalid_params', 'Unknown job option')
+      }
+      const row = profiles.find((item) => item.id === profile)
+      if (!row || !row.enabled || row.secretState !== 'set' || (row.revision ?? 1) !== revision) {
+        throw apiError('unavailable', 'Profile is unavailable or outdated')
+      }
+      const template = yuyu.profiles.find((item) => item.id === (row.template ?? yuyu.profiles[0].id))
+      const declaredOperation = template.operations.find((item) => item.id === operation)
+      if (!declaredOperation) throw apiError('not_found', 'Operation is not declared on this profile template')
+      checkJobRequest(declaredOperation, request)
+      if (jobs.some((job) => job.state === 'awaitingConsent')) {
+        throw apiError('busy', 'Another job confirmation is already open for this plugin')
+      }
+      if (jobs.filter((job) => job.state === 'queued').length >= JOBS_QUEUED) {
+        throw apiError('busy', 'Too many queued jobs for this plugin')
+      }
+      if (jobRequests.filter((item) => clock.now - item.at < JOBS_WINDOW_MS).length >= JOBS_PER_WINDOW) {
+        throw apiError('busy', 'Too many job confirmation requests in the last 10 minutes')
+      }
+      const record = {
+        job: `job_test${String(jobs.length + 1).padStart(8, '0')}`,
+        sequence: 1,
+        state: 'awaitingConsent',
+        items: [],
+        errors: [],
+      }
+      jobs.push(record)
+      jobRequests.push({ at: clock.now, ...json(input) })
+      // The host tells the plugin before the call has answered.
+      void jobChanged(record)
+      return { job: record.job, state: record.state }
+    },
+    'yuyu.jobs.get': (input) => {
+      needJobs()
+      return ownJob(input)
+    },
+    'yuyu.jobs.list': (input = {}) => {
+      needJobs()
+      if (options.jobsUnreadable) throw apiError('unavailable', 'The saved jobs cannot be read')
+      const limit = input.limit ?? 20
+      if (!Number.isInteger(limit) || limit < 1 || limit > JOBS_LIST_MAX) {
+        throw apiError('invalid_params', 'limit is out of range')
+      }
+      const newest = [...jobs].reverse()
+      const start = input.cursor ? newest.findIndex((job) => job.job === input.cursor) + 1 : 0
+      const page = newest.slice(start, start + limit)
+      return { jobs: page, ...(start + limit < newest.length ? { next: page.at(-1).job } : {}) }
+    },
+    'yuyu.jobs.cancel': async (input) => {
+      needJobs()
+      const record = ownJob(input)
+      if (['awaitingConsent', 'queued', 'submitting', 'running', 'downloading'].includes(record.state)) {
+        await plugin.moveJob(record.job, { state: 'cancelled', outcome: 'cancelled', failureCode: 'cancelled' })
+      }
+      return { job: record.job, state: record.state, ...(record.sent ? { mayHaveBeenCharged: true } : {}) }
+    },
+    'yuyu.jobs.retryDownload': (input) => {
+      needJobs()
+      const { job, state } = ownJob(input)
+      return { job, state }
+    },
     'yuyu.pages.invalidate': (input) => {
       needPlatform('yuyu.pages')
       if (!capabilities.includes('yuyu.pages@1')) {
@@ -591,6 +738,7 @@ export function loadPlugin(name, options = {}) {
           ...(capabilities.includes('yuyu.pages@1')
             ? ['yuyu.page.data', 'yuyu.page.action', 'yuyu.page.closed']
             : []),
+          ...(capabilities.includes('yuyu.jobs@1') ? ['yuyu.job.changed'] : []),
         ].sort(),
         granted: [...grantedPermissions],
       })
@@ -651,17 +799,34 @@ export function loadPlugin(name, options = {}) {
     clock,
     profileManageRequests,
     pageInvalidations,
+    jobs,
+    /** What the script asked `yuyu.jobs.submit` for, in order. */
+    jobRequests,
+    /** The next submission is refused with this error code. */
+    refuseJob: (code) => void jobRefusals.push(code),
+    /** Moves a job on as the host does, and tells the plugin. */
+    async moveJob(job, patch) {
+      const record = jobs.find((item) => item.job === job)
+      Object.assign(record, json(patch), { sequence: record.sequence + 1 })
+      await jobChanged(record)
+    },
     setSetting: (key, value) => void (settings[key] = value),
     setSecret: (key, value) => void (secrets[key] = value),
     setCredentials: (connection, values) => void (credentials[connection] = values),
     setColorMode: (mode) => void (colorMode = mode),
     setProfiles: (next) => void (profiles = next.map((item) => ({ ...item }))),
+    setStorageUnreadable: (next) => void (storageUnreadable = Boolean(next)),
     setProfilesUnavailable: (next) => void (profilesUnavailable = Boolean(next)),
     /** The listeners' answers for an event, in the order they were added. */
     async emit(event, payload) {
       const out = []
-      for (const listener of [...(listeners.get(event) ?? [])]) {
-        out.push(json(await listener(json(payload))))
+      if (event === 'yuyu.page.action') liveActions++
+      try {
+        for (const listener of [...(listeners.get(event) ?? [])]) {
+          out.push(json(await listener(json(payload))))
+        }
+      } finally {
+        if (event === 'yuyu.page.action') liveActions--
       }
       return out
     },

@@ -2,6 +2,16 @@
 // Kept separate from types/index.d.ts so upstream Kettu type syncs stay conflict-free.
 
 import type {
+  PluginJobCancelInput,
+  PluginJobCancelResult,
+  PluginJobChangedEvent,
+  PluginJobGetInput,
+  PluginJobListInput,
+  PluginJobListResult,
+  PluginJobRetryDownloadInput,
+  PluginJobSnapshot,
+  PluginJobSubmitInput,
+  PluginJobSubmitResult,
   PluginPageActionRequest,
   PluginPageActionResult,
   PluginPageClosedEvent,
@@ -73,12 +83,21 @@ declare module './index' {
       args: [options: PluginPagesInvalidateInput]
       result: PluginPagesInvalidateResult
     }
+    'yuyu.jobs.submit': { args: [options: PluginJobSubmitInput]; result: PluginJobSubmitResult }
+    'yuyu.jobs.get': { args: [options: PluginJobGetInput]; result: PluginJobSnapshot }
+    'yuyu.jobs.list': { args: [options?: PluginJobListInput]; result: PluginJobListResult }
+    'yuyu.jobs.cancel': { args: [options: PluginJobCancelInput]; result: PluginJobCancelResult }
+    'yuyu.jobs.retryDownload': {
+      args: [options: PluginJobRetryDownloadInput]
+      result: PluginJobSubmitResult
+    }
   }
 
   interface KettuEvents {
     'yuyu.page.data': PluginPageDataRequest
     'yuyu.page.action': PluginPageActionRequest
     'yuyu.page.closed': PluginPageClosedEvent
+    'yuyu.job.changed': PluginJobChangedEvent
   }
 
   interface KettuHookResults {

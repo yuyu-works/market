@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "image-studio",
-  "version": "1.0.0",
-  "description": "Generate images with your own image API profiles and keep API keys local on this computer.",
+  "version": "1.1.0",
+  "description": "Draw pictures with your own image service: write a prompt, confirm each paid request, and save what you like. Addresses and API keys stay on this computer.",
   "author": {
     "name": "yuyu-works"
   },
@@ -24,23 +24,25 @@
         "zh-CN": "生图"
       },
       "description": {
-        "en": "Generate images with your own image API profiles and keep API keys local on this computer.",
-        "zh-CN": "使用自己配置的图片服务在左侧生图，API 密钥只保存在本机钥匙串。"
+        "en": "Draw pictures with your own image service: write a prompt, confirm each paid request, and save what you like. Addresses and API keys stay on this computer.",
+        "zh-CN": "用你自己的图片服务来画图：写一句提示词，每次付费请求先由你确认，画好另存。地址和 API 密钥只存在这台电脑上。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
       "permissions": []
     },
     "com.anzhiyu.yuyucode": {
-      "app": ">=0.3.0",
+      "app": ">=0.2.7",
       "platform": 2,
       "requires": [
         "yuyu.pages@1",
-        "yuyu.profiles@1"
+        "yuyu.profiles@1",
+        "yuyu.jobs@1"
       ],
       "permissions": [
         "yuyu.pages",
-        "yuyu.profiles.use"
+        "yuyu.profiles.use",
+        "yuyu.jobs.submit"
       ],
       "pages": [
         {
@@ -126,6 +128,10 @@
                   {
                     "field": "b64_json",
                     "as": "base64"
+                  },
+                  {
+                    "field": "url",
+                    "as": "url"
                   }
                 ]
               }
@@ -187,6 +193,10 @@
                   {
                     "field": "b64_json",
                     "as": "base64"
+                  },
+                  {
+                    "field": "url",
+                    "as": "url"
                   }
                 ]
               }
