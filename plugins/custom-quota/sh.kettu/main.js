@@ -18,6 +18,7 @@
 const FETCH_TIMEOUT_MS = 8000
 const QUOTA_ACCOUNT_HASH_PREFIX = 'kettu:quota-account:v1\0'
 const QUOTA_IDENTITY_HASH_RE = /^[0-9a-f]{64}$/i
+const TOKEN_ORIGIN_KEY = 'tokenOrigin'
 const UNSAFE_HEADER_RE = /[\r\n\u0000-\u001f\u007f]/
 
 /** @type {Record<string, string>} */
@@ -134,6 +135,78 @@ function resolveQuotaEndpoint(rawEndpoint) {
     url: `${parsed.origin}${parsed.pathname}${parsed.query}`,
     origin: parsed.origin,
   }
+}
+
+/**
+ * Whether an http address stays on this computer or a private network, going by its text alone:
+ * a script cannot ask DNS. The whole host must match, and one the host's URL parser would read
+ * as something else (a backslash, an escape, `010.0.0.1`, `134744072`) counts as public.
+ * @param {string} host
+ * @returns {boolean}
+ */
+function isPrivateHost(host) {
+  const v6 = /^\[([0-9a-f:.]+)\](?::\d*)?$/.exec(host)
+  if (v6) return /^(?:[0:]*:0{0,3}1$|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/.test(v6[1])
+  const name = host.replace(/:\d*$/, '')
+  if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/.test(name)) return false
+  const labels = name.split('.')
+  if (/^(?:\d+|0x[0-9a-f]*)$/.test(labels[labels.length - 1])) {
+    if (labels.length !== 4 || !labels.every((label) => /^(?:0|[1-9]\d{0,2})$/.test(label))) return false
+    const [a, b] = labels.map(Number)
+    return (
+      a === 127 ||
+      a === 10 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254) ||
+      (a === 100 && b >= 64 && b <= 127)
+    )
+  }
+  return labels.length === 1 || /\.(?:local|lan|internal|home\.arpa|localhost)$/.test(name)
+}
+
+/**
+ * @param {string} origin
+ * @returns {boolean}
+ */
+function isPublicHttp(origin) {
+  return origin.startsWith('http://') && !isPrivateHost(origin.slice('http://'.length))
+}
+
+/**
+ * @param {boolean} zh
+ * @returns {string}
+ */
+function publicHttpMessage(zh) {
+  return zh
+    ? '公网 http 不加密，没有发送令牌，请改用 https。'
+    : 'Public http is not encrypted, so the token was not sent. Use https instead.'
+}
+
+/**
+ * Why the token may not go to `origin`, or null when it may. The first origin it goes to is kept,
+ * and written before the request, so a changed address never gets the old service's token.
+ * @param {string} origin
+ * @returns {Promise<string | null>}
+ */
+async function tokenRefusal(origin) {
+  const zh = await isChinese()
+  if (isPublicHttp(origin)) return publicHttpMessage(zh)
+  const known = await kettu.call('storage.get', TOKEN_ORIGIN_KEY)
+  if (known === null) {
+    await kettu.call('storage.set', TOKEN_ORIGIN_KEY, origin)
+    return null
+  }
+  if (known === origin) return null
+  return zh
+    ? '地址换了，没有发送原来的令牌。请填新令牌，或点「把令牌用于当前地址」。'
+    : 'The address changed, so the old token was not sent. Enter a new one or run “Use token for this address”.'
+}
+
+/** @returns {Promise<boolean>} */
+async function isChinese() {
+  const locale = await kettu.call('app.locale')
+  return typeof locale === 'string' && locale.toLowerCase().startsWith('zh')
 }
 
 /**
@@ -268,6 +341,25 @@ async function updateStatusLine(state) {
 }
 
 /**
+ * Records a failed read on the Plugin Home page and throws its message.
+ * @param {string} url
+ * @param {string} message
+ * @returns {Promise<never>}
+ */
+async function failRead(url, message) {
+  lastRead = {
+    ok: false,
+    at: Date.now(),
+    url,
+    cardCount: 0,
+    matchedProviderName: null,
+    error: message,
+  }
+  await updateStatusLine(lastRead)
+  throw new Error(message)
+}
+
+/**
  * Fetches, validates, enriches (provider route + zero-PII email hash), and returns Kettu v1 quotas.
  * @returns {Promise<ExternalQuotaResponse>}
  */
@@ -279,6 +371,11 @@ async function readExternalQuotas() {
   }
   if (cfg.token && UNSAFE_HEADER_RE.test(cfg.token)) {
     throw new Error('The configured token contains invalid header characters.')
+  }
+
+  if (cfg.token && cfg.authMode !== 'none') {
+    const refusal = await tokenRefusal(resolved.origin)
+    if (refusal) return await failRead(resolved.url, refusal)
   }
 
   /** @type {Record<string, string>} */
@@ -313,20 +410,8 @@ async function readExternalQuotas() {
   }
 
   if (response.status < 200 || response.status >= 300) {
-    const detail = redact(response.body, cfg.token)
-    const message = detail
-      ? `HTTP ${response.status}: ${detail}`
-      : `Quota endpoint returned HTTP ${response.status}`
-    lastRead = {
-      ok: false,
-      at: Date.now(),
-      url: resolved.url,
-      cardCount: 0,
-      matchedProviderName: null,
-      error: message,
-    }
-    await updateStatusLine(lastRead)
-    throw new Error(message)
+    // The body may repeat the token in a form `redact` cannot find, so only the status is shown.
+    return await failRead(resolved.url, `HTTP ${response.status}`)
   }
 
   /** @type {unknown} */
@@ -388,11 +473,9 @@ async function readExternalQuotas() {
       typeof card.brand === 'string'
     ) {
       const hash = await computeAccountIdentityHash(card.brand, card.accountEmail)
-      if (hash) {
-        card.accountIdentityHash = hash
-        delete card.accountEmail
-      }
+      if (hash) card.accountIdentityHash = hash
     }
+    if (cfg.hashEmails) delete card.accountEmail
 
     // Bind matched Model Provider id when cards do not specify route.providerId explicitly.
     if (matchedProvider) {
@@ -551,6 +634,28 @@ kettu.on('action.run', async ({ action }) => {
       }
     }
   }
+  if (action === 'useToken') {
+    const cfg = await loadConfig()
+    const resolved = resolveQuotaEndpoint(cfg.endpoint)
+    if (!resolved) {
+      return { error: zh ? '请先填写有效的额度接口地址。' : 'Enter a valid quota endpoint URL first.' }
+    }
+    if (!cfg.token || cfg.authMode === 'none') {
+      return {
+        error: zh
+          ? '没有要发送的令牌：令牌没填，或选了「不发送鉴权头」。'
+          : 'There is no token to send: none is set, or the header is set to “No auth header”.',
+      }
+    }
+    if (isPublicHttp(resolved.origin)) return { error: publicHttpMessage(zh) }
+    await kettu.call('storage.set', TOKEN_ORIGIN_KEY, resolved.origin)
+    await kettu.call('quota.invalidate')
+    return {
+      notice: zh
+        ? `令牌以后会发给 ${resolved.origin}。`
+        : `The token will now be sent to ${resolved.origin}.`,
+    }
+  }
   if (action === 'refresh') {
     const res = await kettu.call('quota.invalidate')
     return res.accepted
@@ -566,4 +671,10 @@ kettu.on('action.run', async ({ action }) => {
         }
   }
   return
+})
+
+// A new token is for the address set now. The script hears this only while it runs, so the
+// "useToken" action does the same by hand.
+kettu.on('settings.changed', async ({ key }) => {
+  if (key === 'token') await kettu.call('storage.delete', TOKEN_ORIGIN_KEY)
 })

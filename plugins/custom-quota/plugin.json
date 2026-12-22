@@ -94,8 +94,8 @@
             "zh-CN": "只读令牌（可选）"
           },
           "description": {
-            "en": "Optional bearer token or API key for your quota service, stored encrypted in this computer's keychain.",
-            "zh-CN": "额度服务所需的可选 Bearer Token 或 API Key，加密保存在本机钥匙串中。"
+            "en": "Optional bearer token or API key for your quota service, stored encrypted in this computer's keychain. It is sent only to the address it was first used with; after changing the address, enter a new token or run “Use token for this address”. Over http it is sent only to this computer and private networks. The plugin cannot look up DNS, so a public-looking domain counts as public even if it resolves to a private address; use https there.",
+            "zh-CN": "额度服务所需的可选 Bearer Token 或 API Key，加密保存在本机钥匙串中。令牌只发给第一次使用时的地址；换了地址后，请填新令牌，或点「把令牌用于当前地址」。用 http 时只发给本机和内网。插件查不了 DNS，公网样子的域名就算解析到内网也按公网算，请改用 https。"
           }
         },
         {
@@ -120,8 +120,8 @@
             "zh-CN": "本地哈希账号邮箱用于全局去重"
           },
           "description": {
-            "en": "Compute zero-PII SHA-256 identity hashes for cards containing accountEmail and strip the raw email before returning to Yuyu Code.",
-            "zh-CN": "对包含 accountEmail 的单账号卡片在插件内计算零 PII SHA-256 指纹并剥离原始邮箱，便于与原生订阅自动去重合并。"
+            "en": "Compute zero-PII SHA-256 identity hashes for single-account cards with a brand and accountEmail, and strip the raw email from every card before returning to Yuyu Code.",
+            "zh-CN": "对带 brand 和 accountEmail 的单账号卡片在插件内计算零 PII SHA-256 指纹，并从所有卡片中剥离原始邮箱，便于与原生订阅自动去重合并。"
           }
         }
       ],
@@ -163,6 +163,17 @@
           "description": {
             "en": "Fetch the configured quota URL now and validate its Kettu v1 JSON payload.",
             "zh-CN": "立即请求已配置的额度接口并校验返回的 Kettu v1 JSON 数据。"
+          }
+        },
+        {
+          "id": "useToken",
+          "title": {
+            "en": "Use token for this address",
+            "zh-CN": "把令牌用于当前地址"
+          },
+          "description": {
+            "en": "After changing the quota endpoint URL, allow the saved token to be sent to the new address.",
+            "zh-CN": "换了额度接口地址后，允许把已保存的令牌发给新地址。"
           }
         },
         {

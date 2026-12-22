@@ -86,6 +86,7 @@ test('custom-quota resolves bare origin to /v1/kettu/quotas, hashes emails local
 
   // Pooled card is never hashed as a single account, and still receives matched providerId.
   assert.equal(pool.accountIdentityHash, undefined)
+  assert.equal('accountEmail' in pool, false)
   assert.deepEqual(pool.route, { providerId: 'local-gw' })
 
   // Explicit route.providerId is never overwritten.
@@ -142,7 +143,7 @@ test('custom-quota preserves explicit custom path, supports x-api-key auth, and 
   assert.equal(res.cards[0].accountEmail, 'team@example.com')
 })
 
-test('custom-quota rejects embedded credentials, invalid payloads, and redacts token on HTTP errors', async () => {
+test('custom-quota rejects embedded credentials and invalid payloads', async () => {
   const withCreds = loadPlugin('custom-quota', {
     settings: { endpoint: 'http://user:pass@127.0.0.1:8317/v1/kettu/quotas' },
   })
@@ -153,21 +154,6 @@ test('custom-quota rejects embedded credentials, invalid payloads, and redacts t
     fetch: () => ({ status: 200, body: { version: 2, cards: [] } }),
   })
   await assert.rejects(() => badVersion.hook('quota.read', { reason: 'manual', force: true, now: 1 }), /Kettu v1/)
-
-  const secretError = loadPlugin('custom-quota', {
-    settings: { endpoint: 'http://127.0.0.1:8317', authMode: 'bearer' },
-    secrets: { token: 'sk-super-secret-value' },
-    fetch: () => ({ status: 401, body: 'rejected token sk-super-secret-value' }),
-  })
-  await assert.rejects(
-    () => secretError.hook('quota.read', { reason: 'manual', force: true, now: 1 }),
-    (err) => {
-      assert.equal(typeof err?.message, 'string')
-      assert.ok(!err.message.includes('sk-super-secret-value'))
-      assert.ok(err.message.includes('[redacted]'))
-      return true
-    },
-  )
 })
 
 test('custom-quota renders status view and handles test and throttled refresh actions', async () => {
@@ -208,4 +194,157 @@ test('custom-quota renders status view and handles test and throttled refresh ac
   const accepted = await plugin.hook('action.run', { action: 'refresh' })
   assert.ok(accepted.notice.includes('刷新'))
   assert.equal(plugin.quotaInvalidations.length, 2)
+})
+
+const read = (plugin) => plugin.hook('quota.read', { reason: 'scheduled', force: false, now: 1 })
+const empty = () => ({ status: 200, body: { version: 1, cards: [] } })
+const withToken = (endpoint, more = {}) =>
+  loadPlugin('custom-quota', {
+    settings: { endpoint, ...more.settings },
+    secrets: { token: 'token' in more ? more.token : 'sk-first' },
+    locale: more.locale,
+    storage: more.storage,
+    fetch: more.fetch ?? empty,
+  })
+
+test('custom-quota sends a token only to the origin it was first sent to', async () => {
+  const plugin = withToken('https://a.example.com')
+  await read(plugin)
+  assert.equal(plugin.requests[0].headers.authorization, 'Bearer sk-first')
+  assert.equal(plugin.storage.get('tokenOrigin'), 'https://a.example.com')
+
+  // Another path on the same origin is still the same service.
+  plugin.setSetting('endpoint', 'https://A.example.com:443/other')
+  await read(plugin)
+  assert.equal(plugin.requests.length, 2)
+
+  for (const endpoint of ['https://b.example.com', 'https://a.example.com:8443', 'http://127.0.0.1:8317']) {
+    plugin.setSetting('endpoint', endpoint)
+    await assert.rejects(() => read(plugin), /address changed.*was not sent/i)
+    // The status line is cut at 120 characters, and the way out is at its end.
+    assert.match(plugin.statuses.at(-1), /address changed.*Use token for this address”\.$/i)
+  }
+  assert.equal(plugin.requests.length, 2)
+  assert.equal(plugin.storage.get('tokenOrigin'), 'https://a.example.com')
+
+  // The record outlives the script, and the notice follows the language.
+  const restarted = withToken('https://b.example.com', { locale: 'zh-CN', storage: plugin.storage })
+  await assert.rejects(() => read(restarted), /地址换了，没有发送原来的令牌/)
+  assert.equal(restarted.requests.length, 0)
+})
+
+test('custom-quota sends nothing when it cannot tell where the token belongs', async () => {
+  const plugin = withToken('https://a.example.com')
+  plugin.setStorageUnreadable(true)
+  await assert.rejects(() => read(plugin))
+  assert.equal(plugin.requests.length, 0)
+})
+
+test('custom-quota uses the token for a new address after the action or a new token', async () => {
+  const storage = [['tokenOrigin', 'https://a.example.com']]
+  const moved = withToken('https://b.example.com', { storage })
+  assert.ok(moved.entry.actions.some((action) => action.id === 'useToken'))
+  const done = await moved.hook('action.run', { action: 'useToken' })
+  assert.ok(done.notice.includes('https://b.example.com'))
+  assert.equal(moved.quotaInvalidations.length, 1)
+  await read(moved)
+  assert.equal(moved.requests[0].headers.authorization, 'Bearer sk-first')
+
+  const replaced = withToken('https://b.example.com', { storage })
+  await replaced.emit('settings.changed', { key: 'endpoint', secret: false, value: 'https://b.example.com' })
+  await assert.rejects(() => read(replaced), /address changed/i)
+  replaced.setSecret('token', 'sk-second')
+  await replaced.emit('settings.changed', { key: 'token', secret: true, value: null })
+  await read(replaced)
+  assert.equal(replaced.requests[0].headers.authorization, 'Bearer sk-second')
+  assert.equal(replaced.storage.get('tokenOrigin'), 'https://b.example.com')
+})
+
+test('custom-quota refuses the action when no token would be sent', async () => {
+  for (const [endpoint, more] of [
+    ['not a url', {}],
+    ['https://b.example.com', { token: null }],
+    ['https://b.example.com', { settings: { authMode: 'none' } }],
+    ['http://b.example.com', {}],
+  ]) {
+    const plugin = withToken(endpoint, { ...more, storage: [['tokenOrigin', 'https://a.example.com']] })
+    const res = await plugin.hook('action.run', { action: 'useToken' })
+    assert.ok(res.error, endpoint)
+    assert.equal(plugin.storage.get('tokenOrigin'), 'https://a.example.com')
+  }
+})
+
+test('custom-quota reads any address when it sends no token', async () => {
+  for (const more of [{ token: null }, { settings: { authMode: 'none' } }]) {
+    const plugin = withToken('http://b.example.com', { ...more, storage: [['tokenOrigin', 'https://a.example.com']] })
+    await read(plugin)
+    assert.equal(plugin.requests.length, 1)
+    assert.equal(plugin.requests[0].headers.authorization, undefined)
+    assert.equal(plugin.storage.get('tokenOrigin'), 'https://a.example.com')
+  }
+})
+
+test('custom-quota sends a token over http only to this computer and private networks', async () => {
+  const local = [
+    '127.0.0.1:8317', '127.255.0.1', '10.0.0.1', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.1.1',
+    '100.64.0.1', '100.127.255.255', '[::1]:8317', '[0:0:0:0:0:0:0:1]', '[fc00::1]', '[fdab:1::2]', '[fe80::1]',
+    '[febf::1]', 'localhost:8317', 'nas', 'nas.local', 'nas.lan', 'gw.internal', 'nas.home.arpa', 'app.localhost',
+  ]
+  const remote = [
+    'quota.example.com', '10.0.0.1.evil.com', 'evil.com\\.internal', 'evil.com%2f.internal', 'evil.com\\nas',
+    '8.8.8.8', '172.15.0.1', '172.32.0.1', '100.63.0.1', '100.128.0.1', '192.169.0.1', '169.253.0.1', '11.0.0.1',
+    // The host reads these as 8.8.8.8, 8.0.0.1 and 16.0.0.1, whatever they look like.
+    '134744072', '0x8080808', '010.0.0.1', '10.1', '0x10.0.0.1',
+    'evil-local.com', 'local.evil.com', '.local', 'a..local', 'ｅvil.local',
+    '[2001:db8::1]', '[::2]', '[fc::1]', '[fe8::1]', '[fec0::1]', '[::ffff:8.8.8.8]',
+  ]
+  await Promise.all([
+    ...local.map(async (host) => {
+      const plugin = withToken(`http://${host}`)
+      await read(plugin)
+      assert.equal(plugin.requests[0]?.headers.authorization, 'Bearer sk-first', host)
+    }),
+    ...remote.map(async (host) => {
+      const plugin = withToken(`http://${host}`)
+      await assert.rejects(() => read(plugin), /not encrypted.*https/i, host)
+      assert.equal(plugin.requests.length, 0, host)
+      assert.equal(plugin.storage.has('tokenOrigin'), false, host)
+    }),
+  ])
+
+  const zh = withToken('http://quota.example.com', { locale: 'zh-CN', settings: { authMode: 'x-api-key' } })
+  await assert.rejects(() => read(zh), /公网 http 不加密，没有发送令牌，请改用 https/)
+  assert.equal(zh.requests.length, 0)
+})
+
+test('custom-quota says in both languages how addresses are judged', () => {
+  const { entry } = withToken('https://a.example.com')
+  const { description } = entry.settings.find((setting) => setting.key === 'token')
+  assert.match(description.en, /DNS/)
+  assert.match(description['zh-CN'], /DNS/)
+})
+
+test('custom-quota reports only the status of a refused request', async () => {
+  for (const [token, body] of [
+    ['abc', 'bad abc'],
+    ['sk-"quoted"', JSON.stringify({ error: 'bad sk-"quoted"' })],
+    ['sk-super-secret', 'bad sk-super / -secret'],
+  ]) {
+    const plugin = withToken('https://a.example.com', { token, fetch: () => ({ status: 401, body }) })
+    await assert.rejects(() => read(plugin), (err) => err.message === 'HTTP 401')
+    assert.equal(plugin.statuses.at(-1), 'Read failed: HTTP 401')
+  }
+})
+
+test('custom-quota drops every raw email while hashing is on', async () => {
+  const cards = [
+    { id: 'no-brand', accountEmail: 'a@example.com' },
+    { id: 'pool', brand: 'codex', pooled: { count: 2 }, accountEmail: 'b@example.com' },
+    { id: 'hashed', brand: 'codex', accountIdentityHash: 'f'.repeat(64), accountEmail: 'c@example.com' },
+    { id: 'invalid', brand: 'codex', accountEmail: 'd-without-at' },
+  ]
+  const res = await read(withToken('https://a.example.com', { fetch: () => ({ status: 200, body: { version: 1, cards } }) }))
+  assert.equal(res.cards.length, 4)
+  for (const card of res.cards) assert.equal('accountEmail' in card, false, card.id)
+  assert.equal(res.cards[2].accountIdentityHash, 'f'.repeat(64))
 })
