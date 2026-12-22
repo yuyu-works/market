@@ -1278,4 +1278,22 @@ mod tests {
         assert_eq!(&jpg[0..2], &[0xFF, 0xD8]);
         assert_eq!(&jpg[jpg.len() - 2..], &[0xFF, 0xD9]);
     }
+
+    /// As when the picture changes size or the viewer leaves: the encoder ends with frames still in it.
+    #[test]
+    fn macos_videotoolbox_ends_with_frames_in_flight() {
+        let (w, h) = (1280u32, 720u32);
+        let pictures: Vec<_> = (0..4).map(|tick| synthetic_bgra(w, h, tick)).collect();
+        for _ in 0..10 {
+            let (tx, _rx) = mpsc::unbounded_channel();
+            let Some(mut vt) = VideoToolboxH264Encoder::new(w, h, 30, 1_000_000, Some(tx)) else {
+                return;
+            };
+            for (i, picture) in pictures.iter().enumerate() {
+                vt.encode_bgra(picture, w, h, w as usize * 4, (i as u64 + 1) * 33_333, i == 0)
+                    .expect("async VT submit");
+            }
+            drop(vt);
+        }
+    }
 }
