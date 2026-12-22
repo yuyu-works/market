@@ -61,7 +61,7 @@
 | [Mem0 记忆](memory-mem0/README.md)        | Productivity  | 基于 Mem0 Cloud 或自托管 Mem0 服务的可插拔跨应用语义记忆后端，支持全局、项目与 Bot 层隔离 |
 | [会话看板](session-board/README.md) | Productivity | yuyu-works 自写：把在等你、在干活和刚结束的会话列在对话旁的一个面板里 |
 | [Pelican Test](pelican-test/README.md) | Development | Compare SVG drawings from local agents and HTTPS model endpoints. |
-| [生图](image-studio/README.md) | Productivity | yuyu-works 自写：独立左侧生图整页与本机钥匙串图片服务配置 |
+| [生图](image-studio/README.md) | Productivity | yuyu-works 自写：在左侧独立页面用自己的图片服务画图，每次付费请求先确认，密钥只存本机钥匙串 |
 | [交付小队](delivery-team/README.md) | Development | yuyu-works 自写：四个角色、三个命令和一份交接格式，把改动从设计带到验收，没有脚本和权限 |
 
 ## 官方原生插件（2 款 Tier 3 · AGPL-3.0）

@@ -61,7 +61,7 @@ These plugins are published to the Kettu Marketplace under `@kettu-labs`. Open *
 | [Mem0 Memory](memory-mem0/README.md)     | Productivity  | Pluggable semantic cross-app memory backend for Kettu powered by Mem0 Cloud or a self-hosted Mem0 server across global, project, and Bot layers.    |
 | [Session Board](session-board/README.md) | Productivity | By yuyu-works: lists the sessions that wait for you, work or just finished in one pane beside the conversation. |
 | [Pelican Test](pelican-test/README.md) | Development | Compare SVG drawings from local agents and HTTPS model endpoints. |
-| [Image Studio](image-studio/README.md) | Productivity | By yuyu-works: dedicated left-sidebar image studio with local keychain image service profiles. |
+| [Image Studio](image-studio/README.md) | Productivity | By yuyu-works: draw pictures on a page in the left sidebar with your own image services; every paid request is confirmed first, and keys stay in the local keychain. |
 | [Delivery Team](delivery-team/README.md) | Development | By yuyu-works: four roles, three commands and a handoff format that take a change from design to acceptance; no script or permissions. |
 
 ## Official Native Plugins (2 Tier 3 · AGPL-3.0)
