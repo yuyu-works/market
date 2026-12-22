@@ -133,15 +133,15 @@
     "plugins/custom-quota": {
       "id": "vljzylcdty",
       "version": "1.0.1",
-      "files": "b1884b6b81e052651b711010a22b60029b752c3942651fa601d51370ede06cb8",
+      "files": "c70702414ca1c470e26dcdadd37e21c61032d1e6eeb9651436af59a0a459d1e8",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "custom-quota",
         "official": true,
-        "packageSha256": "75a8ca7950a2e31aaab826d4a7b6827d47a6c6afe30f551dd942b40f92028fb1",
+        "packageSha256": "68e7f9aeb56825e48ee25e9cec2ab22178b3e13b560f502bc1e9307ccbf5b414",
         "manifestSha256": "c2441073335a0bbfde03aadb0256cc8704389452787cd6788b62d59d2e226fa7"
       },
-      "updatedAt": "2026-12-22T18:31:57Z"
+      "updatedAt": "2026-12-22T18:46:37Z"
     },
     "plugins/delivery-team": {
       "id": "xjtnqrqezk",
