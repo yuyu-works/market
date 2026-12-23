@@ -160,6 +160,7 @@ extern "C" {
         norm_x: f64,
         norm_y: f64,
         modifier_flags: u64,
+        click_state: u8,
     ) -> bool;
     fn kettu_rd_macos_wheel(
         display_id: u32,
@@ -1022,7 +1023,7 @@ impl PlatformBackend for MacOsBackend {
         for button in buttons {
             // Up, where the pointer is.
             unsafe {
-                kettu_rd_macos_mouse_button(0, button_index(button), 1, false, 0.0, 0.0, 0);
+                kettu_rd_macos_mouse_button(0, button_index(button), 1, false, 0.0, 0.0, 0, 1);
             }
         }
     }
@@ -1070,6 +1071,7 @@ impl PlatformBackend for MacOsBackend {
                 x,
                 y,
                 modifiers,
+                clicks,
             } => {
                 let act_u8: u8 = match action {
                     MouseButtonAction::Down => 0,
@@ -1077,13 +1079,17 @@ impl PlatformBackend for MacOsBackend {
                     MouseButtonAction::Click => 2,
                     MouseButtonAction::DoubleClick => 3,
                 };
-                let plan =
-                    self.input()
-                        .mouse_button(*button, *action, modifiers, map_primary_modifier);
+                let plan = self.input().mouse_button(
+                    *button,
+                    *action,
+                    modifiers,
+                    map_primary_modifier,
+                    *clicks,
+                );
                 let has_pos = x.is_some() && y.is_some();
                 let nx = x.unwrap_or(0.0).clamp(0.0, 1.0);
                 let ny = y.unwrap_or(0.0).clamp(0.0, 1.0);
-                post_keys(&plan.before);
+                post_keys(&plan.keys.before);
                 let _ = unsafe {
                     kettu_rd_macos_mouse_button(
                         display_id,
@@ -1092,10 +1098,11 @@ impl PlatformBackend for MacOsBackend {
                         has_pos,
                         nx,
                         ny,
-                        plan.flags,
+                        plan.keys.flags,
+                        plan.click_state,
                     )
                 };
-                post_keys(&plan.after);
+                post_keys(&plan.keys.after);
                 InputResult::Ok(None)
             }
             RemoteDesktopInputEvent::Wheel {

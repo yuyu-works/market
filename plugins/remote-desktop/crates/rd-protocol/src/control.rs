@@ -1,7 +1,7 @@
 //! `rd/control` bidirectional length-prefixed UTF-8 JSON protocol messages.
 
 use bytes::{BufMut, Bytes, BytesMut};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::fmt;
 
 /// 4-byte Big-Endian length header for `rd/control` JSON messages.
@@ -116,6 +116,18 @@ pub enum KeyAction {
     Press,
 }
 
+/// Most clicks in a row a `mouseButton` event can stand for.
+const MAX_CLICKS: u64 = 9;
+
+/// Takes a count it cannot use for none at all, so that the click itself still arrives.
+fn deserialize_clicks<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u8>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value
+        .as_u64()
+        .filter(|clicks| (1..=MAX_CLICKS).contains(clicks))
+        .map(|clicks| clicks as u8))
+}
+
 /// All 6 remote desktop input event variants.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -134,6 +146,13 @@ pub enum RemoteDesktopInputEvent {
         y: Option<f64>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         modifiers: Vec<ModifierKey>,
+        /// Which click in a row this is, from 1 to 9. Not used with `DoubleClick`.
+        #[serde(
+            default,
+            deserialize_with = "deserialize_clicks",
+            skip_serializing_if = "Option::is_none"
+        )]
+        clicks: Option<u8>,
     },
     #[serde(rename_all = "camelCase")]
     Wheel {
@@ -490,6 +509,17 @@ mod tests {
                     x: Some(0.5),
                     y: Some(0.5),
                     modifiers: vec![ModifierKey::Meta, ModifierKey::Shift],
+                    clicks: None,
+                },
+            },
+            HostControlMessage::Input {
+                event: RemoteDesktopInputEvent::MouseButton {
+                    button: MouseButton::Left,
+                    action: MouseButtonAction::Click,
+                    x: Some(0.5),
+                    y: Some(0.5),
+                    modifiers: vec![],
+                    clicks: Some(3),
                 },
             },
             HostControlMessage::Input {
@@ -638,6 +668,31 @@ mod tests {
                 ]
             );
             assert_eq!(skipped, ["clipboard.offer", "session.setQuality", "input"]);
+        }
+    }
+
+    #[test]
+    fn a_click_count_it_cannot_use_leaves_the_click() {
+        let clicks_of = |field: &str| {
+            let body = format!(
+                r#"{{"type":"input","event":{{"kind":"mouseButton","button":"left","action":"down"{field}}}}}"#
+            );
+            let decoded = ControlMessageDecoder::new()
+                .push::<HostControlMessage>(&framed(&body))
+                .expect("decode");
+            match decoded.as_slice() {
+                [HostControlMessage::Input {
+                    event: RemoteDesktopInputEvent::MouseButton { clicks, .. },
+                }] => *clicks,
+                other => panic!("{field}: {other:?}"),
+            }
+        };
+        for clicks in 1..=9 {
+            assert_eq!(clicks_of(&format!(r#","clicks":{clicks}"#)), Some(clicks));
+        }
+        assert_eq!(clicks_of(""), None);
+        for value in ["0", "10", "-1", "300", "1.5", "null", "true", r#""2""#, "[2]", "{}"] {
+            assert_eq!(clicks_of(&format!(r#","clicks":{value}"#)), None, "{value}");
         }
     }
 

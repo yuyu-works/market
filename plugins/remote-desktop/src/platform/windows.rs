@@ -22,6 +22,7 @@ use crate::frame_transform::{
 };
 use crate::input_tracker::{WinKeyEvent, WindowsInputTracker};
 use crate::platform::{CaptureEvent, CaptureStream, CapturedFrame, InputResult, PlatformBackend};
+use crate::win_clicks::{Bounds, DoubleClickLimits, WinClicks};
 use rd_protocol::{
     annex_b_to_avcc_sample, build_avcc_config_multi, CursorShape, DisplayInfo, KeyAction,
     MouseButton, MouseButtonAction, PermissionKind, PermissionsState, RemoteDesktopInputEvent,
@@ -96,8 +97,8 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
-    KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
+    GetDoubleClickTime, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE,
+    KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
     MAPVK_VK_TO_VSC, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN,
     MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL,
@@ -106,8 +107,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorInfo, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId,
     LoadCursorW, CURSORINFO, CURSOR_SHOWING, HCURSOR, IDC_CROSS, IDC_HAND, IDC_IBEAM, IDC_SIZENS,
-    IDC_SIZEWE, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-    WHEEL_DELTA,
+    IDC_SIZEWE, SM_CXDOUBLECLK, SM_CXVIRTUALSCREEN, SM_CYDOUBLECLK, SM_CYVIRTUALSCREEN,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WHEEL_DELTA,
 };
 
 thread_local! {
@@ -1639,6 +1640,27 @@ pub struct WindowsBackend {
     self_elevated: bool,
     hardware_encoder_available: bool,
     input_tracker: Mutex<WindowsInputTracker>,
+    clicks: Mutex<WinClicks>,
+}
+
+fn double_click_limits() -> DoubleClickLimits {
+    unsafe {
+        DoubleClickLimits {
+            time: Duration::from_millis(GetDoubleClickTime().into()),
+            width: GetSystemMetrics(SM_CXDOUBLECLK),
+            height: GetSystemMetrics(SM_CYDOUBLECLK),
+        }
+    }
+}
+
+fn move_to(px: i32, py: i32) -> INPUT {
+    let (ax, ay) = to_virtual_desktop_abs(px, py);
+    mouse_input(
+        ax,
+        ay,
+        0,
+        MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+    )
 }
 
 impl WindowsBackend {
@@ -1652,6 +1674,7 @@ impl WindowsBackend {
             self_elevated,
             hardware_encoder_available,
             input_tracker: Mutex::new(WindowsInputTracker::new()),
+            clicks: Mutex::new(WinClicks::default()),
         }
     }
 
@@ -1971,6 +1994,7 @@ impl PlatformBackend for WindowsBackend {
                 x,
                 y,
                 modifiers,
+                clicks,
             } => {
                 let key_plan = self
                     .input_tracker
@@ -1978,35 +2002,59 @@ impl PlatformBackend for WindowsBackend {
                     .unwrap_or_else(|e| e.into_inner())
                     .plan_mouse_button(*button, *action, modifiers, map_primary_modifier);
                 let mut batch = Vec::with_capacity(
-                    key_plan.pre_keys.len() + key_plan.post_keys.len() + 5,
+                    key_plan.pre_keys.len() + key_plan.post_keys.len() + 7,
                 );
                 for ev in key_plan.pre_keys {
                     batch.push(win_key_event_to_input(ev));
                 }
-                if let (Some(nx), Some(ny)) = (x, y) {
+                let point = if let (Some(nx), Some(ny)) = (x, y) {
                     let px = rect.left + (nx.clamp(0.0, 1.0) * (w - 1.0)).round() as i32;
                     let py = rect.top + (ny.clamp(0.0, 1.0) * (h - 1.0)).round() as i32;
-                    let (ax, ay) = to_virtual_desktop_abs(px, py);
-                    batch.push(mouse_input(
-                        ax,
-                        ay,
-                        0,
-                        MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
-                    ));
-                }
+                    batch.push(move_to(px, py));
+                    (px, py)
+                } else {
+                    let mut pt = POINT::default();
+                    let _ = unsafe { GetCursorPos(&mut pt) };
+                    (pt.x, pt.y)
+                };
                 let (down_flag, up_flag) = match button {
                     MouseButton::Left => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
                     MouseButton::Right => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
                     MouseButton::Middle => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
                 };
+                let mut last_clicks = self.clicks.lock().unwrap_or_else(|e| e.into_inner());
                 match action {
-                    MouseButtonAction::Down => batch.push(mouse_input(0, 0, 0, down_flag)),
-                    MouseButtonAction::Up => batch.push(mouse_input(0, 0, 0, up_flag)),
-                    MouseButtonAction::Click => {
+                    MouseButtonAction::Down | MouseButtonAction::Click => {
+                        let plan = last_clicks.press(
+                            *button,
+                            *clicks,
+                            point,
+                            Instant::now(),
+                            double_click_limits(),
+                            Bounds {
+                                left: rect.left,
+                                right: rect.right,
+                            },
+                        );
+                        if let Some(px) = plan.x {
+                            batch.push(move_to(px, point.1));
+                        }
+                        if plan.click_before {
+                            batch.push(mouse_input(0, 0, 0, down_flag));
+                            batch.push(mouse_input(0, 0, 0, up_flag));
+                        }
                         batch.push(mouse_input(0, 0, 0, down_flag));
-                        batch.push(mouse_input(0, 0, 0, up_flag));
+                        if *action == MouseButtonAction::Click {
+                            batch.push(mouse_input(0, 0, 0, up_flag));
+                            // Taps in a row would walk the pointer away otherwise.
+                            if plan.x.is_some() {
+                                batch.push(move_to(point.0, point.1));
+                            }
+                        }
                     }
+                    MouseButtonAction::Up => batch.push(mouse_input(0, 0, 0, up_flag)),
                     MouseButtonAction::DoubleClick => {
+                        last_clicks.double_click(*button, point, Instant::now());
                         batch.push(mouse_input(0, 0, 0, down_flag));
                         batch.push(mouse_input(0, 0, 0, up_flag));
                         batch.push(mouse_input(0, 0, 0, down_flag));
