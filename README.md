@@ -15,7 +15,7 @@
 | `workflows/` | 20 个工作流，每个文件夹里有 `workflow.yaml` 和 `README.md` | KettuAI/workflows、yuyu-works |
 | `themes/` | 22 个主题：12 个是单个文件（`themes/<name>.json`），10 个带样式表或图片（`packages/<name>/`）。目录文件 `index.json` 由 `scripts/build-index.mjs` 生成 | KettuAI/themes、yuyu-works；移植的配色在 `themes/NOTICE.md` 里注明出处 |
 | `community/` | 其他作者的条目：2 个插件和 15 个主题，各带 `LICENSE` 和 `SOURCE.md` | 各自的 `SOURCE.md` 里写明的作者 |
-| `locales/` | 技能和主题的中文标题和说明 | yuyu-works |
+| `locales/` | 技能和主题的中文标题和说明，插件的中文长介绍 | yuyu-works |
 | `scripts/`、`docs/` | 打包、检查和[数据包格式](docs/data-package.md) | yuyu-works |
 | `native-public/` | [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) 的 README、声明、许可证和 CI | yuyu-works |
 
@@ -54,6 +54,7 @@ node --test scripts/release-native.test.mjs
 - 技能是 `skills/<name>/SKILL.md`。`name` 用小写字母和连字符，和文件夹同名；`description` 用英文。
 - 工作流的英文和 `locales.zh-CN` 都写在 `workflow.yaml` 里，并自带 `LICENSE`。
 - 技能和主题的中文标题和说明写在 `locales/zh-CN.json`，路径和锁文件里的一致。每种语言的说明最多 120 个字符。
+- 插件的中文标题和一句话简介写在自己的 `plugin.json` 里。英文说明超过 120 个字符的插件，还要在 `locales/zh-CN.json` 里写一段中文长介绍 `about`，最多 4000 个字符；缺了，打包会停下并指出是哪个插件。补这段中文不用升插件版本。
 - 主题用格式 2，带浅色、深色两套配色和选项。改完运行 `node themes/scripts/build-index.mjs`。需要 `theme.css` 或图片的主题放进 `themes/packages/<name>/`，不写进 `index.json`。
 
 ### 社区条目

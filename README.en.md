@@ -15,7 +15,7 @@ Yuyu Code reads the Marketplace over a read-only API. What it serves is the data
 | `workflows/` | 20 workflows, each a folder with `workflow.yaml` and `README.md` | KettuAI/workflows, yuyu-works |
 | `themes/` | 22 themes: 12 single files (`themes/<name>.json`) and 10 with a stylesheet or images (`packages/<name>/`), with the catalog `index.json` and `scripts/build-index.mjs`, which writes it | KettuAI/themes, yuyu-works; ported palettes are credited in `themes/NOTICE.md` |
 | `community/` | Items by other authors: 2 plugins and 15 themes, each with its `LICENSE` and a `SOURCE.md` | The author each `SOURCE.md` names |
-| `locales/` | Chinese titles and descriptions of skills and themes | yuyu-works |
+| `locales/` | Chinese titles and descriptions of skills and themes, and longer Chinese texts of plugins | yuyu-works |
 | `scripts/`, `docs/` | Packing, checks and the [data package's format](docs/data-package.md) | yuyu-works |
 | `native-public/` | The README, notices, license and CI of [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) | yuyu-works |
 
@@ -54,6 +54,7 @@ node --test scripts/release-native.test.mjs
 - A skill is `skills/<name>/SKILL.md`. Its `name` is lowercase with hyphens and the same as the folder, and its `description` is in English.
 - A workflow has its English text and `locales.zh-CN` in `workflow.yaml`, and its own `LICENSE`.
 - The Chinese title and description of a skill or theme go in `locales/zh-CN.json`, under the same path as in the lock file. A description has at most 120 characters in each language.
+- A plugin has its Chinese title and one-line description in its own `plugin.json`. If its English description is longer than 120 characters, it also needs a longer Chinese text, `about`, in `locales/zh-CN.json`, of at most 4,000 characters. The pack stops and names the plugin when that is missing. Adding it does not need a new plugin version.
 - Themes use format 2, with a light and a dark palette and options. After changing one, run `node themes/scripts/build-index.mjs`. A theme that needs `theme.css` or images goes in `themes/packages/<name>/` and not in `index.json`.
 
 ### Community items

@@ -178,7 +178,11 @@ The service takes two kinds of item. Official: its path is not under `community/
 | `installs` | integer | 0 in the package; the service may put its own count here (see "Counting") |
 | `updatedAt` | string | ISO 8601 UTC, from the lock file |
 
-The English name and description of skills and themes are read by the client's publish check. The Chinese ones come from `locales/zh-CN.json`, by the item's path, and go in the listing's `locales`; that file is not part of what is downloaded. Delete an item's translation with the item. Workflows have their translations in their own `locales`.
+The English name and description of skills and themes are read by the client's publish check. The Chinese ones come from `locales/zh-CN.json`, by the item's path, and go in the listing's `locales`; that file is not part of what is downloaded, so changing it changes no version. Delete an item's translation with the item. Workflows have their translations in their own `locales`.
+
+A plugin's title and one-line description come from its `plugin.json` in every language. Its entry in `locales/zh-CN.json` has only `about`, the longer Chinese text of its page, which is added to the plugin's own `zh-CN`. The pack stops when a plugin has a long English text and no Chinese one.
+
+The pack makes the one-line `description` itself, from the whole text: up to 120 characters stay as they are, and a longer text gives its first sentence, or is cut at a word, with the whole in `about`. The client's publish check cuts new lines at 50 characters since Yuyu Code 0.2.7; the pack does not follow it, because that would rewrite the listings already published.
 
 The client ignores fields it does not know. A package with skills is still format 1, so check that the service takes the kind `skill` before loading one. A skill's `icon` is `null`, and it has no `runtimeTier`.
 
