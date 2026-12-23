@@ -527,7 +527,7 @@ test('remote-desktop binary E2E: stdio handshake, 0600 Stream Bus, H.264 avcC+ID
     const ready = stdioMsgs.find((m) => m.type === 'rd.ready')
     assert.equal(ready.version, expectedMeta.version.split('+')[0])
     assert.equal(ready.protocolVersion, 4)
-    assert.deepEqual(ready.capabilities, ['input.releaseAll', 'control.skipUnknown'])
+    assert.deepEqual(ready.capabilities, ['input.releaseAll', 'control.skipUnknown', 'input.clicks'])
     assert.equal(ready.permissions.screenRecording, true)
     assert.equal(ready.permissions.accessibility, true)
     assert.ok(Array.isArray(ready.displays) && ready.displays.length >= 1)

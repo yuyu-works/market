@@ -1559,6 +1559,7 @@ private func postInput(_ ev: CGEvent, modifierFlags: UInt64) {
 
 /// `button`: 0=left, 1=right, 2=middle.
 /// `action`: 0=down, 1=up, 2=click, 3=doubleClick.
+/// `clickState`: which click in a row it is, from 1. A doubleClick is always the first and the second.
 @_cdecl("kettu_rd_macos_mouse_button")
 public func kettu_rd_macos_mouse_button(
     _ displayId: UInt32,
@@ -1567,9 +1568,11 @@ public func kettu_rd_macos_mouse_button(
     _ hasPos: Bool,
     _ normX: Double,
     _ normY: Double,
-    _ modifierFlags: UInt64
+    _ modifierFlags: UInt64,
+    _ clickState: UInt8
 ) -> Bool {
     guard AXIsProcessTrusted() else { return false }
+    let state = Int64(clickState)
     let pt = hasPos ? displayPoint(displayId: displayId, normX: normX, normY: normY) : currentCursorPoint()
     let (downType, upType, cgBtn): (CGEventType, CGEventType, CGMouseButton) = {
         switch button {
@@ -1592,11 +1595,11 @@ public func kettu_rd_macos_mouse_button(
 
     switch action {
     case 0: // down
-        return post(downType, clickState: 1)
+        return post(downType, clickState: state)
     case 1: // up
-        return post(upType, clickState: 1)
+        return post(upType, clickState: state)
     case 2: // click
-        return post(downType, clickState: 1) && post(upType, clickState: 1)
+        return post(downType, clickState: state) && post(upType, clickState: state)
     case 3: // doubleClick
         return post(downType, clickState: 1)
             && post(upType, clickState: 1)

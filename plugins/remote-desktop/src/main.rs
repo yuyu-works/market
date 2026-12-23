@@ -12,6 +12,7 @@ mod keymap;
 mod mac_input;
 mod platform;
 mod session;
+mod win_clicks;
 
 use platform::create_backend;
 use rd_ipc::{read_stdio_lines, BusEvent, StdioWriter, StreamBusClient};

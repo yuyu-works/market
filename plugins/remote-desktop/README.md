@@ -16,6 +16,7 @@ Streams multi-display desktop video over Yuyu Code's local `0600` binary Stream 
 ## Talking to older and newer apps
 
 - `rd.ready` carries `protocolVersion` and `capabilities`, the names of what the binary can do beyond protocol 4. An app sends nothing beyond protocol 4 that is not named there, and an app that does not read the field is served as before. Names are never renamed or dropped.
+- `input.clicks`: a `mouseButton` event may say in `clicks` which click in a row it is, 1 to 9, and macOS and Windows are made to count the same. A value outside of that is taken for none. Without it, every press is a first click on macOS and Windows counts by itself, as before; the binary does not count by time, because older apps send a `doubleClick` on top of the two presses of a real one.
 - A `rd/control` message the binary does not know, or one with a value it does not know, is passed over and logged. Only a `session.start` it cannot read closes the channel, so that the viewer is told at once.
 - A handshake whose protocol version the binary does not speak is answered with `{"type":"rd.error","code":"protocol_unsupported","min":4,"max":4}`, and the process ends.
 - The protocol version goes up only when an older side cannot be served at all. `PLUGIN_MIN_PROTOCOL_VERSION` and `PLUGIN_PROTOCOL_VERSION` match `minProtocolVersion` and `maxProtocolVersion` in `native-plugin.json`.
