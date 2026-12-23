@@ -110,6 +110,7 @@ const [
   themePackage,
   pluginIcons,
   pluginPackage,
+  workflowFormat,
   marketKey,
   kettuVersion,
   shikiThemes,
@@ -121,6 +122,7 @@ const [
   client.load('src/shared/theme-package.ts'),
   client.load('src/agent-host/plugins/icon.ts'),
   client.load('src/agent-host/plugins/package.ts'),
+  client.load('src/agent-host/workflow/format.ts'),
   client.load('src/agent-host/plugins/market-key.ts'),
   client.load('src/shared/yuyu/kettu-version.ts'),
   client.loadPackage('shiki/themes'),
@@ -155,13 +157,26 @@ process.on('exit', () => rmSync(stage, { recursive: true, force: true }))
 stageSources(stage)
 stop()
 const { items, skipped } = findItems(stage)
-// SKILL.md and theme.json have no listing translation fields. Keep their translations
-// outside the installed files, keyed by the same stable paths as the lock.
+// SKILL.md and theme.json have no listing translation fields, and a plugin's manifest has none for
+// its long text. Keep these translations outside the installed files, keyed by the same stable
+// paths as the lock, so that adding one is no new version.
 const translations = path.join(stage, 'locales', 'zh-CN.json')
 const chinese = existsSync(translations) ? JSON.parse(readFileSync(translations, 'utf8')) : {}
 for (const [key, entry] of Object.entries(chinese)) {
-  if (!items.some((item) => item.key === key && ['skill', 'theme'].includes(item.kind))) {
-    fail(key, 'no matching skill or theme for its Chinese translation')
+  const item = items.find((candidate) => candidate.key === key)
+  if (!item || !['agent-plugin', 'skill', 'theme'].includes(item.kind)) {
+    fail(key, 'no matching item for its Chinese translation: a plugin, skill or theme')
+    continue
+  }
+  if (item.kind === 'agent-plugin') {
+    if (
+      Object.keys(entry ?? {}).join() !== 'about' ||
+      !textOf(entry.about) ||
+      entry.about.length > marketPublish.LISTING_ABOUT_CHARS
+    ) {
+      fail(key, 'expected only a Chinese about within the listing limits; its title and description are in plugin.json')
+    }
+    continue
   }
   if (
     !textOf(entry?.title) ||
@@ -424,17 +439,18 @@ async function checkItem(item) {
     return null
   }
   const files = check.files.map(({ path: file, size, sha256 }) => ({ path: file, size, sha256 }))
+  const text = listingText(check)
   const entry = {
     key: item.key,
     origin: item.origin ?? null,
     kind: check.kind,
     slug: check.slug,
     name: check.name,
-    description: check.description ?? '',
-    about: check.about,
+    description: text.description,
+    about: text.about,
     category: check.category,
     tags: check.tags,
-    locales: localesOf(chinese[item.key] ? { 'zh-CN': chinese[item.key] } : check.locales),
+    locales: localesOf(withChinese(check.locales, chinese[item.key])),
     runtimeTier: check.kind === 'agent-plugin' ? runtimeTier(check.plugin) : undefined,
     authored: check.version,
     adds: check.adds,
@@ -484,8 +500,48 @@ async function checkItem(item) {
   if (needsTranslation && !entry.locales?.['zh-CN']) {
     fail(item.key, 'missing translation in locales/zh-CN.json')
   }
+  if (
+    check.kind === 'agent-plugin' &&
+    (entry.about || entry.locales?.en?.about) &&
+    !entry.locales?.['zh-CN']?.about
+  ) {
+    fail(item.key, 'missing Chinese about in locales/zh-CN.json, for its long English description')
+  }
   if (item.origin) Object.assign(entry, withCredit(entry, item.origin))
   return entry
+}
+
+/** The item's own locales with what locales/zh-CN.json adds. */
+function withChinese(locales, entry) {
+  return entry ? { ...locales, 'zh-CN': { ...locales?.['zh-CN'], ...entry } } : locales
+}
+
+/**
+ * One line of a description, as long as the service stores: its first sentence or else cut at a
+ * word, and the whole when that is longer. The client's publish check cuts new lines shorter,
+ * which would rewrite every listing already out.
+ */
+function describe(full) {
+  const max = marketPublish.LISTING_DESCRIPTION_CHARS
+  const flat = full.replace(/\s+/g, ' ').trim()
+  if (flat.length <= max) return { description: flat, about: null }
+  const sentence = flat.indexOf('. ') + 1
+  const space = flat.lastIndexOf(' ', max - 1)
+  const description =
+    sentence > 0 && sentence <= max
+      ? flat.slice(0, sentence)
+      : `${flat.slice(0, space > 0 ? space : max - 1).trimEnd()}…`
+  return { description, about: full.trim() }
+}
+
+/** The listing's one line and the rest. The check keeps the whole text as `about` when it cut it. */
+function listingText(check) {
+  if (check.kind !== 'workflow') return describe(check.about ?? check.description ?? '')
+  // A workflow's about is its README instead, so its whole description is only in its file.
+  const source = check.files.find((file) => file.path === 'workflow.yaml').data.toString('utf8')
+  const { workflow } = workflowFormat.parseWorkflow(source)
+  const { description, about } = describe(workflow.description)
+  return { description, about: check.about ?? about }
 }
 
 /** Listing locales: a title, one line of description, and the rest. */
@@ -495,7 +551,7 @@ function localesOf(locales) {
   for (const [lang, entry] of Object.entries(locales)) {
     const title = textOf(entry.title) ?? textOf(entry.name)
     const long = textOf(entry.description) ?? textOf(entry.summary)
-    const described = long ? publishCheck.describe(long) : null
+    const described = long ? describe(long) : null
     const about = textOf(entry.about) ?? described?.about ?? null
     const localized = {
       ...(title ? { title } : {}),

@@ -27,6 +27,8 @@ const plugin = 'plugins/ntfy'
 const workflow = 'workflows/fix-a-bug'
 const theme = 'themes/themes/nord.json'
 const held = 'plugins/custom-bridge'
+const locale = 'locales/zh-CN.json'
+const translations = JSON.parse(readFileSync(path.join(repo, locale), 'utf8'))
 
 // Run the real CLI with a small set of listings. The local clone supplies HEAD for the manifest;
 // only the temporary copy sees the removals, changes and lock writes.
@@ -46,6 +48,11 @@ function fixture(t) {
   writeFileSync(script, holding)
   const read = (name = lock) => JSON.parse(readFileSync(file(name), 'utf8'))
   const write = (name, data) => writeFileSync(file(name), JSON.stringify(data, null, 2) + '\n')
+  // The items above whose translations a pack needs, and any the test adds.
+  const translated = {}
+  const translate = (entries) => write(locale, Object.assign(translated, entries))
+  mkdirSync(file('locales'))
+  translate({ [held]: translations[held], [plugin]: translations[plugin] })
   const run = (update, expectedError, opts = {}) => {
     const targetClient = opts.client ?? client
     const extra = opts.appVersion ? ['--app-version', opts.appVersion] : []
@@ -67,22 +74,27 @@ function fixture(t) {
     run,
     update: (error, opts) => run(true, error, opts),
     pack: (error, opts) => run(false, error, opts),
-    remove: (key) => renameSync(file(key), file(path.basename(key))),
-    restore: (key) => renameSync(file(path.basename(key)), file(key)),
+    translate,
+    remove: (key) => {
+      renameSync(file(key), file(path.basename(key)))
+      translate({ [key]: undefined })
+    },
+    restore: (key) => {
+      renameSync(file(path.basename(key)), file(key))
+      translate({ [key]: translations[key] })
+    },
   }
 }
 
 test('skills install with a license, localized listing and stable identity across edits', (t) => {
-  const { file, read, write, pack, update } = fixture(t)
+  const { file, read, translate, pack, update } = fixture(t)
   const key = 'skills/progress-updates'
   for (const source of ['skills/LICENSE', key]) {
     cpSync(path.join(repo, source), file(source), { recursive: true })
   }
-  const locale = 'locales/zh-CN.json'
-  mkdirSync(file('locales'))
-  const chinese = JSON.parse(readFileSync(path.join(repo, locale), 'utf8'))[key]
+  const chinese = translations[key]
   update(/missing translation/)
-  write(locale, { [key]: chinese })
+  translate({ [key]: chinese })
   const { id, version } = update().listings[key]
   assert.equal(version, '1.0.0')
   pack()
@@ -103,10 +115,83 @@ test('skills install with a license, localized listing and stable identity acros
   const changed = update().listings[key]
   assert.equal(changed.version, '1.0.1')
   assert.equal(changed.id, id)
-  write(locale, { [key]: { ...chinese, description: '字'.repeat(121) } })
+  translate({ [key]: { ...chinese, description: '字'.repeat(121) } })
   update(/listing limits/)
-  write(locale, { 'skills/missing': chinese })
-  update(/no matching skill/)
+  translate({ [key]: chinese, 'skills/missing': chinese })
+  update(/no matching item/)
+})
+
+test('a plugin with a long English text needs a Chinese one, which leaves its own files alone', (t) => {
+  const { read, write, translate, update, pack } = fixture(t)
+  const about = '中文长介绍。'
+  translate({ [plugin]: undefined })
+  update(/plugins\/ntfy: missing Chinese about in locales\/zh-CN\.json/)
+  translate({ [plugin]: { about } })
+  const locked = update()
+  const { id } = locked.listings[plugin]
+  const listingOf = () => read(`dist/marketplace/listings/${id}.json`).listing
+  pack()
+  const manifest = read(`${plugin}/plugin.json`)
+  const { title, description } = manifest.extensions['sh.kettu']
+  assert.deepEqual(listingOf().locales['zh-CN'], {
+    title: title['zh-CN'],
+    description: description['zh-CN'],
+    about,
+  })
+  assert.equal(listingOf().about, manifest.description)
+  assert.deepEqual(update(), locked)
+
+  for (const [entry, error] of [
+    [{ about: ' ' }, /expected only a Chinese about/],
+    [{ about: '字'.repeat(4001) }, /expected only a Chinese about/],
+    [{ about, title: '别的名字' }, /expected only a Chinese about/],
+  ]) {
+    translate({ [plugin]: entry })
+    update(error)
+  }
+  translate({ [plugin]: { about }, 'plugins/missing': { about } })
+  update(/plugins\/missing: no matching item/)
+
+  // A manifest whose top-level text fits one line may still have a long English one of its own.
+  translate({ [plugin]: undefined, 'plugins/missing': undefined })
+  write(`${plugin}/plugin.json`, { ...manifest, version: '9.0.0', description: 'Short.' })
+  update(/missing Chinese about/)
+  const short = structuredClone(manifest)
+  short.version = '9.0.0'
+  short.description = short.extensions['sh.kettu'].description.en = 'Short.'
+  write(`${plugin}/plugin.json`, short)
+  update()
+})
+
+test('one line of a description keeps the 120 characters the service stores', (t) => {
+  const { file, read, write, update, pack } = fixture(t)
+  const nord = read(theme)
+  const line = `${'word '.repeat(23)}ends`
+  assert.equal(line.length, 119)
+  const packed = (description) => {
+    write(theme, { ...nord, description, version: '9.0.0' })
+    write(lock, { format: 1, listings: {} })
+    const { id } = update().listings[theme]
+    pack()
+    return read(`dist/marketplace/listings/${id}.json`).listing
+  }
+  const kept = packed(line)
+  assert.equal(kept.description, line)
+  assert.equal(kept.about, undefined)
+  const cut = packed(`${line} and more words`)
+  assert.equal(cut.description, `${line}…`)
+  assert.equal(cut.about, `${line} and more words`)
+  assert.equal(packed(`One sentence. ${line}`).description, 'One sentence.')
+
+  // A workflow's about is its README, so its one line comes from workflow.yaml.
+  const text = readFileSync(file(`${workflow}/workflow.yaml`), 'utf8')
+  writeFileSync(file(`${workflow}/workflow.yaml`), text.replace(/^description: .*$/m, `description: ${line}`))
+  write(lock, { format: 1, listings: {} })
+  const { id } = update().listings[workflow]
+  pack()
+  const { listing } = read(`dist/marketplace/listings/${id}.json`)
+  assert.equal(listing.description, line)
+  assert.equal(listing.about, readFileSync(file(`${workflow}/README.md`), 'utf8').trim())
 })
 
 test('removing and restoring the same files preserves the whole record and reserves its id', (t) => {
@@ -228,12 +313,10 @@ test('neither mode discards missing, malformed or conflicting history', (t) => {
 })
 
 test('community items keep their author and are never official', (t) => {
-  const { file, read, write, pack, update } = fixture(t)
+  const { file, read, translate, pack, update } = fixture(t)
   const key = 'community/themes/glacier-cyan'
   cpSync(path.join(repo, key), file(key), { recursive: true })
-  const chinese = JSON.parse(readFileSync(path.join(repo, 'locales/zh-CN.json'), 'utf8'))[key]
-  mkdirSync(file('locales'))
-  write('locales/zh-CN.json', { [key]: chinese })
+  translate({ [key]: translations[key] })
   const { id, version } = update().listings[key]
   pack()
   const { listing } = read(`dist/marketplace/listings/${id}.json`)
@@ -301,8 +384,9 @@ test('upgrading the lock keeps old file pins, dates and retired versions', (t) =
 
 test('platform 2 plugins are skipped until per-version review is enabled in the client, then pack automatically', (t) => {
   const platformPlugin = 'plugins/image-studio'
-  const { file, read, update, pack } = fixture(t)
+  const { file, read, translate, update, pack } = fixture(t)
   cpSync(path.join(repo, platformPlugin), file(platformPlugin), { recursive: true })
+  translate({ [platformPlugin]: translations[platformPlugin] })
 
   // 1. Before per-version review is enabled (market-key.json has publicKey: null), pack skips
   // valid platform 2 plugins with an explicit line and still packs v1 items cleanly.
