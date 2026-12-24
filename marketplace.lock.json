@@ -117,6 +117,12 @@
       "files": "9d484ea4535c5c9e7cdb2d09f807e9dd5d3f389eb2a8432eef422889b97cd15d",
       "updatedAt": "2026-12-17T15:48:05Z"
     },
+    "community/themes/aurora-glass": {
+      "id": "r5axanj6fq",
+      "version": "1.1.0",
+      "files": "d6bb3a756501638b0e12d4b892a30b68afed70225fc6593671bec50e73e41348",
+      "updatedAt": "2026-12-24T16:30:43Z"
+    },
     "community/themes/bauhaus": {
       "id": "2d22smiyff",
       "version": "2.0.0",
@@ -135,11 +141,23 @@
       "files": "47605023e7ccda0693d72e59c886d30678c58f065c574462d32cf898917fb085",
       "updatedAt": "2026-12-17T15:48:05Z"
     },
+    "community/themes/composer-aura-studio": {
+      "id": "5mtti2l77l",
+      "version": "0.1.3",
+      "files": "77ee78cf959ce6164fdf828ab83cc21d90c221b7b0791f4422c2431a78e0f50c",
+      "updatedAt": "2026-12-24T11:26:22Z"
+    },
     "community/themes/glacier-cyan": {
       "id": "tcafnsjkrv",
       "version": "1.0.0",
       "files": "db7a256933fb2daf3cc45b820a59fc39894199b18a0c422bcae8b59960550d8e",
       "updatedAt": "2026-12-17T15:48:05Z"
+    },
+    "community/themes/heshe": {
+      "id": "uqbahp6obj",
+      "version": "0.3.2",
+      "files": "d111570e67de51f2250f96a3ed2993e4f2a6269e35b3ca687b92e53e85750587",
+      "updatedAt": "2026-12-24T11:26:22Z"
     },
     "community/themes/ink-paper": {
       "id": "gvg2trupbk",
@@ -164,6 +182,12 @@
       "version": "2.0.0",
       "files": "2a37ba49a56ebb3549533eee1f1d39bda0ba5d376034f0f344493d245257d662",
       "updatedAt": "2026-12-17T15:48:05Z"
+    },
+    "community/themes/neon-snow": {
+      "id": "khzmqlh2ea",
+      "version": "1.8.2",
+      "files": "961cc7f69cd03c125b0bfe6efc30001f11c177191848d6ffecd54880d7fdf007",
+      "updatedAt": "2026-12-24T11:26:22Z"
     },
     "community/themes/shi-huang": {
       "id": "6l6sydjzud",
@@ -195,6 +219,12 @@
       "files": "b3a61305f11fefd242e802494d702dc215043c328095855d3fc09456d359616a",
       "updatedAt": "2026-12-17T15:48:05Z"
     },
+    "community/themes/termpane": {
+      "id": "qxt6ajhmea",
+      "version": "1.0.0",
+      "files": "1786cc256e9e87cc6f0571ea4d1e756734bac380096c50d0b655f899cee233ae",
+      "updatedAt": "2026-12-24T16:30:43Z"
+    },
     "community/themes/vesper": {
       "id": "u22pfebjvf",
       "version": "1.0.1",
@@ -209,29 +239,29 @@
     },
     "plugins/custom-bridge": {
       "id": "t3qyvnprf3",
-      "version": "1.1.2",
-      "files": "a0d53f074a7f76e283f0ecc13a7b3e1cdd683bead24d98af555344441175deb5",
-      "updatedAt": "2026-12-16T01:56:39Z",
+      "version": "1.2.1",
+      "files": "b4b5ee22d3bb43c9828e970f4c1f65a1c0b132a50375e2e44d5a26d2c6ad9a2e",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "custom-bridge",
         "official": true,
-        "packageSha256": "6d64d437022fc45e0a06e7a5b1805bce597d12f92def63fdc47545e94eceeae9",
-        "manifestSha256": "d17e42748d8096dedfde3274b2e6f51fb7d4c7bd34b2fe884696055885510bc6"
-      }
+        "packageSha256": "1a5ac0294cd600b8c916d54213820b713a07f75358db4700c5c4c93e39920b6e",
+        "manifestSha256": "46f525c0e2edeb9d42a77275e42b63f1ec9e99a1590f2ef0188b6ae41c10588b"
+      },
+      "updatedAt": "2026-12-24T17:04:45Z"
     },
     "plugins/custom-quota": {
       "id": "vljzylcdty",
-      "version": "1.0.1",
-      "files": "c70702414ca1c470e26dcdadd37e21c61032d1e6eeb9651436af59a0a459d1e8",
+      "version": "1.0.2",
+      "files": "4d9bd981a4b54c0caa849869b7d6fcad3581400eb5513ad7353c41accc77be61",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "custom-quota",
         "official": true,
-        "packageSha256": "68e7f9aeb56825e48ee25e9cec2ab22178b3e13b560f502bc1e9307ccbf5b414",
-        "manifestSha256": "c2441073335a0bbfde03aadb0256cc8704389452787cd6788b62d59d2e226fa7"
+        "packageSha256": "be5dcbf34eee74acfa62e6c783fdbf604682b285d9332acd4716e7cfc59d789a",
+        "manifestSha256": "c52ef539c000b22478c3b4d9f327f320e70f71786e768985d598936b211fb06c"
       },
-      "updatedAt": "2026-12-22T18:46:37Z"
+      "updatedAt": "2026-12-24T11:00:36Z"
     },
     "plugins/delivery-team": {
       "id": "xjtnqrqezk",
@@ -248,16 +278,16 @@
     },
     "plugins/discord-bot": {
       "id": "6cww522csm",
-      "version": "1.0.1",
-      "files": "474bf937ecec0e109f79b4d692a395a0a47b19f1880067ee0aef4d3118e764ab",
-      "updatedAt": "2026-12-16T01:56:39Z",
+      "version": "1.1.1",
+      "files": "265e3e8f9453af69b8d12dc5193e7dd8cf79e087c4dd298d410a3de462c5e4e2",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "discord-bot",
         "official": true,
-        "packageSha256": "224fd837fcc6a5eac3502fd0102cff836e59ae2827a0eb414cf45ce9f5efac04",
-        "manifestSha256": "a9db1ef32e00f57d243747e9e8ae384f18531d855f05df4b739e0fcf5d5ae11f"
-      }
+        "packageSha256": "78f9aacad8dd23b84d65c4b386bb2aedbe3c163b09ea3537b62e7b503b5cbca9",
+        "manifestSha256": "7c9c2f6e345a1e23af92336a8ba4fad9805bbef534f49ccb6668668e425e422c"
+      },
+      "updatedAt": "2026-12-24T11:00:36Z"
     },
     "plugins/feishu": {
       "id": "pe3jp4i5ww",
@@ -274,16 +304,16 @@
     },
     "plugins/feishu-bot": {
       "id": "472pt2asce",
-      "version": "1.1.2",
-      "files": "9ba5dfccd89fc7e61fc50f477342de5c249d6009f070f8f34faf02e303cd50be",
-      "updatedAt": "2026-12-16T01:56:39Z",
+      "version": "1.2.1",
+      "files": "2b9779a5da43b735407c3c72d45fb285d4292e1f81e3211b00b97e079be0da4c",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "feishu-bot",
         "official": true,
-        "packageSha256": "43d47c42f5c68cd61f80be79d2baef8160b8691b6aff35e9aa735ca0f271a1fe",
-        "manifestSha256": "fec5b58ffb15fd298c8890f1122600bff93368bad67a5eb10bc8d3b8d761a73f"
-      }
+        "packageSha256": "6690137e627ef5c9718d1cefcec2d79827627a50a752cefee10e5871d350b66a",
+        "manifestSha256": "29cdf14be04eb4bf51ada04e1eb6986c7f858e3d3877476651ea705641d7cc55"
+      },
+      "updatedAt": "2026-12-24T11:00:36Z"
     },
     "plugins/github": {
       "id": "5at2mjv2b5",
@@ -363,6 +393,19 @@
         "manifestSha256": "c737a3fdb96d8e3942c145b3b3294553d0f289af030d48faa6982fddb88326ed"
       }
     },
+    "plugins/push": {
+      "id": "oswfxq6cwn",
+      "version": "1.0.1",
+      "files": "4f6072414e44ef7f57ade114f98900871aee8c4ec963da0bec8cd49e69da3651",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "push",
+        "official": true,
+        "packageSha256": "127ee845686bf9719709051166905cd75e69f30b3257ef37aeb97a1048bde4c2",
+        "manifestSha256": "6c99fc3566c4742bded52a78e53405f1550b9fb5c5c381ed146a92c1b1c35a10"
+      },
+      "updatedAt": "2026-12-24T16:30:43Z"
+    },
     "plugins/sentry": {
       "id": "zkpp355ubz",
       "version": "1.1.3",
@@ -417,16 +460,16 @@
     },
     "plugins/telegram-bot": {
       "id": "vyzfqb4qe5",
-      "version": "1.1.2",
-      "files": "2bb11d66b693624e3b83e63c312383bfbcee36635594b4dcdfe50b29859ffe4d",
-      "updatedAt": "2026-12-16T01:56:39Z",
+      "version": "1.2.1",
+      "files": "a5f74dd6dd243437251f25ede5637cfa371bc0c1b67bb3f49aacc0363a8869d9",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "telegram-bot",
         "official": true,
-        "packageSha256": "2866c28573b5e00645e9caf646eb2321087fda0d6fa2615aec285924b60d476c",
-        "manifestSha256": "56be4e039dea55346405b7d197c7f0ff409b6c3831d0ad0d8604d48b67c64f86"
-      }
+        "packageSha256": "1a6902f0cf354c643275ef01614f3964e2fb1ccb0625907f1843949642f6e5a1",
+        "manifestSha256": "9219d95f2e6f06240bd5b17dfe2061696058fcc9d02e06403ba953466139fc33"
+      },
+      "updatedAt": "2026-12-24T11:00:36Z"
     },
     "skills/chinese-copy-editing": {
       "id": "yd7i2fgc7v",

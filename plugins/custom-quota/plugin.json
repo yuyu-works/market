@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "custom-quota",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Connect Yuyu Code's Plan quota view to any self-hosted, local, or custom HTTP endpoint returning Kettu v1 external quota JSON.",
   "author": {
     "name": "Kettu"
@@ -149,7 +149,7 @@
             "en": "Inspect the resolved quota URL, linked Model API, and test connectivity.",
             "zh-CN": "查看解析后的额度地址、关联的模型 API 并测试连通性。"
           },
-          "icon": "activity",
+          "icon": "chart",
           "page": true
         }
       ],

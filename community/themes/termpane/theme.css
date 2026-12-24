@@ -1,0 +1,1847 @@
+/* ==========================================================================
+   TermPane v1.0.0 — Edge-to-edge tmux panes / Neovim focus status
+   - Shared three-column header and quiet single-line pane boundaries
+   - Palette-reactive masks, compact controls and slim terminal scrollbars
+   - NORMAL / INSERT follows composer focus
+   - Palette-reactive two-layer Matrix rain
+   ========================================================================== */
+
+/* --- 0. Edge-to-edge workbench framing --- */
+[data-kettu-region='workbench'] {
+  --title-row: var(--top-bar, 42px);
+  --head-height: var(--top-bar, 42px);
+  --sheet-head: var(--top-bar, 42px);
+  --sheet-body: var(--top-bar, 42px);
+}
+
+[data-kettu-region='workbench'] > .kettu-frame.ui-as-app > .ui-as-main {
+  padding: var(--notice-room, 0px) 0 0 !important;
+}
+
+/* Preserve the activity rail's reserved space in narrow windows. */
+@container ui-as (width <= 759px) {
+  [data-kettu-region='workbench'] > .kettu-frame.ui-as-app[data-sidebar-style='activity'] > .ui-as-main {
+    padding-left: calc(52px * var(--ui-scale)) !important;
+  }
+}
+
+html[data-theme] :is([data-kettu-region='sheet'], [data-kettu-region='bot']) {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* The host sheet already paints an outer frame with ::after. */
+html[data-theme] [data-kettu-region='sheet'].kettu-sheet::after {
+  inset: var(--sheet-head) 0 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+[data-kettu-region='workbench'] :is(.kp-resizer, [data-slot='resizable-handle']) {
+  background: var(--border-default) !important;
+}
+
+[data-kettu-region='side-panel'],
+[data-kettu-region='bottom-dock'],
+[data-kettu-region='settings'],
+[data-kettu-slot='dialog'] {
+  border: 1px solid var(--border-default) !important;
+  border-radius: 0 !important;
+}
+
+[data-kettu-region='side-panel']:focus-within,
+[data-kettu-region='bottom-dock']:focus-within {
+  border-color: var(--primary-from) !important;
+}
+
+/* Seamless CRT grid through thread AND behind composer gutter (no hard cutoff!) */
+[data-kettu-region='thread'] .ks-thread__slot,
+.ks-composer-gutter,
+.ks-composer-gutter__inner {
+  background: transparent !important;
+}
+
+[data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__overlay {
+  background-color: var(--bg-app) !important;
+}
+
+/* Matrix rain follows the tiled background source and its opacity slider. */
+[data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media:is([style*='matrix-rain-live'], [style*='matrix-rain-static']) {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+[data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media:is([style*='matrix-rain-live'], [style*='matrix-rain-static'])::before,
+[data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media:is([style*='matrix-rain-live'], [style*='matrix-rain-static'])::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+}
+
+[data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media:is([style*='matrix-rain-live'], [style*='matrix-rain-static'])::before {
+  top: -640px;
+  height: calc(100% + 640px);
+  background-color: var(--primary-from);
+  -webkit-mask-image: url("assets/backgrounds/matrix-mask-far.svg");
+  mask-image: url("assets/backgrounds/matrix-mask-far.svg");
+  -webkit-mask-size: 480px 640px;
+  mask-size: 480px 640px;
+  opacity: 0.68;
+  transform: translate3d(0, 137px, 0);
+}
+
+[data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media:is([style*='matrix-rain-live'], [style*='matrix-rain-static'])::after {
+  top: -720px;
+  height: calc(100% + 720px);
+  background-color: color-mix(in srgb, var(--text-primary) 38%, var(--primary-from));
+  -webkit-mask-image: url("assets/backgrounds/matrix-mask-near.svg");
+  mask-image: url("assets/backgrounds/matrix-mask-near.svg");
+  -webkit-mask-size: 560px 720px;
+  mask-size: 560px 720px;
+  opacity: 1.0;
+  transform: translate3d(0, 293px, 0);
+}
+
+html[data-theme='light'] [data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media:is([style*='matrix-rain-live'], [style*='matrix-rain-static'])::before {
+  opacity: 0.60;
+}
+
+html[data-theme='light'] [data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media:is([style*='matrix-rain-live'], [style*='matrix-rain-static'])::after {
+  background-color: var(--primary-from);
+  opacity: 0.95;
+}
+
+/* Move by exactly one tile to keep every loop seamless. */
+@keyframes termpane-matrix-far {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, 640px, 0); }
+}
+
+@keyframes termpane-matrix-near {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, 720px, 0); }
+}
+
+[data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media[style*='matrix-rain-live']::before {
+  animation: termpane-matrix-far 34s linear infinite;
+  will-change: transform;
+}
+
+[data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media[style*='matrix-rain-live']::after {
+  animation: termpane-matrix-near 19s linear infinite;
+  will-change: transform;
+}
+
+/* --- 1. Unified three-column header and status bars --- */
+html[data-theme='dark'] {
+  --tp-header-scan: repeating-linear-gradient(180deg, rgb(0 0 0 / 24%) 0 1px, transparent 1px 3px);
+  --tp-header-fill: linear-gradient(180deg,
+    color-mix(in srgb, var(--primary-from) 15%, var(--bg-app)),
+    color-mix(in srgb, var(--primary-from) 7%, var(--bg-app)));
+}
+
+html[data-theme='light'] {
+  --tp-header-scan: repeating-linear-gradient(180deg,
+    color-mix(in srgb, var(--primary-from) 6%, transparent) 0 1px, transparent 1px 3px);
+  --tp-header-fill: linear-gradient(
+    color-mix(in srgb, var(--primary-from) 12%, var(--bg-surface)),
+    color-mix(in srgb, var(--primary-from) 12%, var(--bg-surface)));
+}
+
+html[data-theme] [data-kettu-region='topbar'],
+html[data-theme] :is([data-kettu-region='side-panel'], [data-kettu-region='bottom-dock']) .kp-head,
+html[data-theme] [data-kettu-region='bot'] .kbp-side:not(.kbp-side--float)::before {
+  box-sizing: border-box !important;
+  height: var(--top-bar, 42px) !important;
+  min-height: var(--top-bar, 42px) !important;
+  background:
+    linear-gradient(var(--primary-from), var(--primary-from)) 0 100% / 100% 1.5px no-repeat,
+    var(--tp-header-scan),
+    var(--tp-header-fill) !important;
+  border-bottom: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+html[data-theme] [data-kettu-region='topbar'] {
+  margin-block: 0 !important;
+}
+
+/* The sidebar background also covers the macOS traffic-light area. */
+html[data-theme] [data-kettu-region='sidebar'] {
+  background:
+    linear-gradient(var(--primary-from), var(--primary-from)) 0 calc(var(--top-bar, 42px) - 1.5px) / 100% 1.5px no-repeat,
+    var(--tp-header-scan) 0 0 / 100% var(--top-bar, 42px) no-repeat,
+    var(--tp-header-fill) 0 0 / 100% var(--top-bar, 42px) no-repeat,
+    linear-gradient(var(--border-default), var(--border-default)) right / 1px 100% no-repeat,
+    var(--bg-sidebar) !important;
+  background-origin: border-box !important;
+  border-right: 1px solid transparent !important;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme] [data-kettu-region='sidebar'] > .ui-as-side__head[data-chrome='mac'] {
+  box-sizing: border-box !important;
+  height: var(--top-bar, 42px) !important;
+  min-height: var(--top-bar, 42px) !important;
+  padding-block: 0 !important;
+  margin-block: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  align-items: center;
+}
+
+html[data-theme] [data-kettu-region='sidebar'] .kettu-ab-body {
+  margin-top: var(--top-bar, 42px) !important;
+}
+
+/* Replace the host's narrow divider pseudo-element with a full header.
+   The existing main-area margin reserves the header once. */
+html[data-theme] [data-kettu-region='bot'] .kbp-side:not(.kbp-side--float) {
+  position: relative;
+  padding: 0 !important;
+  border: 0 !important;
+  border-left: 1px solid var(--border-default) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] [data-kettu-region='bot'] .kbp-side:not(.kbp-side--float)::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto -1px !important;
+  width: auto !important;
+  z-index: 1;
+  pointer-events: none;
+}
+
+html[data-theme] [data-kettu-region='bot'] .kbp-side:not(.kbp-side--float) .kbp-main-area {
+  margin-top: var(--top-bar, 42px) !important;
+}
+
+html[data-theme] [data-kettu-region='bot'] .kbp-side:not(.kbp-side--float) :is(.kbp-mini, .kbp-subhead, .kbp-browser__head) {
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
+  height: var(--top-bar, 42px) !important;
+  margin-bottom: 0 !important;
+  background: transparent !important;
+}
+
+html[data-theme] [data-kettu-region='bot'] .kbp-side:not(.kbp-side--float) .kbp-mini {
+  position: absolute;
+}
+
+html[data-theme] [data-kettu-region='bot'] .kbp-side:not(.kbp-side--float) > .kbp-tools {
+  top: 0 !important;
+  height: calc(var(--top-bar, 42px) - 1.5px);
+  align-items: center;
+  z-index: 4;
+}
+
+html[data-theme] :is(
+  [data-kettu-region='sidebar'] > .ui-as-side__foot,
+  [data-kettu-region='sidebar'] .kettu-host-foot,
+  [data-kettu-region='bot'] .kbp-foot-v,
+  .kettu-composer > .ui-ccc > .ui-ccc__body > .ui-ccc__foot
+) {
+  border-top: 1px solid var(--border-strong) !important;
+  background: color-mix(in srgb, var(--primary-from) 7%, var(--bg-sidebar)) !important;
+  font-variant-numeric: tabular-nums;
+  box-shadow: none !important;
+}
+
+html[data-theme] [data-kettu-region='bot'] .kbp-foot-v {
+  height: calc(32px * var(--ui-scale, 1)) !important;
+  padding-inline: 10px !important;
+}
+
+html[data-theme] [data-kettu-region='sidebar'] .kettu-host-foot {
+  padding: 0 !important;
+}
+
+/* Palette-reactive 0:zsh* tmux window badge via CSS alpha mask */
+[data-kettu-region='topbar'] .ks-title::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 54px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  background-color: var(--primary-from);
+  -webkit-mask: url("assets/icons/mask-tmux-win.svg") center / contain no-repeat;
+  mask: url("assets/icons/mask-tmux-win.svg") center / contain no-repeat;
+}
+
+html[data-theme] :is(
+  [data-kettu-region='topbar'] :is(.ui-as-icon-btn, .kp-tool, button[data-size='icon'], button[data-size='icon-sm'], button[data-variant='ghost'], .kbw-bar-btn),
+  [data-kettu-region='sidebar'] > .ui-as-side__head button,
+  [data-kettu-region='workbench'] .ui-as-corner .ui-as-icon-btn,
+  :is([data-kettu-region='side-panel'], [data-kettu-region='bottom-dock']) .kp-head :is(.ui-as-icon-btn, .kp-tool),
+  [data-kettu-region='bot'] .kbp-tools button
+) {
+  border-radius: 0 !important;
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] :is(
+  [data-kettu-region='topbar'] :is(.ui-as-icon-btn, .kp-tool, button[data-size='icon'], button[data-size='icon-sm'], button[data-variant='ghost'], .kbw-bar-btn),
+  [data-kettu-region='sidebar'] > .ui-as-side__head button,
+  [data-kettu-region='workbench'] .ui-as-corner .ui-as-icon-btn,
+  :is([data-kettu-region='side-panel'], [data-kettu-region='bottom-dock']) .kp-head :is(.ui-as-icon-btn, .kp-tool),
+  [data-kettu-region='bot'] .kbp-tools button
+):hover:not(:disabled) {
+  background: var(--primary-from) !important;
+  color: var(--primary-foreground) !important;
+}
+
+/* Contiguous tmux window tabs. */
+html[data-theme] :is([data-kettu-slot='tabs'], .kbw-chats) {
+  gap: 0 !important;
+  border-bottom: 1px solid var(--border-default) !important;
+}
+
+html[data-theme] .kbw-chats {
+  height: var(--tab-height) !important;
+  padding-block: 0 !important;
+  align-items: stretch !important;
+}
+
+html[data-theme] .kbw-chats__tabs {
+  gap: 0 !important;
+  align-items: stretch !important;
+}
+
+html[data-theme] :is(.kbw-chat, .kbw-chats__end) {
+  height: 100% !important;
+  align-self: stretch;
+}
+
+html[data-theme] :is([data-kettu-slot='tab'], .kbw-chat, .kbw-chats__end) {
+  border-radius: 0 !important;
+  border: 0 !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+html[data-theme] :is([data-kettu-slot='tab'], .kbw-chat):hover {
+  background: var(--bg-hover) !important;
+}
+
+html[data-theme] :is([data-kettu-slot='tab'], .kbp-subhead button, .kbw-chat):is([data-active], [data-selected], [aria-selected='true'], [aria-current='page']) {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--tab-active-bg) !important;
+  color: var(--tab-active-fg) !important;
+  box-shadow: inset 0 -2px 0 var(--primary-from) !important;
+  font-weight: 700 !important;
+  text-shadow: none !important;
+}
+
+html[data-theme] :is([data-kettu-slot='tab'], .kbw-chat):is([data-active], [data-selected], [aria-selected='true'], [aria-current='page']) :is(button, span, svg) {
+  color: var(--tab-active-fg) !important;
+}
+
+/* --- 2. Quiet activity rail and sidebar selection --- */
+html[data-theme] .kettu-ab-bar {
+  border-right: 0 !important;
+  background: var(--bg-sidebar) !important;
+}
+
+html[data-theme] .kettu-ab-btn {
+  border-radius: 0 !important;
+  border: 1px solid transparent !important;
+}
+
+html[data-theme] .kettu-ab-btn:hover {
+  border-color: var(--border-strong) !important;
+  background: var(--bg-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+html[data-theme] .kettu-ab-btn:is([aria-current='page'], [data-open]) {
+  border: 1px solid transparent !important;
+  background: var(--sidebar-item-active-bg) !important;
+  color: var(--primary-from) !important;
+  box-shadow: inset 2px 0 0 var(--primary-from) !important;
+}
+
+html[data-theme] .kettu-ab-btn:focus-visible {
+  outline: 1px solid var(--primary-from) !important;
+  outline-offset: -1px;
+}
+
+html[data-theme] .kettu-ab-btn:is([aria-current='page'], [data-open]) > svg {
+  color: var(--primary-from) !important;
+}
+
+/* The host already has a separate activity-rail divider. */
+html[data-theme] .kettu-ab-rule {
+  background: var(--border-subtle) !important;
+}
+
+/* Remove nested box-in-box clutter: clean borderless groups separated by hairline rules */
+[data-kettu-region='sidebar'] .ui-as-side__ws:not(.kettu-ab-panel > *),
+[data-kettu-region='sidebar'] .ui-as-side__nav > .ui-as-side__group,
+[data-kettu-region='sidebar'] .kettu-side-list {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Group headings retain the native disclosure arrow. */
+html[data-theme] [data-kettu-region='sidebar'] :is([data-kettu-slot='sidebar-group'], .kettu-bots-head) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent !important;
+  color: var(--sidebar-group-fg) !important;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+
+/* Custom directory & Git repo icons use palette-reactive alpha masks. */
+svg.kettu-project-folder {
+  background: var(--primary-from) !important;
+  -webkit-mask: url("assets/icons/folder.svg") center / contain no-repeat;
+  mask: url("assets/icons/folder.svg") center / contain no-repeat;
+}
+
+svg.kettu-project-folder[data-repo='true'] {
+  -webkit-mask: url("assets/icons/folder-git.svg") center / contain no-repeat;
+  mask: url("assets/icons/folder-git.svg") center / contain no-repeat;
+}
+
+svg.kettu-project-folder > * {
+  opacity: 0 !important;
+}
+
+/* Solid selected rows cover tree connectors and keep a single cursor rail. */
+html[data-theme] [data-kettu-region='sidebar'] .kettu-tree-line {
+  z-index: 0;
+  border-radius: 0 !important;
+}
+
+html[data-theme] [data-kettu-region='sidebar'] :is(
+  [data-sidebar-row], [data-kettu-slot='sidebar-item'], .ui-as-chat-row__link, .kettu-bot-row__item
+) {
+  border-radius: 0 !important;
+}
+
+html[data-theme] [data-kettu-region='sidebar'] :is(
+  [data-sidebar-row], [data-kettu-slot='sidebar-item'], .ui-as-chat-row__link, .kettu-bot-row__item
+):hover:not([aria-current='page']):not([data-active]) {
+  background: var(--bg-hover) !important;
+}
+
+html[data-theme] [data-kettu-region='sidebar'] :is(
+  [data-sidebar-row][aria-current='page'],
+  [data-kettu-slot='sidebar-item'][aria-current='page'],
+  [data-kettu-slot='sidebar-item'][data-active],
+  .ui-as-chat-row__link[aria-current='page'],
+  .kettu-bot-row__item[aria-current='page']
+) {
+  background: var(--sidebar-item-active-bg) !important;
+  color: var(--sidebar-item-active-fg) !important;
+  border-radius: 0 !important;
+  box-shadow: inset 3px 0 0 var(--primary-from) !important;
+  font-weight: 700 !important;
+  position: relative;
+  z-index: 1;
+}
+
+html[data-theme] [data-kettu-region='sidebar'] :is(
+  [data-sidebar-row][aria-current='page'],
+  [data-kettu-slot='sidebar-item'][aria-current='page'],
+  [data-kettu-slot='sidebar-item'][data-active],
+  .ui-as-chat-row__link[aria-current='page'],
+  .kettu-bot-row__item[aria-current='page']
+) :is(.ui-as-side__text, .kettu-row-body, .kettu-bot-row__text, .kettu-bot-row__name, .kettu-bot-subchat__title, .truncate) {
+  color: var(--sidebar-item-active-fg) !important;
+}
+
+/* Crisp Draft & square bracket badges */
+html[data-theme='dark'] [data-kettu-region='sidebar'] .kettu-draft-tag {
+  background: #2b1f08 !important;
+  color: #ffc857 !important;
+  border: 1px solid #ffb020 !important;
+  border-radius: 0 !important;
+  font-weight: 700;
+}
+
+html[data-theme='light'] [data-kettu-region='sidebar'] .kettu-draft-tag {
+  background: #fbf3db !important;
+  color: #753900 !important;
+  border: 1px solid #a86a00 !important;
+  border-radius: 0 !important;
+  font-weight: 700;
+}
+
+[data-kettu-slot='row-badge'] {
+  border-radius: 0 !important;
+  border: 1px solid currentColor !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Compact online computer control. */
+html[data-theme] [data-kettu-region='sidebar'] button.kettu-host-bar {
+  border-radius: 0 !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--text-primary) !important;
+  box-shadow: none !important;
+  font-weight: 700;
+}
+
+html[data-theme] [data-kettu-region='sidebar'] button.kettu-host-bar:hover {
+  background: var(--bg-selected) !important;
+  color: var(--primary-from) !important;
+}
+
+/* --- 3. Streamlined Conversation Flow: Crisp ❯ User Prompt + Breathable Left-Rail AI Reply --- */
+/* Hit BOTH standard user bubbles AND subsession .ks-user__bubble cleanly */
+html[data-theme] :is([data-kettu-slot='message-user-bubble'], .ks-thread .ks-user__bubble) {
+  position: relative;
+  background: var(--message-user-bg) !important;
+  border: 1px solid var(--message-user-border) !important;
+  border-left: 3.5px solid var(--primary-from) !important;
+  border-radius: 0 !important;
+  padding-left: 28px !important;
+  box-shadow: 2px 2px 0 rgb(0 0 0 / 32%) !important;
+}
+
+html[data-theme] :is([data-kettu-slot='message-user-bubble'], .ks-thread .ks-user__bubble)::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 10px;
+  width: 11px;
+  height: 11px;
+  background-color: var(--primary-from);
+  -webkit-mask: url("assets/icons/mask-prompt.svg") center / contain no-repeat;
+  mask: url("assets/icons/mask-prompt.svg") center / contain no-repeat;
+  pointer-events: none;
+}
+
+/* Breathable AI replies: NO heavy 4-sided box, NO repetitive STDOUT badge — crisp left rail only! */
+html[data-theme] .ks-answer .ui-ansc__card {
+  background: transparent !important;
+  border: 0 !important;
+  border-left: 2px solid color-mix(in srgb, var(--primary-from) 52%, var(--border-strong)) !important;
+  border-radius: 0 !important;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+  box-shadow: none !important;
+}
+
+/* Markdown CLI Typography */
+.ks-thread .markdown h1,
+.ks-thread .markdown h2,
+.ks-thread .markdown h3 {
+  letter-spacing: 0.02em;
+  border-bottom: 1px dashed var(--border-default);
+  padding-bottom: 4px;
+}
+
+html[data-theme='dark'] .ks-thread .markdown :is(h1, h2, h3) {
+  color: var(--primary-from);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--primary-from) 26%, transparent);
+}
+
+.ks-thread .markdown h2::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  vertical-align: 0;
+  background: linear-gradient(
+    90deg,
+    var(--primary-from) 0 2.5px,
+    transparent 2.5px 5.5px,
+    var(--primary-from) 5.5px 8px
+  );
+}
+
+.ks-thread .markdown h3::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  vertical-align: 1px;
+  border: 1.5px solid var(--primary-from);
+}
+
+html[data-theme] :is(.ks-thread .markdown, .prose) :not(pre) > code:not(pre code) {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: color-mix(in srgb, var(--primary-from) 8%, transparent) !important;
+  color: var(--primary-from) !important;
+  padding: 1px 5px !important;
+  overflow-wrap: anywhere;
+  white-space: break-spaces;
+}
+
+.ks-thread .markdown blockquote {
+  border-left: 3px solid var(--primary-from) !important;
+  border-top: 1px dashed var(--border-default);
+  border-bottom: 1px dashed var(--border-default);
+  background: color-mix(in srgb, var(--bg-subtle) 65%, transparent) !important;
+  border-radius: 0 !important;
+  padding: 6px 12px !important;
+}
+
+.ks-thread .markdown table {
+  border: 1.5px solid var(--border-strong) !important;
+  border-collapse: collapse !important;
+}
+
+.ks-thread .markdown th {
+  background: color-mix(in srgb, var(--primary-from) 14%, var(--bg-subtle)) !important;
+  border: 1px solid var(--border-strong) !important;
+  text-transform: uppercase;
+  font-size: 0.9em;
+  letter-spacing: 0.05em;
+}
+
+.ks-thread .markdown td {
+  border: 1px solid var(--border-default) !important;
+}
+
+/* Nested xterm / alacritty Code Block Sub-Windows with palette-reactive [─][□][×] */
+[data-kettu-slot='code-block'] {
+  border: 1.5px solid var(--border-strong) !important;
+  border-radius: 0 !important;
+  box-shadow: 3px 3px 0 rgb(0 0 0 / 38%) !important;
+}
+
+[data-kettu-slot='code-block-header'] {
+  position: relative;
+  background: color-mix(in srgb, var(--primary-from) 11%, var(--code-block-header-bg)) !important;
+  border-bottom: 1.5px solid var(--border-strong) !important;
+  box-shadow: inset 0 2px 0 var(--primary-from) !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+[data-kettu-slot='code-block-header']::after {
+  content: "";
+  position: absolute;
+  right: 48px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 48px;
+  height: 12px;
+  background-color: var(--text-tertiary);
+  -webkit-mask: url("assets/icons/mask-win-controls.svg") center / contain no-repeat;
+  mask: url("assets/icons/mask-win-controls.svg") center / contain no-repeat;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+/* Diff file rows preserve path order and give the filename room. */
+html[data-theme] .ks-changes [data-changes-undo] {
+  border: 1px solid var(--border-subtle) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-secondary) !important;
+}
+
+html[data-theme] .ks-changes [data-changes-undo]:active:not(:disabled) {
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .ks-changes [data-changes-undo]:hover:not(:disabled) {
+  border-color: var(--border-strong) !important;
+  background: var(--bg-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+html[data-theme] .ks-changes .ks-file__name {
+  display: flex;
+  align-items: baseline;
+}
+
+html[data-theme] .ks-changes .ks-file__dir {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- 4. Tool Calls: Linux pstree/tree [+] / [-] Rows + Embedded TTY Exec Windows --- */
+html[data-theme] .ks-thread :is(.ui-tcc__head, .ui-tcc__head-end, .ui-tcc-group__head) .ui-tcc__chevron {
+  display: none !important;
+}
+
+/* Kill rounded tool icon badges -> crisp square terminal chips */
+html[data-theme] .ks-thread .ui-tcc__icon,
+html[data-theme] .ks-thread .ui-tcc-group__stack .ui-tcc__icon {
+  border-radius: 0 !important;
+  border: 1px solid var(--border-default) !important;
+  background: var(--bg-code-block) !important;
+}
+
+html[data-theme] .ks-thread :is(.ui-tcc__head:not([data-bodyless]), .ui-tcc-group__head)::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--primary-from);
+  border-radius: 0;
+  background:
+    linear-gradient(var(--primary-from), var(--primary-from)) center / 6px 1.5px no-repeat,
+    linear-gradient(var(--primary-from), var(--primary-from)) center / 1.5px 6px no-repeat,
+    var(--bg-code-block);
+}
+
+html[data-theme] .ks-thread :is(
+  .ui-tcc[data-open] > .ui-tcc__top > .ui-tcc__head:not([data-bodyless]),
+  .ui-tcc-group[data-open] > .ui-tcc-group__top > .ui-tcc-group__head
+)::before {
+  border-color: var(--primary-foreground);
+  background:
+    linear-gradient(var(--primary-foreground), var(--primary-foreground)) center / 6px 1.5px no-repeat,
+    var(--primary-from);
+}
+
+html[data-theme] .ks-thread .ui-tcc[data-status='error'] > .ui-tcc__top > .ui-tcc__head::before {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
+html[data-theme] .ks-thread .ui-tcc[data-status='running'] > .ui-tcc__top > .ui-tcc__head::before {
+  border-color: var(--primary-from);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--primary-from) 75%, transparent);
+}
+
+/* Dotted Linux tree vertical & horizontal connectors */
+html[data-theme] .ks-thread .ui-tcc-group__list > :is(.ui-tcc, .ks-fold-note, .ks-fold-row):not(:last-child)::before {
+  width: 1.5px !important;
+  border-radius: 0 !important;
+  background: repeating-linear-gradient(180deg, var(--border-strong) 0 2px, transparent 2px 5px) !important;
+}
+
+html[data-theme] .ks-thread .ui-tcc-group__list > .ui-tcc > .ui-tcc__top::after {
+  top: 14px !important;
+  left: calc(var(--ks-rail-x) - var(--ks-card-x)) !important;
+  width: 13px !important;
+  height: 1.5px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: repeating-linear-gradient(90deg, var(--border-strong) 0 2px, transparent 2px 4px) !important;
+  animation: none !important;
+}
+
+html[data-theme] .ks-thread .ui-tcc-group__list > .ui-tcc > .ui-tcc__top::before {
+  display: none !important;
+}
+
+html[data-theme] .ks-thread :is(.ui-tcc__top, .ui-tcc__head, .ui-tcc__head-end, .ui-tcc-group__head, .ui-tcc__foot-btn) {
+  border-radius: 0 !important;
+}
+
+/* Opened tool call becomes an inverted-header embedded TTY Execution Window */
+html[data-theme] .ks-thread .ui-tcc[data-open]::after {
+  box-sizing: border-box;
+  border: 1.5px solid var(--primary-from) !important;
+  border-top: 0 !important;
+  border-radius: 0 !important;
+  background: var(--bg-surface) !important;
+  box-shadow: 3px 3px 0 rgb(0 0 0 / 40%) !important;
+}
+
+html[data-theme] .ks-thread .ui-tcc[data-open] > .ui-tcc__top {
+  min-height: 29px;
+  border-radius: 0 !important;
+  background: var(--primary-from) !important;
+}
+
+html[data-theme] .ks-thread .ui-tcc[data-open] > .ui-tcc__top > :is(.ui-tcc__head, .ui-tcc__head-end, .ui-tcc__actions, .ui-tcc__trail),
+html[data-theme] .ks-thread .ui-tcc[data-open] > .ui-tcc__top :is(.ui-tcc__name, .ui-tcc__summary, .ui-tcc__status, .ui-tcc__main, .ui-tcc__actions > *, .ui-tcc__trail > *) {
+  color: var(--primary-foreground) !important;
+  -webkit-text-fill-color: var(--primary-foreground) !important;
+}
+
+html[data-theme] .ks-thread .ui-tcc[data-open] > .ui-tcc__top .ui-tcc__name {
+  font-weight: 800 !important;
+}
+
+html[data-theme] .ks-thread .ui-tcc[data-open] > .ui-tcc__top .ui-tcc__icon {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--primary-foreground) !important;
+}
+
+html[data-theme] .ks-thread .ui-tcc[data-open] > .ui-tcc__top :is(.ui-tcc__glint, .ui-tcc__shine) {
+  display: none !important;
+}
+
+html[data-theme] .ks-thread .ui-tcc__code {
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 0 !important;
+  background: var(--bg-code-block) !important;
+}
+
+/* --- 5. Working & Loading Indicators: pacman / btop Discrete Block Marquee --- */
+html[data-theme] .shimmer {
+  background-image: none !important;
+  -webkit-text-fill-color: currentColor !important;
+  animation: none !important;
+}
+
+html[data-theme] :is(.ks-status__glint, .ks-thread .ui-tcc[data-status='running'] .ui-tcc__glint) {
+  display: none !important;
+}
+
+html[data-theme] :is(
+  .shimmer,
+  .ks-status:has(.ks-status__label--shimmer),
+  .ks-thread .ui-tcc[data-status='running'] > .ui-tcc__top > .ui-tcc__head
+)::after {
+  content: "";
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 78px;
+  height: 10px;
+  margin-left: 8px;
+  border: 1px solid var(--primary-from);
+  border-radius: 0;
+  vertical-align: -1px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 6px, var(--bg-code-block) 6px 8px) -24px 1px / 24px 6px no-repeat,
+    linear-gradient(90deg, var(--primary-to), var(--primary-from)) -24px 1px / 24px 6px no-repeat,
+    var(--bg-code-block);
+  animation: termpane-cli-bar 1.25s steps(18, end) infinite;
+}
+
+@keyframes termpane-cli-bar {
+  from { background-position: -24px 1px, -24px 1px, 0 0; }
+  to { background-position: 78px 1px, 78px 1px, 0 0; }
+}
+
+html[data-theme] [data-kettu-slot='skeleton'] {
+  overflow: hidden;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 0 !important;
+  background-color: var(--bg-code-block) !important;
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 7px, var(--bg-code-block) 7px 9px),
+    linear-gradient(90deg, var(--primary-to), var(--primary-from)) !important;
+  background-size: 36px min(9px, 100% - 2px), 36px min(9px, 100% - 2px) !important;
+  background-repeat: no-repeat !important;
+  background-position: -36px 50%, -36px 50%;
+  animation: termpane-skel-bar 1.5s steps(36, end) infinite !important;
+}
+
+@keyframes termpane-skel-bar {
+  from { background-position: -36px 50%, -36px 50%; }
+  to { background-position: calc(100% + 36px) 50%, calc(100% + 36px) 50%; }
+}
+
+/* --- 6. Compact composer shell and focus-driven Powerline mode --- */
+html[data-theme] .kettu-composer > .ui-ccc > .ui-ccc__body {
+  background: var(--composer-bg) !important;
+  border: 1px solid var(--composer-border) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .kettu-composer:focus-within > .ui-ccc > .ui-ccc__body {
+  border-color: var(--primary-from) !important;
+}
+
+html[data-theme] [data-kettu-region='composer'] .ui-ccc__write {
+  position: relative;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 10px !important;
+}
+
+html[data-theme] [data-kettu-region='composer'] .ui-ccc__write > .ui-ccc__field {
+  padding-left: 20px !important;
+}
+
+/* Align the prompt to the first editable line and the footer's left edge. */
+html[data-theme] [data-kettu-region='composer'] .ui-ccc__write::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: calc(10px + (20px * var(--ui-scale, 1) - 11px) / 2);
+  width: 11px;
+  height: 11px;
+  background-color: var(--primary-from);
+  -webkit-mask: url("assets/icons/mask-prompt.svg") center / contain no-repeat;
+  mask: url("assets/icons/mask-prompt.svg") center / contain no-repeat;
+  pointer-events: none;
+}
+
+html[data-theme] .kettu-composer > .ui-ccc > .ui-ccc__body > .ui-ccc__foot {
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: auto !important;
+  min-height: 28px !important;
+  padding: 3px 10px !important;
+}
+
+html[data-theme] .kettu-composer > .ui-ccc > .ui-ccc__body > .ui-ccc__foot[data-custom] > * {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 100%;
+  flex-wrap: nowrap !important;
+}
+
+html[data-theme] .kettu-composer .ui-ccc__foot > .ui-as-composer__tray.kettu-tray {
+  height: auto !important;
+  min-height: 22px;
+  padding: 0 !important;
+  gap: 4px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .kettu-composer .ui-ccc__foot :is(.ui-as-tray-link, .ui-ccc__row) {
+  height: calc(24px * var(--ui-scale, 1)) !important;
+  border-radius: 0 !important;
+}
+
+html[data-theme] .kettu-composer > .ui-ccc > .ui-ccc__body > .ui-ccc__foot::before {
+  content: "";
+  display: block;
+  flex: none;
+  width: 68px;
+  height: 18px;
+  align-self: center;
+  background-color: var(--text-tertiary);
+  -webkit-mask: url("assets/icons/mask-normal.svg") center / contain no-repeat;
+  mask: url("assets/icons/mask-normal.svg") center / contain no-repeat;
+  pointer-events: none;
+  transition: none !important;
+}
+
+html[data-theme] .kettu-composer:focus-within > .ui-ccc > .ui-ccc__body > .ui-ccc__foot::before {
+  background-color: var(--primary-from);
+  -webkit-mask: url("assets/icons/mask-insert.svg") center / contain no-repeat;
+  mask: url("assets/icons/mask-insert.svg") center / contain no-repeat;
+}
+
+[data-kettu-slot='composer-tray'] {
+  border: 1.5px solid var(--border-strong) !important;
+  border-bottom: none !important;
+  border-radius: 0 !important;
+  background: var(--composer-tray-bg) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Kill rounded resize/drag pill at top of composer */
+[data-kettu-region='composer'] [role='separator'],
+[data-kettu-region='composer'] [role='separator'] > * {
+  border-radius: 0 !important;
+}
+
+/* Mechanical Return (↵) & SIGINT Stop (■) keycap — works in Enabled, Disabled & Stop states! */
+[data-kettu-slot='composer-send']:not([aria-busy='true']):not(.kc-box__send *) {
+  position: relative;
+}
+
+[data-kettu-slot='composer-send']:not([aria-busy='true']):not(.kc-box__send *) > svg {
+  opacity: 0 !important;
+}
+
+[data-kettu-slot='composer-send']:not([aria-busy='true']):not(.kc-box__send *)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 16px;
+  height: 16px;
+  background-color: var(--primary-foreground);
+  -webkit-mask: url("assets/icons/mask-enter.svg") center / contain no-repeat;
+  mask: url("assets/icons/mask-enter.svg") center / contain no-repeat;
+  pointer-events: none;
+}
+
+[data-kettu-slot='composer-send']:not(:disabled):not([data-stop]) {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--primary-ring) !important;
+  background: linear-gradient(180deg, var(--primary-from) 0%, var(--primary-to) 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 35%),
+    0 2px 0 color-mix(in srgb, var(--primary-to) 45%, #000000) !important;
+}
+
+[data-kettu-slot='composer-send']:not(:disabled):not([data-stop]):hover {
+  filter: brightness(1.08);
+}
+
+[data-kettu-slot='composer-send']:not(:disabled):not([data-stop]):active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--primary-to) 45%, #000000) !important;
+}
+
+/* Disabled Send Keycap: crisp muted ↵ icon (NEVER an empty square!) */
+[data-kettu-slot='composer-send']:disabled {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--border-strong) !important;
+  background: var(--bg-subtle) !important;
+  opacity: 0.9 !important;
+  box-shadow: none !important;
+}
+
+[data-kettu-slot='composer-send']:disabled::after {
+  background-color: var(--text-tertiary) !important;
+}
+
+[data-kettu-slot='composer-send'][data-stop] {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--danger) !important;
+  background: var(--button-destructive-bg) !important;
+  box-shadow: 0 2px 0 #4d0b11 !important;
+}
+
+[data-kettu-slot='composer-send'][data-stop]::after {
+  width: 14px;
+  height: 14px;
+  background-color: #ffffff !important;
+  -webkit-mask: url("assets/icons/mask-stop.svg") center / contain no-repeat;
+  mask: url("assets/icons/mask-stop.svg") center / contain no-repeat;
+}
+
+/* --- 7. menuconfig [X]/[ ] Checkboxes, Zero-Radius Segmented Controls, Buttons & rofi Popups --- */
+html[data-theme] button.ui-ss-switch.ui-ss-switch::after,
+html[data-theme] .ui-mdpc__switch.ui-mdpc__switch::after,
+[data-kettu-slot='switch-thumb'],
+[data-slot='checkbox'] [data-slot='checkbox-indicator'] {
+  display: none !important;
+}
+
+html[data-theme] button.ui-ss-switch.ui-ss-switch::before {
+  inset: -8px !important;
+}
+
+html[data-theme] button.ui-ss-switch.ui-ss-switch,
+html[data-theme] [data-kettu-slot='switch'],
+html[data-theme] .ui-mdpc__switch.ui-mdpc__switch,
+html[data-theme] [data-slot='checkbox'] {
+  position: relative;
+  box-sizing: border-box !important;
+  flex: none !important;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  border: 1.5px solid var(--border-strong) !important;
+  background: var(--bg-code-block) !important;
+  box-shadow: inset 1px 1px 0 rgb(0 0 0 / 28%) !important;
+  cursor: pointer;
+}
+
+html[data-theme] :is(
+  button.ui-ss-switch.ui-ss-switch,
+  [data-kettu-slot='switch'],
+  .ui-mdpc__switch.ui-mdpc__switch,
+  [data-slot='checkbox']
+):is([aria-checked='true'], [data-checked], [data-state='checked']) {
+  border-color: var(--primary-from) !important;
+  background: var(--primary-from) !important;
+}
+
+html[data-theme] :is(
+  button.ui-ss-switch.ui-ss-switch,
+  [data-kettu-slot='switch'],
+  .ui-mdpc__switch.ui-mdpc__switch,
+  [data-slot='checkbox']
+):is([aria-checked='true'], [data-checked], [data-state='checked'])::after {
+  content: "";
+  display: block !important;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 11px;
+  height: 11px;
+  background-color: var(--primary-foreground);
+  -webkit-mask: url("assets/icons/mask-check.svg") center / contain no-repeat;
+  mask: url("assets/icons/mask-check.svg") center / contain no-repeat;
+}
+
+/* ncurses framed buttons with hard shadow & hover inversion */
+[data-kettu-slot='button'] {
+  border-radius: 0 !important;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-kettu-slot='button'][data-variant='outline'],
+[data-kettu-slot='button'][data-variant='secondary'] {
+  border: 1.5px solid var(--button-outline-border) !important;
+  box-shadow: 2px 2px 0 rgb(0 0 0 / 28%) !important;
+}
+
+[data-kettu-slot='button'][data-variant='outline']:hover:not(:disabled),
+[data-kettu-slot='button'][data-variant='secondary']:hover:not(:disabled) {
+  border-color: var(--primary-from) !important;
+  background: var(--primary-from) !important;
+  color: var(--primary-foreground) !important;
+}
+
+[data-kettu-slot='button'][data-variant='outline']:active:not(:disabled),
+[data-kettu-slot='button'][data-variant='secondary']:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 rgb(0 0 0 / 28%) !important;
+}
+
+/* Segmented controls have one frame and one underline. */
+html[data-theme] .kbp-seg {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 12px 4px !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .kbp-seg::after {
+  content: none !important;
+}
+
+html[data-theme] :is(.ui-segc, [data-slot='toggle-group']) {
+  border-radius: 0 !important;
+  border: 1px solid var(--border-default) !important;
+  background: var(--bg-code-block) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] :is(.ui-segc__pill, [data-slot='segmented-thumb']) {
+  border-radius: 0 !important;
+  border: 0 !important;
+  background: var(--bg-selected) !important;
+  box-shadow: inset 0 -2px 0 var(--primary-from) !important;
+}
+
+html[data-theme] .ui-segc__opt {
+  border-radius: 0 !important;
+}
+
+html[data-theme] .ui-segc__opt:is([data-active], [aria-selected='true']) {
+  color: var(--text-primary) !important;
+}
+
+/* Compact Bot identity keeps the task list close to the header. */
+html[data-theme] [data-kettu-region='bot'] .kbp-id {
+  padding: 8px 12px 10px !important;
+}
+
+html[data-theme] [data-kettu-region='bot'] .kbp-id > [data-kettu-slot='avatar'] {
+  --bot-avatar-size: 40px;
+  width: 40px !important;
+  height: 40px !important;
+}
+
+html[data-theme] [data-kettu-region='bot'] .kbp-id__name {
+  margin-top: 4px !important;
+}
+
+html[data-theme] [data-kettu-region='bot'] .kbp-id__role {
+  margin-top: 3px !important;
+}
+
+html[data-theme] :is(
+  [data-kettu-slot='avatar'],
+  [data-kettu-slot='avatar'] *,
+  .kettu-bot-card__avatar,
+  .kettu-bot-card__avatar *,
+  .kettu-bot-fold__av[data-current] > .kettu-bot-card__avatar,
+  .kettu-ab-avatar,
+  .kettu-ab-avatar-img,
+  :is(.kettu-settings, .kettu-sd) .k-avatar
+) {
+  border-radius: 0 !important;
+}
+
+/* rofi / dmenu Model Picker & Context Menus */
+.ui-mdpc__glow,
+.k-ef-glow {
+  display: none !important;
+}
+
+.ui-mdpc__list[data-pointing] .ui-mdpc__option:not([data-active]) {
+  opacity: 1 !important;
+}
+
+:is(
+  .ui-mdpc__pop,
+  .ui-mdpc__fly,
+  .ui-as-menu,
+  .ui-ccc__menu-panel,
+  [data-kettu-slot='popover'],
+  [data-kettu-slot='tooltip'],
+  [data-slot='tooltip-content'],
+  [data-kettu-slot='select']
+) {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--primary-from) !important;
+  box-shadow: 4px 4px 0 rgb(0 0 0 / 48%) !important;
+}
+
+
+:is(
+  .ui-mdpc__list[data-pointing] .ui-mdpc__option[data-active],
+  .ui-mdpc__list:focus-visible .ui-mdpc__option[data-active],
+  .ui-mdpc__option:hover:not([data-disabled='true']),
+  .ui-mdpc__fly-row[data-active]:not([data-disabled='true']),
+  .ui-mdpc__fly-row:hover:not([data-disabled='true']),
+  .ui-mdpc__more-btn:hover,
+  .ui-mdpc__more-btn[data-open],
+  .ui-as-menu__item:hover:not(:disabled):not([aria-disabled='true']),
+  [data-kettu-slot='menu-item']:hover
+) {
+  background: var(--primary-from) !important;
+  color: var(--primary-foreground) !important;
+  border-radius: 0 !important;
+  outline: none !important;
+}
+
+:is(
+  .ui-mdpc__list[data-pointing] .ui-mdpc__option[data-active],
+  .ui-mdpc__option:hover:not([data-disabled='true']),
+  .ui-mdpc__fly-row[data-active]:not([data-disabled='true']),
+  .ui-mdpc__fly-row:hover:not([data-disabled='true'])
+) * {
+  color: var(--primary-foreground) !important;
+}
+
+/* --- 8. make menuconfig Settings, fzf Search, htop Lanes, btop Context & Quota Meters --- */
+.kettu-settings[data-settings-dialog]:has(.kettu-settings__close) {
+  --tp-caption: 32px;
+  padding-top: var(--tp-caption) !important;
+  border: 2px solid var(--primary-from) !important;
+  background: linear-gradient(
+    180deg,
+    var(--primary-from) 0 var(--tp-caption),
+    var(--bg-app) var(--tp-caption) 100%
+  ) !important;
+}
+
+.kettu-settings[data-settings-dialog]:has(.kettu-settings__close) :is(.kettu-settings__nav, .kettu-settings__head, .kettu-settings__page) {
+  position: static !important;
+}
+
+.kettu-settings[data-settings-dialog]:has(.kettu-settings__close) .kettu-settings__title {
+  position: absolute;
+  inset: 0 42px auto 10px;
+  height: var(--tp-caption);
+  line-height: var(--tp-caption);
+  margin: 0;
+  padding: 0;
+  color: var(--primary-foreground) !important;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.kettu-settings[data-settings-dialog] .kettu-settings__page > .kettu-settings__close {
+  position: absolute !important;
+  inset: 4px 6px auto auto !important;
+  float: none;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  color: var(--primary-foreground) !important;
+}
+
+[data-kettu-region='settings'] > [data-kettu-region='settings-nav'] {
+  border-right: 1.5px solid var(--border-default) !important;
+  background: var(--bg-sidebar) !important;
+}
+
+.kettu-settings .ui-sg-card {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--border-default) !important;
+  background: var(--bg-surface) !important;
+  box-shadow: 2px 2px 0 rgb(0 0 0 / 26%) !important;
+}
+
+:is(.kettu-settings__search, .ui-sg-input, .ui-sg-url, .kp-find, .kp-find--rail) {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--border-strong) !important;
+  background: var(--bg-code-block) !important;
+}
+
+.kp-find__modes,
+.kp-find__mode {
+  border-radius: 0 !important;
+}
+
+.kp-find__mode[aria-pressed='true'] {
+  background: var(--primary-from) !important;
+  color: var(--primary-foreground) !important;
+}
+
+/* fzf / telescope.nvim Search Palette */
+html[data-theme] .kettu-search .ui-cmc__card {
+  padding: 0 !important;
+  border: 2px solid var(--primary-from) !important;
+  border-radius: 0 !important;
+  background: var(--bg-surface) !important;
+  box-shadow: 6px 6px 0 rgb(0 0 0 / 52%) !important;
+}
+
+html[data-theme] .kettu-search .ui-cmc__card > label.ui-cmc__search {
+  margin: 0 !important;
+  padding: 8px !important;
+  border-bottom: 1.5px solid var(--primary-from) !important;
+  border-radius: 0 !important;
+  background: color-mix(in srgb, var(--primary-from) 14%, var(--bg-app)) !important;
+}
+
+html[data-theme] .kettu-search .ui-cmc__search input {
+  border: 1.5px solid var(--border-strong) !important;
+  border-radius: 0 !important;
+  background: var(--bg-code-block) !important;
+  color: var(--text-primary) !important;
+}
+
+html[data-theme] .kettu-search .ui-cmc__scope {
+  border-radius: 0 !important;
+  border: 1px solid var(--border-default) !important;
+}
+
+html[data-theme] .kettu-search .ui-cmc__scope[aria-selected='true'],
+html[data-theme] .kettu-search .ui-cmc__item[aria-selected='true'] {
+  background: var(--primary-from) !important;
+  color: var(--primary-foreground) !important;
+  border-radius: 0 !important;
+}
+
+html[data-theme] .kettu-search .ui-cmc__item[aria-selected='true'] * {
+  color: var(--primary-foreground) !important;
+}
+
+/* htop Subagent Lanes & Process Result Cards */
+[data-kettu-slot='subagent-result'] {
+  border: 1.5px solid var(--subagent-border) !important;
+  border-left-width: 4px !important;
+  border-radius: 0 !important;
+  box-shadow: 2px 2px 0 rgb(0 0 0 / 32%) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-kettu-slot='subagent-result'][data-state='running'] { border-left-color: var(--primary-from) !important; }
+[data-kettu-slot='subagent-result'][data-state='done'] { border-left-color: var(--subagent-done) !important; }
+[data-kettu-slot='subagent-result'][data-state='failed'] { border-left-color: var(--subagent-failed) !important; }
+
+html[data-theme] .ui-alc__card {
+  border: 1.5px solid var(--primary-from) !important;
+  border-radius: 0 !important;
+  background: var(--bg-app) !important;
+  box-shadow: 3px 3px 0 rgb(0 0 0 / 40%) !important;
+}
+
+html[data-theme] .ui-alc__card > .ui-alc__bar {
+  background: var(--primary-from) !important;
+  border-bottom: 1.5px solid var(--border-strong) !important;
+}
+
+html[data-theme] .ui-alc__card > .ui-alc__bar :is(.ui-alc__title, .ui-alc__summary, .ui-alc__summary span, .ui-alc__window) {
+  background: transparent !important;
+  color: var(--primary-foreground) !important;
+  font-weight: 800;
+}
+
+html[data-theme] .ui-alc :is(.ui-alc__avatar, .ui-alc__block, .ui-alc__slot, .ui-alc__flag) {
+  border-radius: 0 !important;
+}
+
+html[data-theme] .ui-alc .ui-alc__block[data-status='running'] {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--primary-from) 0 6px,
+    var(--bg-code-block) 6px 8px
+  ) !important;
+}
+
+/* btop / df -h Discrete Segmented Context & Usage Quota Bars (squared, zero pills!) */
+html[data-theme] .kettu-ctx__bar {
+  border-radius: 0 !important;
+  border: 1px solid var(--border-strong) !important;
+  background: var(--bg-code-block) !important;
+  padding: 1px !important;
+}
+
+html[data-theme] .kettu-ctx__seg {
+  border-radius: 0 !important;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 5px,
+    var(--bg-code-block) 5px 7px
+  ) !important;
+}
+
+/* Quota cards keep the text on a low-contrast wash above a discrete 4px meter. */
+html[data-theme] .kettu-limit {
+  --tp-limit-accent: var(--primary-from);
+  --tp-limit-border: var(--border-default);
+  --tp-limit-tint: 15%;
+  border-radius: 0 !important;
+  background: var(--bg-code-block) !important;
+  box-shadow: inset 0 0 0 1px var(--tp-limit-border) !important;
+  padding-bottom: 10.5px !important;
+}
+
+html[data-theme='light'] .kettu-limit {
+  --tp-limit-tint: 11%;
+}
+
+html[data-theme] .kettu-limit[data-tier='warn'] {
+  --tp-limit-accent: var(--warning);
+  --tp-limit-border: color-mix(in srgb, var(--warning) 50%, var(--border-default));
+}
+
+html[data-theme] .kettu-limit[data-tier='crit'] {
+  --tp-limit-accent: var(--danger);
+  --tp-limit-border: color-mix(in srgb, var(--danger) 50%, var(--border-default));
+}
+
+/* A fainter wash in semantic states preserves small warning/reset text contrast. */
+html[data-theme] .kettu-limit:is([data-tier='warn'], [data-tier='crit']) {
+  --tp-limit-tint: 5%;
+}
+
+html[data-theme] .kettu-limit:hover {
+  --tp-limit-border: var(--border-strong);
+}
+
+html[data-theme] .kettu-limit > .kettu-wave {
+  inset: 1px;
+  width: auto;
+  height: auto;
+  border-radius: 0 !important;
+}
+
+html[data-theme] .kettu-limit > .kettu-wave > .kettu-wave__level {
+  border-radius: 0 !important;
+}
+
+/* The liquid-wave host clamps the edge near 0% and 100%.
+   Restore exact positions from the meter's integer aria-valuenow. */
+html[data-theme] .kettu-limit[aria-valuenow='1'] > .kettu-wave > .kettu-wave__level {
+  transform: translate3d(-99%, 0, 0) !important;
+}
+html[data-theme] .kettu-limit[aria-valuenow='2'] > .kettu-wave > .kettu-wave__level {
+  transform: translate3d(-98%, 0, 0) !important;
+}
+html[data-theme] .kettu-limit[aria-valuenow='3'] > .kettu-wave > .kettu-wave__level {
+  transform: translate3d(-97%, 0, 0) !important;
+}
+html[data-theme] .kettu-limit[aria-valuenow='4'] > .kettu-wave > .kettu-wave__level {
+  transform: translate3d(-96%, 0, 0) !important;
+}
+html[data-theme] .kettu-limit[aria-valuenow='5'] > .kettu-wave > .kettu-wave__level {
+  transform: translate3d(-95%, 0, 0) !important;
+}
+html[data-theme] .kettu-limit[aria-valuenow='6'] > .kettu-wave > .kettu-wave__level {
+  transform: translate3d(-94%, 0, 0) !important;
+}
+html[data-theme] .kettu-limit[aria-valuenow='7'] > .kettu-wave > .kettu-wave__level {
+  transform: translate3d(-93%, 0, 0) !important;
+}
+html[data-theme] .kettu-limit[aria-valuenow='98'] > .kettu-wave > .kettu-wave__level {
+  transform: translate3d(-2%, 0, 0) !important;
+}
+html[data-theme] .kettu-limit[aria-valuenow='99'] > .kettu-wave > .kettu-wave__level {
+  transform: translate3d(-1%, 0, 0) !important;
+}
+html[data-theme] .kettu-limit[aria-valuenow='100'] > .kettu-wave > .kettu-wave__level {
+  transform: translate3d(0%, 0, 0) !important;
+}
+
+html[data-theme] .kettu-limit > .kettu-wave :is(.kettu-wave__front, .kettu-wave__back, .kettu-wave__glint) {
+  display: none !important;
+}
+
+/* The host translates the whole level; the block pitch stays fixed as it moves. */
+html[data-theme] .kettu-limit > .kettu-wave > .kettu-wave__level::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--tp-limit-accent), var(--tp-limit-accent)) right / 2px 100% no-repeat,
+    repeating-linear-gradient(90deg, var(--tp-limit-accent) 0 5px, var(--bg-code-block) 5px 7px) left bottom / 100% 4px no-repeat,
+    color-mix(in srgb, var(--primary-from) var(--tp-limit-tint), transparent);
+}
+
+html[data-theme] .kettu-limit :is(.kettu-limit__label, .kettu-limit__value) {
+  color: var(--text-primary) !important;
+}
+
+html[data-theme] .kettu-limit :is(.kettu-limit__meta, .kettu-limit__reset) {
+  color: var(--text-secondary) !important;
+  opacity: 1 !important;
+}
+
+html[data-theme] .kettu-limit:is([data-tier='warn'], [data-tier='crit']) :is(.kettu-limit__value, .kettu-limit__reset) {
+  color: var(--tp-limit-accent) !important;
+  opacity: 1 !important;
+}
+
+html[data-theme] .kettu-limit .kettu-limit__reset > svg {
+  opacity: 1 !important;
+}
+
+/* A one-pixel text halo keeps glyphs legible where the cursor crosses them. */
+html[data-theme] .kettu-limit :is(.kettu-limit__label, .kettu-limit__value, .kettu-limit__meta) {
+  text-shadow: -1px 0 var(--bg-code-block), 1px 0 var(--bg-code-block),
+    0 -1px var(--bg-code-block), 0 1px var(--bg-code-block);
+}
+
+/* Context quota view: square segments with an inverted active thumb. */
+html[data-theme] .kettu-ctx__plan-view {
+  border-radius: 0 !important;
+  background: var(--bg-code-block) !important;
+  box-shadow: inset 0 0 0 1px var(--border-default) !important;
+  padding: 1px !important;
+}
+
+html[data-theme] .kettu-ctx__plan-thumb {
+  border-radius: 0 !important;
+  top: 1px;
+  bottom: 1px;
+  left: 1px;
+  width: calc(50% - 1px);
+  background: var(--primary-from) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .kettu-ctx__plan-opt {
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--text-secondary) !important;
+}
+
+html[data-theme] .kettu-ctx__plan-opt:hover:not([data-active]) {
+  color: var(--text-primary) !important;
+}
+
+html[data-theme] .kettu-ctx__plan-opt[data-active] {
+  color: var(--primary-foreground) !important;
+  font-weight: 700 !important;
+}
+
+/* Composer tray meters retain the host's scaleX fill and level states. */
+html[data-theme] :is(.kettu-meter-ring, .kettu-tray-quota, .kettu-tray-context) {
+  --meter: var(--primary-from);
+  --meter-track: var(--border-default);
+}
+
+html[data-theme] :is(.kettu-meter-ring, .kettu-tray-quota, .kettu-tray-context)[data-level='high'] {
+  --meter: var(--warning);
+}
+
+html[data-theme] :is(.kettu-meter-ring, .kettu-tray-quota, .kettu-tray-context)[data-level='full'] {
+  --meter: var(--danger);
+}
+
+html[data-theme] .kettu-tray-quota__bar {
+  position: relative;
+  border-radius: 0 !important;
+  width: 24px !important;
+  height: 6px !important;
+  border: 1px solid var(--border-strong) !important;
+  background: var(--bg-code-block) !important;
+  padding: 1px !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme] .kettu-tray-quota__fill {
+  border-radius: 0 !important;
+  background: var(--meter) !important;
+}
+
+html[data-theme] .kettu-tray-quota__bar::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 4px, var(--bg-code-block) 4px 5px);
+}
+
+html[data-theme] .kettu-meter-ring__arc {
+  stroke-linecap: butt !important;
+}
+
+/* Context popup chips and details affordance. */
+html[data-theme] .kettu-ctx__details-toggle {
+  color: var(--primary-from) !important;
+  border-radius: 0 !important;
+}
+
+html[data-theme] .kettu-ctx__details-toggle:hover {
+  background: var(--primary-from) !important;
+  color: var(--primary-foreground) !important;
+}
+
+html[data-theme] :is(.kettu-ctx__model, .kettu-ctx__tier, .kettu-ctx__tag, .kettu-ctx__mcp-project, .kettu-tray-limit) {
+  box-sizing: border-box !important;
+  border-radius: 0 !important;
+  border: 1px solid var(--border-default) !important;
+  background: var(--bg-subtle) !important;
+}
+
+/* Reserve the border inside the host's compact label heights. */
+html[data-theme] .kettu-ctx__tier {
+  line-height: calc(20px * var(--ui-scale) - 2px);
+}
+
+html[data-theme] :is(.kettu-ctx__tag, .kettu-tray-limit) {
+  line-height: calc(18px * var(--ui-scale) - 2px);
+}
+
+html[data-theme] .kettu-ctx__mcp-project {
+  line-height: calc(15px * var(--ui-scale) - 2px);
+}
+
+/* Secondary popups and small status controls share the square terminal style. */
+html[data-theme] .kettu-speed__split {
+  box-sizing: border-box !important;
+  border-radius: 0 !important;
+  border: 1px solid var(--border-strong) !important;
+  background: var(--bg-code-block) !important;
+  padding: 1px !important;
+}
+
+html[data-theme] :is(.kettu-plan-pop, .kettu-plan-pop__well, .kettu-plan-pop__row) {
+  border-radius: 0 !important;
+}
+
+html[data-theme] .kettu-plan-pop {
+  border: 1.5px solid var(--primary-from) !important;
+}
+
+html[data-theme] .kettu-plan-pop__switch {
+  border-radius: 0 !important;
+  background: var(--bg-code-block) !important;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+html[data-theme] .kettu-plan-pop__switch::after {
+  border-radius: 0 !important;
+  background: var(--text-secondary) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .kettu-plan-pop__switch[aria-checked='true'] {
+  background: var(--primary-from) !important;
+}
+
+html[data-theme] .kettu-plan-pop__switch[aria-checked='true']::after {
+  background: var(--primary-foreground) !important;
+}
+
+html[data-theme] .kettu-plan-pop__switch:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--border-strong), 0 0 0 2px var(--focus-ring-color);
+}
+
+html[data-theme] :is(
+  .kettu-plan-group__badge,
+  .kettu-ab-badge,
+  .kettu-plan-group__dot,
+  .kettu-ctx__mcp-dot,
+  .kettu-ctx__mcp-state-dot,
+  .ks-ssh-fwd__dot,
+  .ks-genui-progress__track,
+  .ks-genui-progress__fill,
+  .ks-storage-track,
+  .ks-storage-fill,
+  .ks-genui-switch__track,
+  .ks-genui-switch__thumb,
+  .ks-reply-pills,
+  .ks-reply-pill,
+  .ks-ext-status__pill,
+  .ks-limit-notice__reset,
+  :is(.kettu-settings, .kettu-sd) :is(.k-beta-track, .k-mem-source-pill, .k-mem-search__badge)
+) {
+  border-radius: 0 !important;
+}
+
+html[data-theme] :is(.ks-genui-progress__track, .ks-storage-track) {
+  box-sizing: border-box !important;
+  border: 1px solid var(--border-strong) !important;
+  background: var(--bg-code-block) !important;
+  box-shadow: none !important;
+}
+
+/* Jump-to-bottom button, message actions, square status dots & block scrollbars */
+.ks-jump,
+[data-slot='message-scroller-button'] {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--primary-from) !important;
+  background: var(--bg-surface) !important;
+  color: var(--primary-from) !important;
+  box-shadow: 2px 2px 0 rgb(0 0 0 / 38%) !important;
+}
+
+.ks-jump:hover,
+[data-slot='message-scroller-button']:hover {
+  background: var(--primary-from) !important;
+  color: var(--primary-foreground) !important;
+}
+
+html[data-theme] .ui-mac__bar :is(.ui-mac__btn, .ui-mac__step) {
+  border-radius: 0 !important;
+}
+
+[data-kettu-slot='status-dot'] {
+  border-radius: 0 !important;
+}
+
+/* Chromium must use auto standard properties for WebKit scrollbar rules.
+   Preserve intentionally hidden native scrollbars. */
+@supports selector(::-webkit-scrollbar) {
+  html:root,
+  html[data-theme] *:not(.no-scrollbar):not(.kettu-ab-activity-wrap),
+  html[data-theme] :is(
+    [data-kettu-region='sidebar'],
+    [data-kettu-region='sidebar'] *,
+    [data-kettu-region='thread'],
+    [data-kettu-region='thread'] > [data-slot='message-scroller-viewport'],
+    .ks-column-scroller,
+    .kettu-settings__page,
+    [class*='scrollbar-color'],
+    [data-kettu-region='bot'] *
+  ):not(.no-scrollbar):not(.kettu-ab-activity-wrap) {
+    scrollbar-color: auto !important;
+    scrollbar-width: auto !important;
+  }
+
+  html[data-theme] *::-webkit-scrollbar {
+    width: 6px !important;
+    height: 6px !important;
+  }
+
+  html[data-theme] *::-webkit-scrollbar-track,
+  html[data-theme] *::-webkit-scrollbar-corner {
+    background: var(--bg-sidebar) !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  html[data-theme] *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb) !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  html[data-theme] *::-webkit-scrollbar-thumb:hover {
+    background: var(--primary-from) !important;
+  }
+}
+
+html[data-theme] [data-kettu-slot='scrollbar'] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--bg-sidebar) !important;
+  padding: 0 !important;
+}
+
+html[data-theme] [data-kettu-slot='scrollbar']:not([data-orientation='horizontal']) {
+  width: 6px !important;
+}
+
+html[data-theme] [data-kettu-slot='scrollbar'][data-orientation='horizontal'] {
+  height: 6px !important;
+}
+
+html[data-theme] [data-kettu-slot='scrollbar-thumb'] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--scrollbar-thumb) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] [data-kettu-slot='scrollbar-thumb']:hover {
+  background: var(--primary-from) !important;
+}
+
+/* --- 9. Zero-Motion Serial TTY & Reduced-Motion Safeguards --- */
+:root[data-motion-none] *,
+:root[data-motion-none] *::before,
+:root[data-motion-none] *::after {
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
+}
+
+:root[data-motion-none] :is(.kettu-glide-fill, .ui-mdpc__fill) {
+  display: none !important;
+}
+
+:root:is([data-motion-none], [data-reduce-motion='always']) [data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media[style*='matrix-rain-live']::before,
+:root:is([data-motion-none], [data-reduce-motion='always']) [data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media[style*='matrix-rain-live']::after {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+:root[data-reduce-motion='always'][data-theme] :is(
+  .shimmer,
+  .ks-status:has(.ks-status__label--shimmer),
+  .ks-thread .ui-tcc[data-status='running'] > .ui-tcc__top > .ui-tcc__head
+)::after,
+:root[data-reduce-motion='always'][data-theme] [data-kettu-slot='skeleton'] {
+  animation: none !important;
+  background-position: 2px 1px, 2px 1px, 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme]:not([data-reduce-motion='never']) [data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media[style*='matrix-rain-live']::before,
+  :root[data-theme]:not([data-reduce-motion='never']) [data-kettu-region='thread'] > .kettu-theme-bg > .kettu-theme-bg__media[style*='matrix-rain-live']::after {
+    animation: none !important;
+    will-change: auto !important;
+  }
+
+  :root[data-theme]:not([data-reduce-motion='never']) :is(
+    .shimmer,
+    .ks-status:has(.ks-status__label--shimmer),
+    .ks-thread .ui-tcc[data-status='running'] > .ui-tcc__top > .ui-tcc__head
+  )::after,
+  :root[data-theme]:not([data-reduce-motion='never']) [data-kettu-slot='skeleton'] {
+    animation: none !important;
+    background-position: 2px 1px, 2px 1px, 0 0;
+  }
+
+  [data-kettu-slot='composer-send']:active {
+    transform: none;
+  }
+}

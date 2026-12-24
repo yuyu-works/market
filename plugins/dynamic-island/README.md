@@ -11,6 +11,14 @@ Dynamic Island is versioned, signed, notarized, and released
 independently from Yuyu Code's main desktop releases (`tag: dynamic-island-v<version>`). Yuyu Code checks
 for compatible updates via the signed channel manifest (`minProtocolVersion <= hostProtocol <= maxProtocolVersion`).
 
+## Requests and long commands
+
+The helper's `ready` lists what it can do beyond the protocol in `features`. With `wholeText`,
+Yuyu Code sends a request's whole text with a `whole` token. The card grows to show it, or opens it
+to scroll through, and an option that allows the request works, and sends the token back as `seen`,
+only once all of the text was on screen. Without it on either side, a request is drawn from the few
+lines Yuyu Code sends, and Yuyu Code offers to allow only what fits them.
+
 ## Build & Test (Standalone, macOS)
 
 No Electron, React, or Yuyu Code main-repo checkout is required — only Node.js and Xcode / Command Line Tools:
@@ -38,7 +46,7 @@ Development debug flags via `KETTU_ISLAND_DEBUG` (comma-separated):
 - `floating`: draw as on a screen without a cutout
 - `expand`: emit `expanded` after the first view
 - `answer=<style>`: auto-answer each new request with the first option matching `<style>`
-- `drive`: accept `debug` messages on stdin (`expand`, `click`, `collapse`, `answer`)
+- `drive`: accept `debug` messages on stdin (`expand`, `click`, `collapse`, `answer`, `whole`, `scroll`)
 
 Example:
 

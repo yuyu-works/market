@@ -1,0 +1,1350 @@
+{
+  "kettuTheme": 2,
+  "name": "Composer Aura Studio",
+  "author": "Jasmine",
+  "version": "0.1.3",
+  "license": "MIT",
+  "description": "Decorates only Yuyu Code’s bottom composer: 6 seasonal scenes, reactive border glows & 3 pixel companions.",
+  "tokens": {
+    "composer-radius": 18,
+    "composer-border-width": 0.75,
+    "composer-min": 56,
+    "composer-shadow": "0 2px 10px -4px rgb(0 0 0 / 6%), 0 1px 2px rgb(0 0 0 / 3%)",
+    "motion-scale": 1,
+    "motion-easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+  },
+  "icons": {
+    "ui": {
+      "send": "assets/icons/ui-send.svg"
+    }
+  },
+  "options": [
+    {
+      "id": "scene-preset",
+      "type": "choice",
+      "label": {
+        "zh-CN": "场景",
+        "en": "Scene"
+      },
+      "description": {
+        "zh-CN": "高亮不在「随场景」的行是你改过的。想干净换场景：先点右上角「恢复主题默认」。",
+        "en": "Rows not on “Scene” are your overrides. For a clean switch, tap “Restore defaults” first."
+      },
+      "default": "winter-snow",
+      "choices": [
+        {
+          "value": "winter-snow",
+          "label": {
+            "zh-CN": "初雪",
+            "en": "Snow"
+          },
+          "swatch": {
+            "light": "#2b6cb0",
+            "dark": "#8ec6fc"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.75
+            },
+            "light": {
+              "colors": {
+                "composer-bg": "#ffffff",
+                "composer-send-fg": "#ffffff",
+                "composer-tray-bg": "#f5f5f5",
+                "composer-border": "rgb(43 108 176 / 18%)",
+                "composer-send-bg": "#2b6cb0"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#252527",
+                "composer-send-fg": "#14171c",
+                "composer-tray-bg": "#1f2023",
+                "composer-border": "rgb(142 198 252 / 20%)",
+                "composer-send-bg": "#8ec6fc"
+              }
+            }
+          }
+        },
+        {
+          "value": "sakura-cloud",
+          "label": {
+            "zh-CN": "春樱",
+            "en": "Sakura"
+          },
+          "swatch": {
+            "light": "#8f4a6b",
+            "dark": "#f2a8c2"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.6
+            },
+            "light": {
+              "colors": {
+                "composer-bg": "#fffffe",
+                "composer-send-fg": "#fffffe",
+                "composer-tray-bg": "#f5f5f4",
+                "composer-border": "rgb(143 74 107 / 18%)",
+                "composer-send-bg": "#8f4a6b"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#252528",
+                "composer-send-fg": "#14171d",
+                "composer-tray-bg": "#1f2024",
+                "composer-border": "rgb(242 168 194 / 20%)",
+                "composer-send-bg": "#f2a8c2"
+              }
+            }
+          }
+        },
+        {
+          "value": "rainy-fox",
+          "label": {
+            "zh-CN": "雨夜",
+            "en": "Rain"
+          },
+          "swatch": {
+            "light": "#2d6278",
+            "dark": "#7ec4e2"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.55
+            },
+            "light": {
+              "colors": {
+                "composer-bg": "#feffff",
+                "composer-send-fg": "#fefffe",
+                "composer-tray-bg": "#f5f4f5",
+                "composer-border": "rgb(45 98 120 / 18%)",
+                "composer-send-bg": "#2d6278"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#252627",
+                "composer-send-fg": "#15181c",
+                "composer-tray-bg": "#202023",
+                "composer-border": "rgb(126 196 226 / 20%)",
+                "composer-send-bg": "#7ec4e2"
+              }
+            }
+          }
+        },
+        {
+          "value": "firefly-cat",
+          "label": {
+            "zh-CN": "夏萤",
+            "en": "Fireflies"
+          },
+          "swatch": {
+            "light": "#8a5a10",
+            "dark": "#f0c458"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.65
+            },
+            "light": {
+              "colors": {
+                "composer-bg": "#fffeff",
+                "composer-send-fg": "#fffeff",
+                "composer-tray-bg": "#f4f5f5",
+                "composer-border": "rgb(138 90 16 / 18%)",
+                "composer-send-bg": "#8a5a10"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#262527",
+                "composer-send-fg": "#15171c",
+                "composer-tray-bg": "#1f2123",
+                "composer-border": "rgb(240 196 88 / 20%)",
+                "composer-send-bg": "#f0c458"
+              }
+            }
+          }
+        },
+        {
+          "value": "aurora-orbit",
+          "label": {
+            "zh-CN": "极光",
+            "en": "Aurora"
+          },
+          "swatch": {
+            "light": "#4b55b8",
+            "dark": "#a4b2ff"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.5
+            },
+            "light": {
+              "colors": {
+                "composer-bg": "#fdfeff",
+                "composer-send-fg": "#fdfeff",
+                "composer-tray-bg": "#f4f5f4",
+                "composer-border": "rgb(75 85 184 / 18%)",
+                "composer-send-bg": "#4b55b8"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#242527",
+                "composer-send-fg": "#13171c",
+                "composer-tray-bg": "#1e2023",
+                "composer-border": "rgb(164 178 255 / 20%)",
+                "composer-send-bg": "#a4b2ff"
+              }
+            }
+          }
+        },
+        {
+          "value": "clean-canvas",
+          "label": {
+            "zh-CN": "留白",
+            "en": "Blank"
+          },
+          "swatch": {
+            "light": "#64748b",
+            "dark": "#94a3b8"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.7
+            },
+            "light": {
+              "colors": {
+                "composer-bg": "#fcfdff",
+                "composer-send-fg": "#fdfefe",
+                "composer-tray-bg": "#f4f4f5",
+                "composer-border": "rgb(0 0 0 / 8%)",
+                "composer-send-bg": "#1f2328"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#252628",
+                "composer-send-fg": "#13181c",
+                "composer-tray-bg": "#1f1f23",
+                "composer-border": "rgb(255 255 255 / 10%)",
+                "composer-send-bg": "#e6e8ec"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ambient-style",
+      "type": "choice",
+      "label": {
+        "zh-CN": "框内动效",
+        "en": "Inner Motion"
+      },
+      "default": "follow-preset",
+      "choices": [
+        {
+          "value": "follow-preset",
+          "label": {
+            "zh-CN": "随场景",
+            "en": "Scene"
+          },
+          "patch": {}
+        },
+        {
+          "value": "snowfall",
+          "label": {
+            "zh-CN": "飘雪",
+            "en": "Snow"
+          },
+          "swatch": {
+            "light": "#5c9ee0",
+            "dark": "#9ad0ff"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-send-fg": "#ffffff"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-send-fg": "#14171c"
+              }
+            }
+          }
+        },
+        {
+          "value": "sakura-fall",
+          "label": {
+            "zh-CN": "落樱",
+            "en": "Sakura"
+          },
+          "swatch": {
+            "light": "#e0789c",
+            "dark": "#f4a6c0"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-send-fg": "#fffffe"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-send-fg": "#14171d"
+              }
+            }
+          }
+        },
+        {
+          "value": "rain-drops",
+          "label": {
+            "zh-CN": "细雨",
+            "en": "Rain"
+          },
+          "swatch": {
+            "light": "#4a86b8",
+            "dark": "#7ec0ee"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-send-fg": "#feffff"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-send-fg": "#14181c"
+              }
+            }
+          }
+        },
+        {
+          "value": "firefly-glow",
+          "label": {
+            "zh-CN": "流萤",
+            "en": "Fireflies"
+          },
+          "swatch": {
+            "light": "#d69824",
+            "dark": "#f6d26a"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-send-fg": "#fffeff"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-send-fg": "#15171c"
+              }
+            }
+          }
+        },
+        {
+          "value": "aurora-flow",
+          "label": {
+            "zh-CN": "极光",
+            "en": "Aurora"
+          },
+          "swatch": {
+            "light": "#5a90ec",
+            "dark": "#86b6ff"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-send-fg": "#fdfeff"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-send-fg": "#13171c"
+              }
+            }
+          }
+        },
+        {
+          "value": "starlight",
+          "label": {
+            "zh-CN": "星芒",
+            "en": "Stars"
+          },
+          "swatch": {
+            "light": "#6470c4",
+            "dark": "#a6b2f8"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-send-fg": "#fefdff"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-send-fg": "#14161c"
+              }
+            }
+          }
+        },
+        {
+          "value": "pixel-rain",
+          "label": {
+            "zh-CN": "像素雨",
+            "en": "Pixel Rain"
+          },
+          "swatch": {
+            "light": "#4482b4",
+            "dark": "#7cbae8"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-send-fg": "#fefffe"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-send-fg": "#15181c"
+              }
+            }
+          }
+        },
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "关",
+            "en": "Off"
+          },
+          "swatch": {
+            "light": "#cbd5e1",
+            "dark": "#334155"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-send-fg": "#fdfefe"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-send-fg": "#13181c"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "backdrop-style",
+      "type": "choice",
+      "label": {
+        "zh-CN": "底纹",
+        "en": "Backdrop"
+      },
+      "default": "follow-preset",
+      "choices": [
+        {
+          "value": "follow-preset",
+          "label": {
+            "zh-CN": "随场景",
+            "en": "Scene"
+          },
+          "patch": {}
+        },
+        {
+          "value": "snowfield-frost",
+          "label": {
+            "zh-CN": "雪坡",
+            "en": "Snow"
+          },
+          "swatch": {
+            "light": "#6ba3dc",
+            "dark": "#8ec6fc"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-bg": "#ffffff"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#252527"
+              }
+            }
+          }
+        },
+        {
+          "value": "sakura-mist",
+          "label": {
+            "zh-CN": "樱雾",
+            "en": "Sakura"
+          },
+          "swatch": {
+            "light": "#d884a0",
+            "dark": "#f2a6c0"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-bg": "#fffffe"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#252528"
+              }
+            }
+          }
+        },
+        {
+          "value": "rainy-window",
+          "label": {
+            "zh-CN": "雨窗",
+            "en": "Rain"
+          },
+          "swatch": {
+            "light": "#4e84b0",
+            "dark": "#7cb8e8"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-bg": "#feffff"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#252627"
+              }
+            }
+          }
+        },
+        {
+          "value": "firefly-meadow",
+          "label": {
+            "zh-CN": "夏草",
+            "en": "Meadow"
+          },
+          "swatch": {
+            "light": "#4a8a78",
+            "dark": "#84ccb4"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-bg": "#fffeff"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#262527"
+              }
+            }
+          }
+        },
+        {
+          "value": "aurora-frost-glass",
+          "label": {
+            "zh-CN": "极光",
+            "en": "Aurora"
+          },
+          "swatch": {
+            "light": "#5c8ee6",
+            "dark": "#86b4ff"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-bg": "#fdfeff"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#242527"
+              }
+            }
+          }
+        },
+        {
+          "value": "washi-paper",
+          "label": {
+            "zh-CN": "和纸",
+            "en": "Washi"
+          },
+          "swatch": {
+            "light": "#b8aa96",
+            "dark": "#6e665c"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-bg": "#fefdff"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#252427"
+              }
+            }
+          }
+        },
+        {
+          "value": "season-spring",
+          "label": {
+            "zh-CN": "春柳",
+            "en": "Willow"
+          },
+          "swatch": {
+            "light": "#4a8c74",
+            "dark": "#84ccb2"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-bg": "#fefffe"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#262627"
+              }
+            }
+          }
+        },
+        {
+          "value": "season-summer",
+          "label": {
+            "zh-CN": "夏荷",
+            "en": "Lotus"
+          },
+          "swatch": {
+            "light": "#1d6b6e",
+            "dark": "#68c8cc"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-bg": "#fdfefe"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#242627"
+              }
+            }
+          }
+        },
+        {
+          "value": "season-autumn",
+          "label": {
+            "zh-CN": "秋枫",
+            "en": "Maple"
+          },
+          "swatch": {
+            "light": "#9a4c32",
+            "dark": "#e89c7e"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-bg": "#fefdfe"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#262528"
+              }
+            }
+          }
+        },
+        {
+          "value": "season-winter",
+          "label": {
+            "zh-CN": "冬梅",
+            "en": "Plum"
+          },
+          "swatch": {
+            "light": "#325d73",
+            "dark": "#7db8d1"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-bg": "#fefefd"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#242528"
+              }
+            }
+          }
+        },
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "关",
+            "en": "Off"
+          },
+          "swatch": {
+            "light": "#e2e8f0",
+            "dark": "#27303d"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-bg": "#fcfdff"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-bg": "#252628"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "border-style",
+      "type": "choice",
+      "label": {
+        "zh-CN": "边框流光",
+        "en": "Border Glow"
+      },
+      "default": "follow-preset",
+      "choices": [
+        {
+          "value": "follow-preset",
+          "label": {
+            "zh-CN": "随场景",
+            "en": "Scene"
+          },
+          "patch": {}
+        },
+        {
+          "value": "ice-crystal",
+          "label": {
+            "zh-CN": "冰晶",
+            "en": "Ice"
+          },
+          "swatch": {
+            "light": "#68ace8",
+            "dark": "#a6dcff"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.75
+            }
+          }
+        },
+        {
+          "value": "comet-dual",
+          "label": {
+            "zh-CN": "双彗",
+            "en": "Comet"
+          },
+          "swatch": {
+            "light": "#5690f0",
+            "dark": "#8ec2ff"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.55
+            }
+          }
+        },
+        {
+          "value": "antigravity",
+          "label": {
+            "zh-CN": "四色",
+            "en": "4-Color"
+          },
+          "swatch": {
+            "light": "#4e8df6",
+            "dark": "#7ab4ff"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.5
+            }
+          }
+        },
+        {
+          "value": "silk",
+          "label": {
+            "zh-CN": "丝带",
+            "en": "Silk"
+          },
+          "swatch": {
+            "light": "#9a96ce",
+            "dark": "#c2b4ea"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.6
+            }
+          }
+        },
+        {
+          "value": "firefly-amber",
+          "label": {
+            "zh-CN": "琥珀",
+            "en": "Amber"
+          },
+          "swatch": {
+            "light": "#d69c34",
+            "dark": "#f6d268"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.65
+            }
+          }
+        },
+        {
+          "value": "rail",
+          "label": {
+            "zh-CN": "顶轨",
+            "en": "Rail"
+          },
+          "swatch": {
+            "light": "#4ea0c8",
+            "dark": "#7cd2f6"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.7
+            }
+          }
+        },
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "关",
+            "en": "Off"
+          },
+          "swatch": {
+            "light": "#cbd5e1",
+            "dark": "#334155"
+          },
+          "patch": {
+            "tokens": {
+              "composer-border-width": 0.8
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "perimeter-style",
+      "type": "choice",
+      "label": {
+        "zh-CN": "框外点缀",
+        "en": "Outer Accents"
+      },
+      "default": "follow-preset",
+      "choices": [
+        {
+          "value": "follow-preset",
+          "label": {
+            "zh-CN": "随场景",
+            "en": "Scene"
+          },
+          "patch": {}
+        },
+        {
+          "value": "snow-crown",
+          "label": {
+            "zh-CN": "覆雪",
+            "en": "Snow"
+          },
+          "swatch": {
+            "light": "#7cb2e8",
+            "dark": "#a8d6ff"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-tray-bg": "#f5f5f5"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-tray-bg": "#1f2023"
+              }
+            }
+          }
+        },
+        {
+          "value": "sakura-eave",
+          "label": {
+            "zh-CN": "樱檐",
+            "en": "Sakura"
+          },
+          "swatch": {
+            "light": "#e288a6",
+            "dark": "#f6aec6"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-tray-bg": "#f5f5f4"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-tray-bg": "#1f2024"
+              }
+            }
+          }
+        },
+        {
+          "value": "firefly-surround",
+          "label": {
+            "zh-CN": "流萤",
+            "en": "Fireflies"
+          },
+          "swatch": {
+            "light": "#d8a638",
+            "dark": "#f6d46c"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-tray-bg": "#f4f5f5"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-tray-bg": "#1f2123"
+              }
+            }
+          }
+        },
+        {
+          "value": "rain-eave",
+          "label": {
+            "zh-CN": "檐露",
+            "en": "Rain"
+          },
+          "swatch": {
+            "light": "#5492c2",
+            "dark": "#88c6f4"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-tray-bg": "#f5f4f5"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-tray-bg": "#202023"
+              }
+            }
+          }
+        },
+        {
+          "value": "stardust-orbit",
+          "label": {
+            "zh-CN": "星尘",
+            "en": "Stardust"
+          },
+          "swatch": {
+            "light": "#767ec8",
+            "dark": "#b0baff"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-tray-bg": "#f4f5f4"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-tray-bg": "#1e2023"
+              }
+            }
+          }
+        },
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "关",
+            "en": "Off"
+          },
+          "swatch": {
+            "light": "#cbd5e1",
+            "dark": "#334155"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-tray-bg": "#f4f4f5"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-tray-bg": "#1f1f23"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "accent-style",
+      "type": "choice",
+      "label": {
+        "zh-CN": "主题色",
+        "en": "Accent"
+      },
+      "default": "follow-preset",
+      "choices": [
+        {
+          "value": "follow-preset",
+          "label": {
+            "zh-CN": "随场景",
+            "en": "Scene"
+          },
+          "patch": {}
+        },
+        {
+          "value": "kettu-native",
+          "label": {
+            "zh-CN": "原生",
+            "en": "Native"
+          },
+          "swatch": {
+            "light": "#1f2328",
+            "dark": "#e6e8ec"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-border": "rgb(0 0 0 / 8%)",
+                "composer-send-bg": "#1f2328"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-border": "rgb(255 255 255 / 10%)",
+                "composer-send-bg": "#e6e8ec"
+              }
+            }
+          }
+        },
+        {
+          "value": "ice-blue",
+          "label": {
+            "zh-CN": "冰蓝",
+            "en": "Ice"
+          },
+          "swatch": {
+            "light": "#2b6cb0",
+            "dark": "#8ec6fc"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-border": "rgb(43 108 176 / 18%)",
+                "composer-send-bg": "#2b6cb0"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-border": "rgb(142 198 252 / 20%)",
+                "composer-send-bg": "#8ec6fc"
+              }
+            }
+          }
+        },
+        {
+          "value": "sakura-mauve",
+          "label": {
+            "zh-CN": "樱粉",
+            "en": "Sakura"
+          },
+          "swatch": {
+            "light": "#8f4a6b",
+            "dark": "#f2a8c2"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-border": "rgb(143 74 107 / 18%)",
+                "composer-send-bg": "#8f4a6b"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-border": "rgb(242 168 194 / 20%)",
+                "composer-send-bg": "#f2a8c2"
+              }
+            }
+          }
+        },
+        {
+          "value": "rain-teal",
+          "label": {
+            "zh-CN": "天青",
+            "en": "Teal"
+          },
+          "swatch": {
+            "light": "#2d6278",
+            "dark": "#7ec4e2"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-border": "rgb(45 98 120 / 18%)",
+                "composer-send-bg": "#2d6278"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-border": "rgb(126 196 226 / 20%)",
+                "composer-send-bg": "#7ec4e2"
+              }
+            }
+          }
+        },
+        {
+          "value": "firefly-amber",
+          "label": {
+            "zh-CN": "琥珀",
+            "en": "Amber"
+          },
+          "swatch": {
+            "light": "#8a5a10",
+            "dark": "#f0c458"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-border": "rgb(138 90 16 / 18%)",
+                "composer-send-bg": "#8a5a10"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-border": "rgb(240 196 88 / 20%)",
+                "composer-send-bg": "#f0c458"
+              }
+            }
+          }
+        },
+        {
+          "value": "aurora-indigo",
+          "label": {
+            "zh-CN": "星紫",
+            "en": "Indigo"
+          },
+          "swatch": {
+            "light": "#4b55b8",
+            "dark": "#a4b2ff"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-border": "rgb(75 85 184 / 18%)",
+                "composer-send-bg": "#4b55b8"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-border": "rgb(164 178 255 / 20%)",
+                "composer-send-bg": "#a4b2ff"
+              }
+            }
+          }
+        },
+        {
+          "value": "bamboo-jade",
+          "label": {
+            "zh-CN": "竹青",
+            "en": "Jade"
+          },
+          "swatch": {
+            "light": "#1f6e5c",
+            "dark": "#7ad0b6"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-border": "rgb(31 110 92 / 18%)",
+                "composer-send-bg": "#1f6e5c"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-border": "rgb(122 208 182 / 20%)",
+                "composer-send-bg": "#7ad0b6"
+              }
+            }
+          }
+        },
+        {
+          "value": "maple-sienna",
+          "label": {
+            "zh-CN": "枫棕",
+            "en": "Maple"
+          },
+          "swatch": {
+            "light": "#94442c",
+            "dark": "#e89c7e"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-border": "rgb(148 68 44 / 18%)",
+                "composer-send-bg": "#94442c"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-border": "rgb(232 156 126 / 20%)",
+                "composer-send-bg": "#e89c7e"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "companion-style",
+      "type": "choice",
+      "label": {
+        "zh-CN": "小宠物",
+        "en": "Companion"
+      },
+      "default": "fox",
+      "choices": [
+        {
+          "value": "fox",
+          "label": {
+            "zh-CN": "小狐狸",
+            "en": "Fox"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-fg": "#181c24"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-fg": "#eef0f4"
+              }
+            }
+          }
+        },
+        {
+          "value": "cat",
+          "label": {
+            "zh-CN": "三花猫",
+            "en": "Cat"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-fg": "#181c25"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-fg": "#eef0f5"
+              }
+            }
+          }
+        },
+        {
+          "value": "cloud",
+          "label": {
+            "zh-CN": "小云宝",
+            "en": "Cloud"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-fg": "#181d24"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-fg": "#eef1f4"
+              }
+            }
+          }
+        },
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "关",
+            "en": "Off"
+          },
+          "patch": {
+            "light": {
+              "colors": {
+                "composer-fg": "#191c24"
+              }
+            },
+            "dark": {
+              "colors": {
+                "composer-fg": "#eff0f4"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "motion-speed",
+      "type": "range",
+      "label": {
+        "zh-CN": "动效速度",
+        "en": "Motion Speed"
+      },
+      "description": {
+        "zh-CN": "0x 为静止，向右拖动逐渐加快（默认 1x）。",
+        "en": "0x pauses motion; drag right to speed up (default 1x)."
+      },
+      "default": 1,
+      "min": 0,
+      "max": 2.5,
+      "step": 0.25,
+      "unit": "x",
+      "target": "tokens.motion-scale"
+    }
+  ],
+  "light": {
+    "colors": {
+      "composer-bg": "#ffffff",
+      "composer-send-fg": "#ffffff",
+      "composer-tray-bg": "#f5f5f5",
+      "composer-fg": "#181c24",
+      "composer-border": "rgb(43 108 176 / 18%)",
+      "composer-send-bg": "#2b6cb0"
+    }
+  },
+  "dark": {
+    "colors": {
+      "composer-bg": "#252527",
+      "composer-send-fg": "#14171c",
+      "composer-tray-bg": "#1f2023",
+      "composer-fg": "#eef0f4",
+      "composer-border": "rgb(142 198 252 / 20%)",
+      "composer-send-bg": "#8ec6fc"
+    }
+  },
+  "notice": "MIT License Copyright (c) 2026 Jasmine Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+}

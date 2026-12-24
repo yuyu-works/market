@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 150" width="280" height="150">
+  <defs><linearGradient id="rg-light-near" x1="1" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4684bc" stop-opacity="0"/><stop offset="65%" stop-color="#4684bc" stop-opacity="0.78"/><stop offset="100%" stop-color="#4684bc" stop-opacity="1"/></linearGradient></defs>
+  <line x1="34" y1="14" x2="26.7" y2="42" stroke="url(#rg-light-near)" stroke-width="1.45" stroke-linecap="round" opacity="0.64"/>
+  <line x1="112" y1="42" x2="105.8" y2="66" stroke="url(#rg-light-near)" stroke-width="1.45" stroke-linecap="round" opacity="0.56"/>
+  <line x1="194" y1="18" x2="186.2" y2="48" stroke="url(#rg-light-near)" stroke-width="1.45" stroke-linecap="round" opacity="0.66"/>
+  <line x1="256" y1="54" x2="250.3" y2="76" stroke="url(#rg-light-near)" stroke-width="1.45" stroke-linecap="round" opacity="0.54"/>
+  <line x1="74" y1="96" x2="67.2" y2="122" stroke="url(#rg-light-near)" stroke-width="1.45" stroke-linecap="round" opacity="0.60"/>
+  <line x1="162" y1="100" x2="155.8" y2="124" stroke="url(#rg-light-near)" stroke-width="1.45" stroke-linecap="round" opacity="0.58"/>
+</svg>

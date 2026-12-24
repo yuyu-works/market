@@ -10,12 +10,12 @@
 
 | 文件夹 | 内容 | 来源 |
 | --- | --- | --- |
-| `plugins/` | 18 个沙箱插件，每个一个文件夹（`plugin.json`、`sh.kettu/main.js`、`assets/icon.png`、`README.md`），另有两个原生插件：`dynamic-island/`（Swift，macOS）和 `remote-desktop/`（Rust，macOS 和 Windows）。测试在 `test/` 和 `test-support/`，插件 API 的类型在 `types/` | KettuAI/plugins；`session-board/`、`pelican-test/`、`image-studio/` 和 `delivery-team/` 是 yuyu-works 写的 |
+| `plugins/` | 42 个沙箱插件，其中 23 个在等客户端更新、还没上架（`scripts/pack.mjs` 的 `HELD`）。每个一个文件夹（`plugin.json`、`sh.kettu/main.js`、`assets/icon.png`、`README.md`）。另有两个原生插件：`dynamic-island/`（Swift，macOS）和 `remote-desktop/`（Rust，macOS 和 Windows）。测试在 `test/` 和 `test-support/`，插件 API 的类型在 `types/` | KettuAI/plugins；`session-board/`、`pelican-test/`、`image-studio/` 和 `delivery-team/` 是 yuyu-works 写的 |
 | `skills/` | 8 个技能，每个文件夹里有一份 `SKILL.md` | yuyu-works |
 | `workflows/` | 20 个工作流，每个文件夹里有 `workflow.yaml` 和 `README.md` | KettuAI/workflows、yuyu-works |
 | `themes/` | 22 个主题：12 个是单个文件（`themes/<name>.json`），10 个带样式表或图片（`packages/<name>/`）。目录文件 `index.json` 由 `scripts/build-index.mjs` 生成 | KettuAI/themes、yuyu-works；移植的配色在 `themes/NOTICE.md` 里注明出处 |
 | `avatar-packs/` | 14 套 Bot 头像包，每套一个文件夹（`packs/<name>/`，里面是 `avatars.json`、`README.md` 和 `assets/` 里的图），另有格式规范 `SPEC.md` | KettuAI/avatar-packs；其中 8 套用了别人的画，在各自的 `LICENSE` 里署名 |
-| `community/` | 其他作者的条目：2 个插件和 16 个主题，各带 `LICENSE` 和 `SOURCE.md` | 各自的 `SOURCE.md` 里写明的作者 |
+| `community/` | 其他作者的条目：5 个插件（其中 3 个在等客户端更新）和 21 个主题，各带 `LICENSE` 和 `SOURCE.md` | 各自的 `SOURCE.md` 里写明的作者 |
 | `locales/` | 技能和主题的中文标题和说明，插件和头像包的中文长介绍 | yuyu-works |
 | `scripts/`、`docs/` | 打包、检查和[数据包格式](docs/data-package.md) | yuyu-works |
 | `native-public/` | [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) 的 README、声明、许可证和 CI | yuyu-works |
@@ -80,7 +80,7 @@ node --test scripts/release-native.test.mjs
 
 | 文件夹 | 上游 | 分支 | 最后合并的提交 |
 | --- | --- | --- | --- |
-| `plugins/` | https://github.com/KettuAI/plugins | `main` | `c13e750`，2026-12-22 |
+| `plugins/` | https://github.com/KettuAI/plugins | `main` | `c6a1dd1`，2026-12-24 |
 | `workflows/` | https://github.com/KettuAI/workflows | `main` | `3f10924`，2026-12-22 |
 | `themes/` | https://github.com/KettuAI/themes | `main` | `d2eef47`，2026-12-22 |
 | `avatar-packs/` | https://github.com/KettuAI/avatar-packs | `main` | `f2065fe`，2026-12-22 |
@@ -106,6 +106,8 @@ scripts/merge-readmes.sh plugins
 ```
 
 `merge-readmes.sh` 把上游的 `README.md` 合进我们的 `README.en.md`，把它的 `README.zh-CN.md` 合进我们的 `README.md`。再解决剩下的冲突，运行 `git commit`。
+
+上游的新插件用了已发布客户端还没有的接口，就原样留在 `plugins/`，写进 `scripts/pack.mjs` 的 `HELD`，注明它在等什么。每次打包都会列出这些插件，客户端已经能装的，后面会加一句 `This client takes it.`。这时再从 `HELD` 里去掉它，按[修改条目](#修改条目)改好、升版本。
 
 同步必须以合并提交进 `main`。压缩或变基会丢掉 Git 下次合并的起点。同步时一起更新上面的表格，中英文两份都要改。
 

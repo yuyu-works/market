@@ -1,0 +1,1246 @@
+/* Aurora Glass · Kettu v2. Prefer region/slot hooks. Shell classes bridge
+   controls that Kettu renders without a theme slot. */
+html:root[data-theme] {
+  /* The radius slider sets radius-card only. Keep the 4px dialog step. */
+  --radius-dialog: calc(var(--radius-card) + 4px);
+  --radius-modal: var(--radius-dialog);
+  --focus-ring-color: var(--control-on);
+  --shell-faint: var(--text-placeholder);
+  --scrollbar-track-hover: transparent;
+  --scrollbar-track-active: transparent;
+  --message-user-shadow: 0 10px 24px -10px color-mix(in srgb, var(--message-user-bg) 48%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 38%), inset 0 -1px 0 rgb(0 20 70 / 22%);
+  --elevation-primary: 0 8px 20px -8px color-mix(in srgb, var(--primary-from) 50%, transparent),
+    inset 0 1px 0 var(--primary-highlight), inset 0 -1px 0 rgb(0 20 70 / 22%);
+  --lg-frost: blur(var(--blur-surface)) saturate(142%);
+  --lg-dense-frost: blur(max(16px, 10px + var(--blur-surface))) saturate(128%);
+  --lg-panel: rgb(from var(--bg-app) r g b / 66%);
+  --lg-popup: rgb(from var(--bg-surface) r g b / 76%);
+  --lg-toast-glass: rgb(from var(--toast) r g b / 84%);
+  --lg-sheet: rgb(from var(--bg-app) r g b / 18%);
+  --lg-desk: rgb(from var(--bg-app) r g b / 16%);
+  --lg-topbar: rgb(from var(--bg-app) r g b / 15%);
+  --lg-wash: rgb(from var(--bg-app) r g b / 29%);
+  --lg-rim: rgb(255 255 255 / 76%);
+  --lg-edge: rgb(255 255 255 / 38%);
+}
+
+html:root[data-theme='dark'] {
+  --lg-sheet: rgb(from var(--bg-app) r g b / 27%);
+  --lg-desk: rgb(from var(--bg-app) r g b / 22%);
+  --lg-topbar: rgb(from var(--bg-surface) r g b / 18%);
+  --lg-wash: rgb(from var(--bg-surface) r g b / 34%);
+  --lg-rim: rgb(255 255 255 / 18%);
+  --lg-edge: rgb(255 255 255 / 10%);
+}
+
+/* ── Floating glass: popover and dialog ──────────────────────────────────── */
+[data-kettu-slot='popover'],
+[data-kettu-slot='dialog'] {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 32%) 0%,
+      rgb(255 255 255 / 8%) 28%,
+      rgb(255 255 255 / 0%) 56%,
+      rgb(255 255 255 / 10%) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 88%),
+    inset 0 18px 28px -24px rgb(255 255 255 / 70%),
+    inset 0 -16px 26px -24px color-mix(in srgb, var(--tab-indicator) 22%, transparent),
+    inset 0 0 0 1px rgb(255 255 255 / 44%),
+    0 28px 64px -26px rgb(16 46 104 / 36%),
+    0 2px 8px rgb(20 48 100 / 8%);
+}
+
+html[data-theme='dark'] [data-kettu-slot='popover'],
+html[data-theme='dark'] [data-kettu-slot='dialog'] {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 10%) 0%,
+      rgb(255 255 255 / 3%) 28%,
+      rgb(255 255 255 / 0%) 56%,
+      rgb(255 255 255 / 4%) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 26%),
+    inset 0 20px 30px -26px color-mix(in srgb, var(--tab-indicator) 20%, transparent),
+    inset 0 -18px 28px -26px color-mix(in srgb, var(--control-on) 16%, transparent),
+    inset 0 0 0 1px rgb(255 255 255 / 12%),
+    0 34px 78px -28px rgb(0 0 0 / 76%),
+    0 2px 8px rgb(0 0 0 / 34%);
+}
+
+/* Toasts and floating bulk bars pair light text with the dark --toast token
+   in both light and dark modes. Keep them smoked dark glass for contrast. */
+.ui-ts.ui-ts[data-kettu-slot='toast'] {
+  --ui-ts-danger: #ff9aa5;
+}
+
+[data-kettu-slot='toast'] .ui-ts__card,
+.k-arts__bulk-bar,
+.kfc-sel-pop {
+  background-color: var(--lg-toast-glass);
+  -webkit-backdrop-filter: var(--lg-dense-frost);
+  backdrop-filter: var(--lg-dense-frost);
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 16%) 0%,
+      rgb(255 255 255 / 4%) 30%,
+      rgb(255 255 255 / 0%) 58%,
+      rgb(255 255 255 / 6%) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 34%),
+    inset 0 0 0 1px rgb(255 255 255 / 14%),
+    0 24px 56px -20px rgb(6 14 28 / 58%),
+    0 2px 8px rgb(6 14 28 / 24%);
+}
+
+/* Menus and drawers mounted outside the normal popover slot also need a
+   readable frosted surface over busy content. */
+[data-kettu-slot='popover'],
+:is(.kp-tsearch, .kp-review-pop, .ks-dec__pair-menu, .kbp-dock__sheet),
+.kmp-m5-models--big .kmp-m3-bar,
+:is(.kettu-settings, .kettu-sd) .k-ar-selbar,
+.ui-as :is(.ui-as-popover, .ui-as-menu),
+.kettu-pop.kettu-pop,
+[data-overlay-layer]:is(.ui-mdpc__pop, .ui-pmc__side, .ui-drpc__panel),
+[role='dialog']:is(.k-vt-pop, .k-rd-hud-popover, .ui-crsc__window),
+.k-ov[data-narrow] .k-ov-drawer[data-open],
+:is(.kb-more-drawer, .kp-rail--drawer, .k-beta-drawer),
+:is(.mk4-search-pop, .mk4-hostmenu)[data-slot='popover-content'] {
+  background-color: var(--lg-popup);
+  -webkit-backdrop-filter: var(--lg-dense-frost);
+  backdrop-filter: var(--lg-dense-frost);
+}
+
+/* ── Glass command pills: secondary and outline buttons ──────────────────── */
+[data-kettu-slot='button'][data-variant='secondary'] {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 46%) 0%,
+      rgb(255 255 255 / 12%) 44%,
+      rgb(255 255 255 / 0%) 64%,
+      rgb(255 255 255 / 14%) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 88%),
+    inset 0 0 0 1px rgb(255 255 255 / 42%),
+    0 2px 8px -2px rgb(20 52 104 / 18%);
+}
+
+/* Combine the hairline outline stroke into box-shadow so there is one crisp
+   antialiased border with zero double-line halo or focus-outline conflict. */
+[data-kettu-slot='button'][data-variant='outline'] {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 40%) 0%,
+      rgb(255 255 255 / 10%) 44%,
+      rgb(255 255 255 / 0%) 64%,
+      rgb(255 255 255 / 12%) 100%);
+  box-shadow:
+    inset 0 0 0 var(--hairline) var(--button-outline-border),
+    inset 0 1px 0 rgb(255 255 255 / 82%),
+    0 2px 8px -2px rgb(20 52 104 / 14%);
+}
+
+html[data-theme='dark'] [data-kettu-slot='button'][data-variant='secondary'] {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 14%) 0%,
+      rgb(255 255 255 / 4%) 44%,
+      rgb(255 255 255 / 0%) 64%,
+      rgb(255 255 255 / 5%) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 26%),
+    inset 0 0 0 1px rgb(255 255 255 / 12%),
+    0 2px 10px -2px rgb(0 0 0 / 44%);
+}
+
+html[data-theme='dark'] [data-kettu-slot='button'][data-variant='outline'] {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 12%) 0%,
+      rgb(255 255 255 / 3%) 44%,
+      rgb(255 255 255 / 0%) 64%,
+      rgb(255 255 255 / 4%) 100%);
+  box-shadow:
+    inset 0 0 0 var(--hairline) var(--button-outline-border),
+    inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 2px 10px -2px rgb(0 0 0 / 40%);
+}
+
+/* Don't paint glass over the host's invalid-field ring. */
+[data-kettu-slot='button'][aria-invalid='true'],
+[data-kettu-slot='switch'][aria-invalid='true'] {
+  outline: 2px solid var(--danger);
+}
+
+/* Only the stock folder uses these two fills. Leave custom project art,
+   agent logos and semantic status dots intact. */
+[data-project-folder] {
+  --project-folder-tab: color-mix(in srgb, var(--control-on) 86%, black);
+  --project-folder-body: color-mix(in srgb, var(--tab-indicator) 86%, white);
+}
+
+html[data-theme='dark'] [data-project-folder] {
+  --project-folder-tab: color-mix(in srgb, var(--control-on) 68%, black);
+  --project-folder-body: var(--tab-indicator);
+  --on-fill: rgb(from var(--bg-app) r g b / 1);
+}
+
+/* Dark-mode control-on, switch-on, attention-dot and danger fills are bright
+   pastels; pair them with deep ink so checkmarks, badges and pills stay legible. */
+html[data-theme='dark'] :is(
+  [data-kettu-slot='checkbox']:is([data-checked], [data-indeterminate]),
+  .k-art__chk[data-state='on'],
+  .k-arts__bulk-btn--accent,
+  .k-arts__bulk-btn--danger,
+  .k-ov-q-row__check[data-checked],
+  .k-ov-opt[aria-checked='true'] .k-ov-opt__num,
+  .k-ov-variant[aria-checked='true'] .k-ov-opt__num,
+  .k-ce-tool[aria-pressed='true'],
+  .kfc-sel-btn--primary,
+  .pp-ed__pen,
+  .k-av-faces__you,
+  .ads-pin[data-active],
+  .ksw-you,
+  .ss-card__check,
+  .k-prompt__btn--primary,
+  .k-days button[aria-pressed='true'],
+  .kc-box .kc-box__send .ui-ccc__send.kettu-send:not(:disabled, [data-stop]),
+  .kettu-ab-badge,
+  .kp-btn--danger,
+  .kb-desktop-trash[data-dropped] .kb-trash__icon,
+  .kb-mobile-trash[data-dropped] .kb-trash__icon
+) {
+  color: rgb(from var(--bg-app) r g b / 1);
+}
+
+html[data-theme='dark'] .kd-prose ul[data-type='taskList'] input[type='checkbox']:checked::after {
+  border-color: rgb(from var(--bg-app) r g b / 1);
+}
+
+html[data-theme='dark'] .ui-apc.ui-apc {
+  --ui-apc-check-ink: rgb(from var(--bg-app) r g b / 1);
+}
+
+html[data-theme='dark'] .ui-sgc.ui-sgc {
+  --ui-sgc-on-accent: rgb(from var(--bg-app) r g b / 1);
+}
+
+/* ── Sidebar: clear active pill with a bright lip ────────────────────────── */
+html:root[data-theme] :is([data-kettu-slot='sidebar-item'], .ui-as-side__item):is([aria-current='page'], [data-multi-selected]) {
+  position: relative;
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 62%) 0%,
+      rgb(255 255 255 / 12%) 52%,
+      rgb(255 255 255 / 0%) 78%,
+      rgb(255 255 255 / 18%) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 95%),
+    inset 0 0 0 1px rgb(255 255 255 / 52%),
+    0 4px 14px -8px color-mix(in srgb, var(--control-on) 26%, transparent);
+}
+
+html:root[data-theme='dark'] :is([data-kettu-slot='sidebar-item'], .ui-as-side__item):is([aria-current='page'], [data-multi-selected]) {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 18%) 0%,
+      rgb(255 255 255 / 5%) 52%,
+      rgb(255 255 255 / 0%) 78%,
+      rgb(255 255 255 / 6%) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 36%),
+    inset 0 0 0 1px rgb(255 255 255 / 12%),
+    0 4px 14px -8px rgb(0 0 0 / 55%);
+}
+
+/* Keep a fixed-size indicator cleanly on the straight left segment of the
+   active pill, symmetrically spaced from the rounded corner and icon. */
+html:root[data-theme] :is([data-kettu-slot='sidebar-item'], .ui-as-side__item):is([aria-current='page'], [data-multi-selected])::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-inline-start: 1.5px;
+  inset-block: 29%;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background-color: var(--control-on);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--control-on) 32%, transparent);
+}
+
+/* Omit the edge stripe on icon-only collapsed rail buttons. */
+html:root[data-theme] .ui-as-side[data-rail] :is([data-kettu-slot='sidebar-item'], .ui-as-side__item)::before {
+  display: none;
+}
+
+@keyframes lg-selection-glow {
+  from {
+    opacity: 0;
+    box-shadow: 0 0 0 transparent;
+  }
+  to {
+    opacity: 1;
+    box-shadow: 0 0 6px color-mix(in srgb, var(--control-on) 32%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-none], [data-reduce-motion='always'])
+    :is([data-kettu-slot='sidebar-item'], .ui-as-side__item)[aria-current='page']::before {
+    animation: lg-selection-glow calc(240ms * var(--motion-scale)) var(--motion-easing) both;
+  }
+
+  /* Smooth tactile Liquid Glass micro-transitions across interactive controls. */
+  :root:not([data-motion-none], [data-reduce-motion='always']) :is(
+    [data-kettu-slot='button'],
+    [data-kettu-slot='tab'],
+    [data-kettu-slot='sidebar-item'],
+    .ui-as-side__item,
+    [data-kettu-region='activity-bar'] .kettu-ab-btn
+  ) {
+    transition:
+      background-color calc(180ms * var(--motion-scale)) var(--motion-easing),
+      color calc(180ms * var(--motion-scale)) var(--motion-easing),
+      box-shadow calc(200ms * var(--motion-scale)) var(--motion-easing),
+      transform calc(150ms * var(--motion-scale)) var(--motion-easing);
+  }
+
+  :root:not([data-motion-none], [data-reduce-motion='always'])
+    [data-kettu-slot='button']:active:not(:disabled, [aria-disabled='true'], [data-disabled]) {
+    transform: scale(0.98);
+  }
+}
+
+/* Leave line indicators and rail tabs transparent. */
+[data-kettu-slot='tabs'][data-variant='default'] {
+  -webkit-backdrop-filter: blur(calc(var(--blur-subtle) * 1.4)) saturate(160%);
+  backdrop-filter: blur(calc(var(--blur-subtle) * 1.4)) saturate(160%);
+  box-shadow:
+    inset 0 1px 2px rgb(20 50 100 / 10%),
+    inset 0 0 0 1px rgb(255 255 255 / 40%);
+}
+
+html[data-theme='dark'] [data-kettu-slot='tabs'][data-variant='default'] {
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 34%),
+    inset 0 0 0 1px rgb(255 255 255 / 8%);
+}
+
+[data-kettu-slot='tabs'][data-variant='default'] [data-kettu-slot='tab']:is([data-active], [data-selected], [aria-selected='true']) {
+  color: var(--tab-active-fg);
+  background-color: var(--tab-active-bg);
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 76%) 0%,
+      rgb(255 255 255 / 22%) 52%,
+      rgb(255 255 255 / 0%) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 98%),
+    inset 0 0 0 1px rgb(255 255 255 / 58%),
+    0 4px 12px -6px rgb(20 56 120 / 28%);
+}
+
+html[data-theme='dark'] [data-kettu-slot='tabs'][data-variant='default'] [data-kettu-slot='tab']:is([data-active], [data-selected], [aria-selected='true']) {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 30%) 0%,
+      rgb(255 255 255 / 9%) 52%,
+      rgb(255 255 255 / 0%) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 50%),
+    inset 0 0 0 1px rgb(255 255 255 / 16%),
+    0 4px 12px -6px rgb(0 0 0 / 55%);
+}
+
+/* ── Code blocks & diff views: frosted slab with top sheen ───────────────── */
+[data-kettu-slot='code-block'],
+[data-kettu-slot='diff-view'] {
+  -webkit-backdrop-filter: blur(var(--blur-medium)) saturate(155%);
+  backdrop-filter: blur(var(--blur-medium)) saturate(155%);
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 44%) 0%,
+      rgb(255 255 255 / 10%) 16%,
+      rgb(255 255 255 / 0%) 36%,
+      rgb(255 255 255 / 10%) 100%);
+}
+
+html[data-theme='dark'] :is([data-kettu-slot='code-block'], [data-kettu-slot='diff-view']) {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 13%) 0%,
+      rgb(255 255 255 / 3%) 18%,
+      rgb(255 255 255 / 0%) 40%,
+      rgb(255 255 255 / 5%) 100%);
+}
+
+/* ── Official glass slots: callouts, subagent results, inputs, kbd, badges ─ */
+:is([data-kettu-slot='callout'], [data-kettu-slot='subagent-result']) {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 16%), transparent 34px);
+}
+
+html[data-theme='dark'] :is([data-kettu-slot='callout'], [data-kettu-slot='subagent-result']) {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 4%), transparent 34px);
+}
+
+:is([data-kettu-slot='input'], [data-kettu-slot='textarea'], [data-kettu-slot='select']):not([aria-invalid='true'], :focus, :focus-visible, :focus-within) {
+  box-shadow: inset 0 1px 2px rgb(20 48 96 / 6%);
+}
+
+html[data-theme='dark'] :is([data-kettu-slot='input'], [data-kettu-slot='textarea'], [data-kettu-slot='select']):not([aria-invalid='true'], :focus, :focus-visible, :focus-within) {
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 26%);
+}
+
+[data-kettu-slot='kbd'] {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 42%), transparent 64%);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim),
+    0 1px 2px rgb(16 42 96 / 12%);
+}
+
+html[data-theme='dark'] [data-kettu-slot='kbd'] {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 14%), transparent 64%);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim),
+    0 1px 2px rgb(0 0 0 / 34%);
+}
+
+[data-kettu-slot='badge'] {
+  box-shadow: inset 0 1px 0 var(--lg-edge);
+}
+
+/* ── Activity bar: matching liquid-glass active pill ─────────────────────── */
+[data-kettu-region='activity-bar'] .kettu-ab-btn:is([aria-current='page'], [data-open]) {
+  background-color: var(--sidebar-item-active-bg);
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 62%) 0%,
+      rgb(255 255 255 / 12%) 52%,
+      rgb(255 255 255 / 0%) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 92%),
+    inset 0 0 0 1px rgb(255 255 255 / 48%),
+    0 4px 12px -6px color-mix(in srgb, var(--control-on) 28%, transparent);
+}
+
+html[data-theme='dark'] [data-kettu-region='activity-bar'] .kettu-ab-btn:is([aria-current='page'], [data-open]) {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 20%) 0%,
+      rgb(255 255 255 / 5%) 52%,
+      rgb(255 255 255 / 0%) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 38%),
+    inset 0 0 0 1px rgb(255 255 255 / 12%),
+    0 4px 12px -6px rgb(0 0 0 / 52%);
+}
+
+/* ── User message bubble: tinted glass droplet ───────────────────────────── */
+[data-kettu-slot='message-user-bubble'] {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 12%) 0%,
+      rgb(255 255 255 / 0%) 8px,
+      rgb(0 20 70 / 10%) 100%);
+}
+
+/* ── Send button: glassy dome ────────────────────────────────────────────── */
+button.kettu-send[data-kettu-slot='composer-send']:not(:disabled, [data-stop], [aria-disabled='true'], [aria-busy='true']) {
+  color: var(--composer-send-fg);
+  /* The shell uses primary-hover-from with the send icon's own foreground. */
+  --primary-hover-from: color-mix(in srgb, var(--composer-send-bg) 90%, black);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 48%),
+    inset 0 -1px 0 rgb(0 28 96 / 24%),
+    0 6px 16px -6px color-mix(in srgb, var(--composer-send-bg) 52%, transparent);
+}
+
+/* ── Switch: pill track and glass knob ───────────────────────────────────── */
+[data-kettu-slot='switch'][data-checked],
+.ui-ss-switch[role='switch'][aria-checked='true'] {
+  background-color: var(--switch-on);
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 24%) 0%,
+      rgb(255 255 255 / 0%) 54%,
+      rgb(0 18 64 / 14%) 100%);
+  box-shadow:
+    inset 0 1px 2px rgb(0 24 80 / 22%),
+    inset 0 0 0 1px rgb(255 255 255 / 20%);
+}
+
+:is([data-kettu-slot='switch'][data-unchecked], .ui-ss-switch[role='switch'][aria-checked='false']) {
+  box-shadow:
+    inset 0 1px 2px rgb(20 40 80 / 16%),
+    inset 0 0 0 1px rgb(86 116 158 / 22%);
+}
+
+html[data-theme='dark'] :is([data-kettu-slot='switch'][data-unchecked], .ui-ss-switch[role='switch'][aria-checked='false']) {
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 38%),
+    inset 0 0 0 1px rgb(255 255 255 / 16%);
+}
+
+/* The settings switch uses a fixed 12px translation with a 16px travel. */
+.ui-ss-switch[role='switch'][aria-checked='true']::after {
+  translate: calc(var(--switch-width) - var(--switch-height)) 0;
+}
+
+/* Clip the sheen to attached composer trays, leaving standalone trays and
+   the expanding stack's native corners and shadow alone. */
+[data-kettu-slot='composer-tray']:not([data-open], [data-alone]) {
+  border-radius: var(--composer-radius) var(--composer-radius) 0 0;
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 40%) 0%,
+      rgb(255 255 255 / 8%) 48%,
+      rgb(255 255 255 / 0%) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 72%);
+}
+
+html[data-theme='dark'] [data-kettu-slot='composer-tray']:not([data-open], [data-alone]) {
+  background-image:
+    linear-gradient(180deg,
+      rgb(255 255 255 / 12%) 0%,
+      rgb(255 255 255 / 3%) 48%,
+      rgb(255 255 255 / 0%) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%);
+}
+
+[data-kettu-slot='tooltip'] {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 20%),
+    0 10px 26px -12px rgb(0 0 0 / 48%);
+}
+
+/* Kettu renders 'tile' as a CSS background on a div that can carry the
+   two light layers. Keep the WebP at cover size. The 'cover' choice uses
+   an img, so the static backdrop never creates animation layers.
+   Web clients resolve media to blobs. Reduced motion can use a still PNG. */
+[data-theme-bg-region='window'] > div.kettu-theme-bg__media:is([style*='assets/backgrounds/aura-'], [style*='blob:'], [style*='data:image/']) {
+  background-size: cover;
+}
+
+/* The two moving layers are tinted by the selected accent. The narrower
+   arcs give the frosted controls a visible edge to diffuse. */
+[data-kettu-region='app'] {
+  --lg-sky: oklch(from var(--tab-indicator) 78% .16 calc(h - 54));
+  --lg-bloom: oklch(from var(--tab-indicator) 68% .19 calc(h + 47));
+  --lg-core: oklch(from var(--tab-indicator) 66% .20 h);
+  --lg-glint: rgb(255 255 255 / 86%);
+}
+
+html[data-theme='dark'] [data-kettu-region='app'] {
+  --lg-sky: oklch(from var(--tab-indicator) 63% .165 calc(h - 47));
+  --lg-bloom: oklch(from var(--tab-indicator) 57% .215 calc(h + 46));
+  --lg-core: oklch(from var(--tab-indicator) 56% .202 h);
+  --lg-glint: oklch(from var(--tab-indicator) 78% .14 calc(h - 26) / 78%);
+}
+
+/* Smooth continuous orbital drift so the aurora glides without corner stops
+   or exposed dead edges. Only GPU-composited transforms animate. */
+@keyframes lg-aurora-sky {
+  0%, 100% { transform: translate(-12%, -10%) rotate(-12deg) scale(1.08); }
+  25% { transform: translate(10%, -6%) rotate(4deg) scale(1.13); }
+  50% { transform: translate(12%, 12%) rotate(14deg) scale(1.07); }
+  75% { transform: translate(-10%, 10%) rotate(-4deg) scale(1.12); }
+}
+
+@keyframes lg-aurora-bloom {
+  0%, 100% { transform: translate(11%, 10%) rotate(-14deg) scale(1.10); }
+  25% { transform: translate(-10%, 8%) rotate(6deg) scale(1.06); }
+  50% { transform: translate(-12%, -11%) rotate(15deg) scale(1.13); }
+  75% { transform: translate(9%, -9%) rotate(-5deg) scale(1.07); }
+}
+
+@keyframes lg-drawer-light {
+  from { opacity: .04; }
+  to { opacity: .14; }
+}
+
+/* Animate only this theme's window. No animated pseudo-elements are
+   created on the static image or when Kettu or the OS reduces motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @scope (:root:not([data-motion-none], [data-reduce-motion='always'])
+    [data-kettu-region='app']:has(> [data-theme-bg-region='window'] > div.kettu-theme-bg__media:is([style*='assets/backgrounds/aura-'], [style*='blob:']))) {
+    [data-theme-bg-region='window'] > .kettu-theme-bg__media::before,
+    [data-theme-bg-region='window'] > .kettu-theme-bg__media::after,
+    .ui-as-app:is([data-drawer], [data-peek]) > [data-kettu-region='sidebar']::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    [data-theme-bg-region='window'] > .kettu-theme-bg__media::before {
+      background:
+        radial-gradient(ellipse 64% 62% at 34% 10%, transparent 56%, var(--lg-glint) 69%, transparent 83%),
+        radial-gradient(ellipse 42% 38% at 39% 50%, var(--lg-sky) 14%, transparent),
+        radial-gradient(ellipse 26% 46% at 76% 46%, var(--lg-core) 8%, transparent);
+      -webkit-mask-image: radial-gradient(ellipse 56% 54% at center, black 52%, transparent);
+      mask-image: radial-gradient(ellipse 56% 54% at center, black 52%, transparent);
+      animation: lg-aurora-sky 24s ease-in-out infinite;
+    }
+
+    [data-theme-bg-region='window'] > .kettu-theme-bg__media::after {
+      background:
+        radial-gradient(ellipse 63% 64% at 64% 90%, transparent 53%, var(--lg-glint) 70%, transparent 87%),
+        radial-gradient(ellipse 46% 40% at 56% 54%, var(--lg-bloom) 10%, transparent),
+        radial-gradient(ellipse 24% 42% at 22% 56%, var(--lg-core), transparent);
+      -webkit-mask-image: radial-gradient(ellipse 56% 54% at center, black 50%, transparent);
+      mask-image: radial-gradient(ellipse 56% 54% at center, black 50%, transparent);
+      animation: lg-aurora-bloom 32s ease-in-out infinite;
+    }
+
+    /* Floating sidebars have an extra glass layer, so add a soft local tint. */
+    .ui-as-app:is([data-drawer], [data-peek]) > [data-kettu-region='sidebar']::before {
+      z-index: -1;
+      border-radius: inherit;
+      background:
+        radial-gradient(ellipse 145% 63% at 0% 0%, var(--lg-sky), transparent),
+        radial-gradient(ellipse 130% 66% at 100% 90%, var(--lg-bloom), transparent);
+      animation: lg-drawer-light 9s ease-in-out infinite alternate;
+    }
+  }
+
+  /* Pause aurora GPU work when Kettu is minimized or in the background. */
+  :root:is([data-page-hidden], [data-window-blurred]) [data-theme-bg-region='window'] > .kettu-theme-bg__media::before,
+  :root:is([data-page-hidden], [data-window-blurred]) [data-theme-bg-region='window'] > .kettu-theme-bg__media::after,
+  :root:is([data-page-hidden], [data-window-blurred]) .ui-as-app:is([data-drawer], [data-peek]) > [data-kettu-region='sidebar']::before {
+    animation-play-state: paused;
+  }
+}
+
+/* The drawer and peek layouts reset the sidebar background shorthand; give
+   floating sidebars a subtle accent sheen while keeping docked sidebars
+   seamless with the unified aurora desk. */
+html:root[data-theme] .ui-as-app:is([data-drawer], [data-peek]) > [data-kettu-region='sidebar'] {
+  background-image: linear-gradient(155deg,
+    color-mix(in srgb, var(--bg-selected) 32%, transparent),
+    color-mix(in srgb, var(--bg-selected) 10%, transparent) 57%,
+    color-mix(in srgb, var(--bg-selected) 24%, transparent));
+}
+
+/* ── Vivid clear-glass backdrop filters ──────────────────────────────────── */
+.ui-as-app:is([data-drawer], [data-peek]) > [data-kettu-region='sidebar'] {
+  -webkit-backdrop-filter: var(--lg-frost) !important;
+  backdrop-filter: var(--lg-frost) !important;
+}
+
+/* Search, settings and confirmations are separate host dialog variants. */
+[data-kettu-slot='dialog'],
+[data-slot='alert-dialog-content'],
+.kettu-search .ui-cmc__card,
+.kp-confirm__card[data-overlay-layer],
+.ui-as[data-kettu-region='settings'][data-settings-dialog] {
+  background-color: var(--lg-panel);
+  -webkit-backdrop-filter: var(--lg-dense-frost);
+  backdrop-filter: var(--lg-dense-frost);
+}
+
+/* Sticky group headers can repeat dozens of times in a long thread.
+   Give them enough backing to mask scrolling labels without extra filters. */
+.ui-as.ui-as .ui-as-chat-folder-row[data-sticky],
+.ks-thread .ui-tcc-group[data-open][data-sticky] > .ui-tcc-group__top {
+  background-color: rgb(from var(--bg-app) r g b / 1);
+}
+
+/* ── Pointer and keyboard states ─────────────────────────────────────────── */
+@media (hover: hover) {
+  [data-kettu-slot='button'][data-variant='secondary']:hover:not(:disabled, [aria-disabled='true'], [data-disabled]) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 96%),
+      inset 0 0 0 1px rgb(255 255 255 / 54%),
+      0 4px 14px -4px rgb(20 52 104 / 24%);
+  }
+
+  [data-kettu-slot='button'][data-variant='outline']:hover:not(:disabled, [aria-disabled='true'], [data-disabled]) {
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--border-strong),
+      inset 0 1px 0 rgb(255 255 255 / 92%),
+      0 4px 14px -4px rgb(20 52 104 / 20%);
+  }
+
+  html[data-theme='dark'] [data-kettu-slot='button'][data-variant='secondary']:hover:not(:disabled, [aria-disabled='true'], [data-disabled]) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 34%),
+      inset 0 0 0 1px rgb(255 255 255 / 18%),
+      0 4px 16px -4px rgb(0 0 0 / 52%);
+  }
+
+  html[data-theme='dark'] [data-kettu-slot='button'][data-variant='outline']:hover:not(:disabled, [aria-disabled='true'], [data-disabled]) {
+    box-shadow:
+      inset 0 0 0 var(--hairline) var(--border-strong),
+      inset 0 1px 0 rgb(255 255 255 / 30%),
+      0 4px 16px -4px rgb(0 0 0 / 48%);
+  }
+}
+
+:is([data-kettu-slot='button'], [data-kettu-slot='switch'], [data-kettu-slot='tab'],
+    [data-kettu-slot='composer-send'], .ui-ss-switch, .ui-as-tool, .ui-as-tabs__tab):focus-visible,
+[data-kettu-region='settings-nav'] .kettu-settings__search:focus-within {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
+
+/* Keep keyboard focus inside scrolling / clipped navigation lists. */
+:is([data-kettu-slot='sidebar-item'], .ui-as-side__item):focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: -2px;
+}
+
+/* Default backing for the shell gap when the image is unavailable. */
+.ui-as.ui-as-app {
+  background-color: var(--bg-app);
+}
+
+[data-slot='dialog-overlay'],
+[data-slot='alert-dialog-overlay'],
+.kettu-settings-scrim,
+.kettu-search-scrim,
+.ui-as-app > .ui-as-scrim,
+.ks-dec-modal-backdrop,
+.mk4-overlay .mk4-overlay__scrim {
+  background-color: rgb(20 36 64 / 24%);
+}
+
+html[data-theme='dark'] :is(
+  [data-slot='dialog-overlay'],
+  [data-slot='alert-dialog-overlay'],
+  .kettu-settings-scrim,
+  .kettu-search-scrim,
+  .ui-as-app > .ui-as-scrim,
+  .ks-dec-modal-backdrop,
+  .mk4-overlay .mk4-overlay__scrim
+) {
+  background-color: rgb(3 7 14 / 46%);
+}
+
+/* ── Page tabs and toolbar tools: same radius as the slotted components ──
+   .ui-as-tabs / .ui-as-tool carry no theme slot and hard-code 6px corners. */
+.ui-as-tabs__tab,
+.ui-as-tabs__pill {
+  border-radius: var(--tab-radius);
+}
+
+.ui-as-tabs__pill {
+  background: var(--bg-selected);
+  box-shadow: var(--tab-active-shadow);
+}
+
+.ui-as-tool {
+  border-radius: var(--button-radius-sm);
+}
+
+/* Apply the lighter glass only over an installed window image. The
+   workflow editor uses two resizable panes instead of the sheet slot. */
+@media (prefers-reduced-transparency: no-preference) {
+  @scope ([data-kettu-region='app']:has(> [data-theme-bg-region='window'] > .kettu-theme-bg__media)) {
+    :scope.ui-as.ui-as-app {
+      background-color: var(--lg-desk);
+    }
+
+    /* Symmetric 360° glass hairline ring around main sheet and split panels
+       so rounded corners never look lopsided or cut off on one side. */
+    [data-kettu-region='main'] [data-kettu-region='sheet'],
+    [data-kettu-region='side-panel'],
+    :is(#workflow-editor-main, #workflow-editor-props) > div > .bg-app {
+      background-color: var(--lg-sheet);
+      box-shadow: inset 0 0 0 1px var(--lg-edge), inset 0 1px 0 var(--lg-rim);
+    }
+
+    /* Overlay side panels float over content and need dense frost. */
+    [data-kettu-region='side-panel'].kbp-browser--overlay {
+      background-color: var(--lg-panel);
+      -webkit-backdrop-filter: var(--lg-dense-frost);
+      backdrop-filter: var(--lg-dense-frost);
+    }
+
+    /* Bottom terminal dock: matching frosted glass strip with specular top rim. */
+    [data-kettu-region='bottom-dock'] {
+      background-color: var(--lg-wash);
+      -webkit-backdrop-filter: var(--lg-frost);
+      backdrop-filter: var(--lg-frost);
+      box-shadow: inset 0 1px 0 var(--lg-rim);
+    }
+
+    /* Remove duplicate full-page tints. Keep actual media and previews intact. */
+    [data-kettu-region='sheet'] :is(.k-ov, .k-ov-queue, .k-ov-stage, .k-mkt-shell,
+      .k-rd-hub, .k-rd-page, .k-rd-stage, .kbw-chats, .kl-main, .k-ext-pane, .kob) {
+      background-color: transparent;
+    }
+
+    /* Merge the docked sidebar seamlessly into the outer aurora desk so there
+       is no vertical seam at the sheet's rounded top-left and bottom-left corners. */
+    :scope:not([data-drawer], [data-peek]) > [data-kettu-region='sidebar'] {
+      background-color: transparent;
+      background-image: none;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+
+    /* Feather overflowing sidebar rows smoothly above the footer with alpha masking. */
+    .ui-as-side__nav,
+    .kettu-ab-activity-wrap {
+      --_scroll-fade-size-t: 14px;
+      --_scroll-fade-size-b: 18px;
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        #000 var(--scroll-fade-t, 0px),
+        #000 calc(100% - var(--scroll-fade-b, 0px)),
+        transparent 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        #000 var(--scroll-fade-t, 0px),
+        #000 calc(100% - var(--scroll-fade-b, 0px)),
+        transparent 100%
+      );
+    }
+
+    @supports (animation-timeline: scroll()) {
+      .ui-as-side__nav,
+      .kettu-ab-activity-wrap {
+        animation-name: scroll-fade-reveal-t, scroll-fade-reveal-b;
+        animation-duration: 1ms;
+        animation-timing-function: ease-in-out;
+        animation-fill-mode: both;
+        animation-timeline: scroll(self y), scroll(self y);
+        animation-range: 0 48px, calc(100% - 48px) 100%;
+      }
+    }
+
+    [data-kettu-region='sheet'] :is([data-kettu-region='topbar'], .k-rd-header, .k-u-bar),
+    [data-kettu-region='side-panel'] .kp-head,
+    #workflow-editor-main [data-kettu-region='topbar'],
+    #workflow-editor-props .kp-head {
+      background-color: var(--lg-topbar);
+      -webkit-backdrop-filter: var(--lg-frost);
+      backdrop-filter: var(--lg-frost);
+    }
+
+    .kettu-guide {
+      background-color: var(--lg-wash);
+      -webkit-backdrop-filter: var(--lg-frost);
+      backdrop-filter: var(--lg-frost);
+    }
+
+    /* Scrolling content can pass underneath these bars and floating drawers. */
+    [data-kettu-region='sheet'] :is(.k-u-bar[data-stuck], .k-u-bd__table thead,
+      .k-routine__bar, .k-ov-dock, .kbs-toc, .kbp-seg, .kbp-dock, .kbp-td-bar,
+      .mx-bar, .mx-import-toolbar, .k-v2-topbar) {
+      background-color: var(--lg-panel);
+      -webkit-backdrop-filter: var(--lg-dense-frost);
+      backdrop-filter: var(--lg-dense-frost);
+    }
+
+    :scope:is([data-drawer], [data-peek]) > [data-kettu-region='sidebar'] {
+      background-color: var(--lg-panel);
+      -webkit-backdrop-filter: var(--lg-dense-frost) !important;
+      backdrop-filter: var(--lg-dense-frost) !important;
+    }
+
+    /* The market drawer normally stacks two sidebar fills without blur. */
+    .mk4-overlay .mk4-overlay__sheet {
+      background-color: var(--lg-popup);
+      -webkit-backdrop-filter: var(--lg-dense-frost);
+      backdrop-filter: var(--lg-dense-frost);
+    }
+
+    .mk4-overlay__sheet > .mk4-rail[data-overlay] {
+      background-color: transparent;
+    }
+
+    /* Lists can be long. Use a translucent fill and gentle top sheen without
+       stacking a second inset border on top of the host card border. */
+    [data-kettu-region='sheet'] :is([data-kettu-slot='card'], [data-kettu-slot='artifact-card'],
+      [data-kettu-slot='marketplace-card'], [data-kettu-slot='overview-card'],
+      .k-ov-surface-card, .k-ov-pulse-card, .k-ov-surface-box,
+      .k-rd-hub__card, .k-rd-hub__session-card, .k-u-card, .k-u-qcard, .k-arts__make-tile) {
+      background-color: rgb(from var(--bg-surface) r g b / 50%);
+      background-image: linear-gradient(180deg, rgb(255 255 255 / 20%), transparent 38%);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 62%);
+    }
+
+    html[data-theme='dark'] [data-kettu-region='sheet'] :is([data-kettu-slot='card'], [data-kettu-slot='artifact-card'],
+      [data-kettu-slot='marketplace-card'], [data-kettu-slot='overview-card'],
+      .k-ov-surface-card, .k-ov-pulse-card, .k-ov-surface-box,
+      .k-rd-hub__card, .k-rd-hub__session-card, .k-u-card, .k-u-qcard, .k-arts__make-tile) {
+      background-image: linear-gradient(180deg, rgb(255 255 255 / 4%), transparent 38%);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%);
+    }
+
+    :is([data-kettu-slot='input'], [data-kettu-slot='textarea'], [data-kettu-slot='select']):not([aria-invalid='true']) {
+      background-color: rgb(from var(--bg-surface) r g b / 58%);
+    }
+
+    /* The status tray may stand alone when the composer is unavailable.
+       Keep the host's focus, resize, overflow and attention shadows. */
+    .kettu-composer > .ui-ccc > .ui-ccc__body,
+    [data-kettu-slot='composer-tray'][data-alone] {
+      --ui-ccc-tray: rgb(from var(--composer-tray-bg) r g b / 28%);
+      --ui-ccc-card: rgb(from var(--composer-bg) r g b / 26%);
+      -webkit-backdrop-filter: var(--lg-frost);
+      backdrop-filter: var(--lg-frost);
+    }
+
+    .kettu-guide, .kettu-composer > .ui-ccc > .ui-ccc__body {
+      background-image: linear-gradient(124deg, var(--lg-edge), transparent 36% 78%, var(--lg-edge));
+    }
+
+    /* Replace painted opaque scroll-fade bars on the thread with pure alpha
+       masking so the aurora flows seamlessly into the composer area. */
+    [data-kettu-region='thread'].scroll-fade-y-overlay {
+      --scroll-fade-bg: transparent;
+    }
+
+    [data-kettu-region='thread'].scroll-fade-y-overlay::before,
+    [data-kettu-region='thread'].scroll-fade-y-overlay::after {
+      display: none;
+    }
+
+    [data-kettu-region='thread'].scroll-fade-y-overlay > [data-slot='message-scroller-viewport'] {
+      --_scroll-fade-size-t: 22px;
+      --_scroll-fade-size-b: 28px;
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        #000 var(--scroll-fade-t, 0px),
+        #000 calc(100% - var(--scroll-fade-b, 0px)),
+        transparent 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        #000 var(--scroll-fade-t, 0px),
+        #000 calc(100% - var(--scroll-fade-b, 0px)),
+        transparent 100%
+      );
+    }
+
+    /* Replace painted opaque scroll-fade bars on popovers and menus with
+       pure alpha masking so frosted dropdowns stay clean while scrolling. */
+    .scroll-fade-y-overlay:not([data-kettu-region='thread']) {
+      --scroll-fade-bg: transparent;
+    }
+
+    .scroll-fade-y-overlay:not([data-kettu-region='thread'])::before,
+    .scroll-fade-y-overlay:not([data-kettu-region='thread'])::after {
+      display: none;
+    }
+
+    .scroll-fade-y-overlay:not([data-kettu-region='thread']) > * {
+      --_scroll-fade-size-t: 14px;
+      --_scroll-fade-size-b: 18px;
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        #000 var(--scroll-fade-t, 0px),
+        #000 calc(100% - var(--scroll-fade-b, 0px)),
+        transparent 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        #000 var(--scroll-fade-t, 0px),
+        #000 calc(100% - var(--scroll-fade-b, 0px)),
+        transparent 100%
+      );
+    }
+
+    @supports (animation-timeline: scroll()) {
+      [data-kettu-region='thread'].scroll-fade-y-overlay > [data-slot='message-scroller-viewport'] {
+        animation-name: scroll-fade-reveal-t, scroll-fade-reveal-b;
+        animation-duration: 1ms;
+        animation-timing-function: ease-in-out;
+        animation-fill-mode: both;
+        animation-timeline: scroll(self y), scroll(self y);
+        animation-range: 0 72px, calc(100% - 72px) 100%;
+      }
+
+      .scroll-fade-y-overlay:not([data-kettu-region='thread']) > * {
+        animation-name: scroll-fade-reveal-t, scroll-fade-reveal-b;
+        animation-duration: 1ms;
+        animation-timing-function: ease-in-out;
+        animation-fill-mode: both;
+        animation-timeline: scroll(self y), scroll(self y);
+        animation-range: 0 40px, calc(100% - 40px) 100%;
+      }
+    }
+  }
+
+  /* ── Apple Liquid Glass optical edge refraction (toggleable via option) ─
+     Uses self-contained C2-smooth narrow-bezel SVG displacement maps. Scoped
+     strictly to proportion-matched floating glass islands (never giant modals
+     or tiny square buttons where stretched maps would skew interiors).
+     Controlled by the "edge-refraction" toggle (blur-strong: 21px vs 20px). */
+  @container style(--blur-strong: 21px) {
+    /* Wide glass islands: floating composer, smoked toasts, bulk bars. */
+    html:root[data-theme] .kettu-composer > .ui-ccc > .ui-ccc__body,
+    html:root[data-theme] [data-kettu-slot='composer-tray'][data-alone] {
+      -webkit-backdrop-filter: blur(calc(var(--blur-surface) * 0.55)) url('assets/filters/liquid-lens.svg#lg-wide') saturate(146%);
+      backdrop-filter: blur(calc(var(--blur-surface) * 0.55)) url('assets/filters/liquid-lens.svg#lg-wide') saturate(146%);
+    }
+
+    html:root[data-theme] [data-kettu-slot='toast'] .ui-ts__card,
+    html:root[data-theme] .k-arts__bulk-bar,
+    html:root[data-theme] .kfc-sel-pop {
+      -webkit-backdrop-filter: blur(calc(var(--blur-surface) * 0.72)) url('assets/filters/liquid-lens.svg#lg-wide') saturate(136%);
+      backdrop-filter: blur(calc(var(--blur-surface) * 0.72)) url('assets/filters/liquid-lens.svg#lg-wide') saturate(136%);
+    }
+
+    /* Compact floating popovers and menus only (exclude large dialogs/settings). */
+    html:root[data-theme] :is(
+      [data-kettu-slot='popover'],
+      .ui-as :is(.ui-as-popover, .ui-as-menu),
+      .kettu-pop.kettu-pop
+    ) {
+      -webkit-backdrop-filter: blur(calc(var(--blur-surface) * 0.72)) url('assets/filters/liquid-lens.svg#lg-card') saturate(136%);
+      backdrop-filter: blur(calc(var(--blur-surface) * 0.72)) url('assets/filters/liquid-lens.svg#lg-card') saturate(136%);
+    }
+
+    /* Segmented pill tab track. */
+    html:root[data-theme] [data-kettu-slot='tabs'][data-variant='default'] {
+      -webkit-backdrop-filter: blur(calc(var(--blur-subtle) * 0.95)) url('assets/filters/liquid-lens.svg#lg-pill') saturate(158%);
+      backdrop-filter: blur(calc(var(--blur-subtle) * 0.95)) url('assets/filters/liquid-lens.svg#lg-pill') saturate(158%);
+    }
+  }
+}
+
+/* ── Reduce transparency: fall back to opaque glass ─────────────────────── */
+@media (prefers-reduced-transparency: reduce) {
+  [data-theme-bg-region='window'] > div.kettu-theme-bg__media::before,
+  [data-theme-bg-region='window'] > div.kettu-theme-bg__media::after,
+  .ui-as-app:is([data-drawer], [data-peek]) > [data-kettu-region='sidebar']::before {
+    display: none;
+    animation: none;
+  }
+
+  html:root[data-theme] {
+    --lg-frost: none;
+    --lg-dense-frost: none;
+    --lg-panel: var(--bg-app);
+    --lg-popup: var(--bg-surface);
+    --lg-toast-glass: var(--toast);
+    --terminal-background: var(--bg-code-block);
+  }
+
+  [data-kettu-region='sidebar'],
+  [data-kettu-region='side-panel'],
+  [data-kettu-region='bottom-dock'],
+  [data-kettu-region='settings'][data-settings-dialog],
+  [data-kettu-slot='tabs'],
+  [data-kettu-slot='code-block'],
+  [data-kettu-slot='diff-view'],
+  [data-kettu-slot='popover'],
+  [data-kettu-slot='dialog'],
+  [data-kettu-slot='toast'] .ui-ts__card,
+  .k-arts__bulk-bar,
+  .kfc-sel-pop {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  html:root[data-theme='light'] {
+    --bg-app: color-mix(in srgb, var(--bg-selected) 12%, white) !important;
+    --bg-sidebar: color-mix(in srgb, var(--bg-selected) 20%, white) !important;
+    --bg-surface: #ffffff !important;
+    --bg-raised: #ffffff !important;
+    --bg-subtle: color-mix(in srgb, var(--bg-selected) 28%, white) !important;
+    --bg-code-inline: color-mix(in srgb, var(--bg-selected) 26%, white) !important;
+    --bg-code-block: color-mix(in srgb, var(--bg-selected) 8%, white) !important;
+    --code-block-header-bg: color-mix(in srgb, var(--bg-selected) 16%, white) !important;
+    --composer-bg: #ffffff !important;
+    --composer-tray-bg: color-mix(in srgb, var(--bg-selected) 18%, white) !important;
+    --queue-back: color-mix(in srgb, var(--bg-selected) 14%, white) !important;
+    --tab-track-bg: color-mix(in srgb, var(--bg-selected) 30%, white) !important;
+    --tab-active-bg: #ffffff !important;
+    --sidebar-item-active-bg: color-mix(in srgb, var(--bg-selected) 36%, white) !important;
+    --button-secondary-bg: color-mix(in srgb, var(--bg-selected) 10%, white) !important;
+    --button-outline-bg: #ffffff !important;
+    --subagent-bg: color-mix(in srgb, var(--bg-selected) 10%, white) !important;
+  }
+
+  html:root[data-theme='dark'] {
+    --bg-app: color-mix(in srgb, var(--bg-selected) 18%, #070b12) !important;
+    --bg-sidebar: color-mix(in srgb, var(--bg-selected) 32%, #080d16) !important;
+    --bg-surface: color-mix(in srgb, var(--bg-selected) 38%, #0e1420) !important;
+    --bg-raised: color-mix(in srgb, var(--bg-selected) 46%, #121928) !important;
+    --bg-subtle: color-mix(in srgb, var(--bg-selected) 34%, #0b111c) !important;
+    --bg-code-inline: color-mix(in srgb, var(--bg-selected) 44%, #101828) !important;
+    --bg-code-block: color-mix(in srgb, var(--bg-selected) 22%, #080d16) !important;
+    --composer-bg: color-mix(in srgb, var(--bg-selected) 32%, #0c121e) !important;
+    --composer-tray-bg: color-mix(in srgb, var(--bg-selected) 40%, #101826) !important;
+    --queue-back: color-mix(in srgb, var(--bg-selected) 24%, #090e18) !important;
+    --tab-track-bg: color-mix(in srgb, var(--bg-selected) 28%, #0a101b) !important;
+    --tab-active-bg: color-mix(in srgb, var(--bg-selected) 56%, #141e30) !important;
+    --sidebar-item-active-bg: var(--bg-selected) !important;
+    --button-secondary-bg: color-mix(in srgb, var(--bg-selected) 34%, #0d1422) !important;
+    --button-outline-bg: color-mix(in srgb, var(--bg-selected) 22%, #0a101a) !important;
+    --subagent-bg: color-mix(in srgb, var(--bg-selected) 34%, #0c1320) !important;
+  }
+}
+
+/* Code and terminal samples are static previews, not live editors. */
+[data-settings-dialog] [data-kettu-region='settings-body'] :is(.k-term, .k-inset.k-code-preview) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Narrow desktop windows retain the two-column settings dialog. Stack the
+   sections above the page, preserving the native list and its scroll target.
+   The web client has its own one-pane navigation. */
+@media (max-width: 600px) {
+  :root[data-client='desktop'] [data-kettu-region='settings'][data-settings-dialog] {
+    flex-direction: column;
+    border-radius: min(var(--radius-card), 20px);
+  }
+
+  :root[data-client='desktop'] [data-settings-dialog] [data-kettu-region='settings-nav'] {
+    width: 100%;
+    height: clamp(114px, 26%, 200px);
+    padding: 8px 12px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px 12px;
+    box-shadow: inset 0 -1px var(--border-subtle);
+  }
+
+  :root[data-client='desktop'] [data-settings-dialog] .kettu-settings__head .kettu-settings__title {
+    padding: 0 6px;
+  }
+
+  :root[data-client='desktop'] [data-settings-dialog] .kettu-settings__nav .kettu-settings__list {
+    grid-column: 1 / -1;
+    align-self: stretch;
+  }
+
+  :root[data-client='desktop'] [data-settings-dialog] .kettu-settings__list .kettu-settings__group {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(124px, 100%), 1fr));
+    gap: 2px;
+  }
+
+  :root[data-client='desktop'] [data-settings-dialog] .kettu-settings__group .kettu-settings__scope {
+    grid-column: 1 / -1;
+  }
+
+  :root[data-client='desktop'] [data-settings-dialog] [data-kettu-region='settings-body'] {
+    min-height: 0;
+  }
+}
+
+/* Reserve the traffic-light inset on the first row only. */
+@container ui-as-main (max-width: 600px) {
+  :is(.k-rd-header, .k-routine__bar, [data-kettu-region='topbar']:has(.ui-segc + [data-kettu-slot='button'])):has(> [data-corner-space]) {
+    padding-inline-start: 12px;
+  }
+
+  :is(.k-rd-header, .k-routine__bar, [data-kettu-region='topbar']:has(.ui-segc + [data-kettu-slot='button'])) > [data-corner-space] {
+    margin-inline-start: max(0px, var(--corner-inset) - 12px);
+  }
+}
+
+/* Let toolbars grow instead of clipping commands beside the window controls. */
+@container k-page (max-width: 590px) {
+  .k-routine .k-routine__bar {
+    height: auto;
+    min-height: var(--top-bar);
+    padding-block: 10px;
+    flex-wrap: wrap;
+    background-color: var(--lg-panel);
+  }
+
+  .k-routine .k-routine__title {
+    flex: 1 0 116px;
+  }
+
+  .k-routine .k-routine__name {
+    max-width: 100%;
+    flex: 1;
+  }
+}
+
+@container ui-as-main (max-width: 840px) {
+  .k-rd-page .k-rd-header {
+    height: auto;
+    min-height: var(--top-bar);
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-block: 10px;
+  }
+
+  .k-rd-header .k-rd-header__left,
+  .k-rd-header .k-rd-header__right {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .k-rd-header .k-rd-header__right .ui-segc {
+    max-width: 100%;
+  }
+}
+
+/* Measure the actual editor pane when its properties panel is open. */
+[data-slot='resizable-panel'][id='workflow-editor-main'] {
+  container-type: inline-size;
+}
+
+/* Keep both panes reachable when the editor and inspector cannot fit
+   together. The host sets min-width and overflow inline. */
+@container ui-as-main (max-width: 760px) {
+  [data-slot='resizable-panel-group']:has(> #workflow-editor-main) {
+    overflow-x: auto !important;
+  }
+
+  #workflow-editor-main,
+  #workflow-editor-props {
+    min-width: 300px !important;
+  }
+}
+
+@container (max-width: 680px) {
+  /* Workflow mode selector followed by the editor's save/run buttons. */
+  [data-kettu-region='topbar']:has(> .app-region-no-drag > .ui-segc + [data-kettu-slot='button']) {
+    height: auto;
+    min-height: var(--top-bar);
+    padding-block: 10px;
+    flex-wrap: wrap;
+  }
+
+  [data-kettu-region='topbar'] > .app-region-no-drag:has(+ .app-region-no-drag > .ui-segc + [data-kettu-slot='button']) {
+    flex-basis: 106px;
+  }
+
+  [data-kettu-region='topbar'] > .app-region-no-drag:has(> .ui-segc + [data-kettu-slot='button']) {
+    flex: 1 0 min(100%, 330px);
+    min-width: 0;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+}
+
+/* The Bot name and actions need their own row below the macOS controls. */
+@container ui-as-main (max-width: 480px) {
+  [data-kettu-region='topbar']:has(> [data-corner-space] + .kbw-ident-wrap) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    height: auto;
+    padding: 10px 12px;
+  }
+
+  [data-kettu-region='topbar']:has(> .kbw-ident-wrap) > [data-corner-space] {
+    grid-column: 1 / -1;
+    margin-inline-start: max(0px, var(--corner-inset) - 12px);
+  }
+
+  [data-kettu-region='topbar']:has(> [data-corner-space] + .kbw-ident-wrap) > .kbw-bar-actions {
+    grid-area: 2 / 2;
+  }
+}

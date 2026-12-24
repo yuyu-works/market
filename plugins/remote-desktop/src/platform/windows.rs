@@ -21,7 +21,12 @@ use crate::frame_transform::{
     DEFAULT_HDR_SDR_WHITE_SCALE, SCRGB_REFERENCE_WHITE_NITS,
 };
 use crate::input_tracker::{WinKeyEvent, WindowsInputTracker};
-use crate::platform::{CaptureEvent, CaptureStream, CapturedFrame, InputResult, PlatformBackend};
+use crate::platform::windows_saver;
+use crate::platform::{
+    capture_clock_us, CaptureEvent, CaptureStream, CapturedFrame, InputResult, PlatformBackend,
+};
+use crate::screen_saver::ScreenSaverState;
+use crate::uipi::{classify_foreground, ForegroundAccess};
 use crate::win_clicks::{Bounds, DoubleClickLimits, WinClicks};
 use rd_protocol::{
     annex_b_to_avcc_sample, build_avcc_config_multi, CursorShape, DisplayInfo, KeyAction,
@@ -110,6 +115,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IDC_SIZEWE, SM_CXDOUBLECLK, SM_CXVIRTUALSCREEN, SM_CYDOUBLECLK, SM_CYVIRTUALSCREEN,
     SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WHEEL_DELTA,
 };
+
+/// How often a viewer hears that the desktop still cannot be captured.
+const BLOCKED_EVENT_INTERVAL: Duration = Duration::from_secs(1);
 
 thread_local! {
     static COM_INIT_DONE: Cell<bool> = const { Cell::new(false) };
@@ -840,11 +848,9 @@ fn query_cursor_shape(pointer_shape: Option<&DXGI_OUTDUPL_POINTER_SHAPE_INFO>) -
 }
 
 struct WinCaptureConfig {
-    display_id: u32,
     width: u32,
     height: u32,
     fps: u32,
-    dirty: bool,
 }
 
 struct WindowsCaptureStream {
@@ -855,18 +861,15 @@ struct WindowsCaptureStream {
 impl CaptureStream for WindowsCaptureStream {
     fn reconfigure(
         &mut self,
-        display_id: u32,
         width: u32,
         height: u32,
         fps: u32,
         _local_cursor: bool,
     ) -> Result<(), String> {
         let mut g = self.cfg.lock().unwrap_or_else(|e| e.into_inner());
-        g.display_id = display_id;
         g.width = (width & !1).max(16);
         g.height = (height & !1).max(16);
         g.fps = fps.clamp(1, 60);
-        g.dirty = true;
         Ok(())
     }
 }
@@ -974,6 +977,7 @@ struct DxgiCaptureOutcome {
 }
 
 struct DxgiDupSession {
+    display_id: u32,
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     duplication: IDXGIOutputDuplication,
@@ -1007,8 +1011,9 @@ impl DxgiDupSession {
         let target = displays
             .iter()
             .find(|d| d.info.id == display_id)
-            .or_else(|| displays.first())
-            .ok_or_else(|| "No active DXGI displays found".to_string())?;
+            .ok_or_else(|| {
+                format!("Display {display_id} is not among the {} active ones", displays.len())
+            })?;
 
         let factory: IDXGIFactory1 =
             unsafe { CreateDXGIFactory1() }.map_err(|e| format!("CreateDXGIFactory1: {e}"))?;
@@ -1104,6 +1109,7 @@ impl DxgiDupSession {
         let sdr_white_scale = query_display_sdr_white_scale(&device_name);
 
         Ok(Self {
+            display_id,
             device,
             context,
             duplication,
@@ -1493,6 +1499,7 @@ impl DxgiDupSession {
         // DXGI Desktop Duplication does not composite the hardware cursor into the frame;
         // emit `cursor_included = false` alongside `cursor.state` for zero-latency local cursor rendering.
         let frame = CapturedFrame::from_bgra(
+            self.display_id,
             resized,
             target_w,
             target_h,
@@ -1530,26 +1537,28 @@ fn is_process_token_elevated(process_handle: HANDLE) -> Option<bool> {
     res.ok().map(|_| elevation.TokenIsElevated != 0)
 }
 
-fn is_foreground_uipi_blocked(self_elevated: bool) -> bool {
+fn foreground_access(self_elevated: bool) -> ForegroundAccess {
     if self_elevated {
-        return false;
+        return classify_foreground(true, false, None);
     }
     let hwnd = unsafe { GetForegroundWindow() };
     if hwnd.0.is_null() {
-        return false;
+        return ForegroundAccess::Unknown;
     }
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
     if pid == 0 {
-        return false;
+        return ForegroundAccess::Unknown;
     }
     match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
         Ok(proc_handle) => {
-            let elevated = is_process_token_elevated(proc_handle).unwrap_or(false);
+            let elevated = is_process_token_elevated(proc_handle);
             let _ = unsafe { CloseHandle(proc_handle) };
-            elevated
+            classify_foreground(false, false, elevated)
         }
-        Err(err) => err.code() == ERROR_ACCESS_DENIED.to_hresult(),
+        Err(err) => {
+            classify_foreground(false, err.code() == ERROR_ACCESS_DENIED.to_hresult(), None)
+        }
     }
 }
 
@@ -1758,11 +1767,9 @@ impl PlatformBackend for WindowsBackend {
     ) -> Result<(Box<dyn CaptureStream>, mpsc::Receiver<CaptureEvent>), String> {
         let stop = Arc::new(AtomicBool::new(false));
         let cfg = Arc::new(Mutex::new(WinCaptureConfig {
-            display_id,
             width: (width & !1).max(16),
             height: (height & !1).max(16),
             fps: fps.clamp(1, 60),
-            dirty: false,
         }));
         let (tx, rx) = mpsc::channel(4);
 
@@ -1774,10 +1781,9 @@ impl PlatformBackend for WindowsBackend {
                 let _ = unsafe {
                     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
                 };
-                let start = Instant::now();
-                let mut current_display = display_id;
                 let mut last_open_err_log: Option<Instant> = None;
-                let mut dup: Option<DxgiDupSession> = match DxgiDupSession::open(current_display) {
+                let mut last_blocked_event: Option<Instant> = None;
+                let mut dup: Option<DxgiDupSession> = match DxgiDupSession::open(display_id) {
                     Ok(s) => Some(s),
                     Err(err) => {
                         eprintln!("[yuyu-remote-desktop] DXGI open failed: {err}");
@@ -1809,15 +1815,12 @@ impl PlatformBackend for WindowsBackend {
                 };
 
                 while !stop_bg.load(Ordering::Relaxed) {
-                    let (did, tw, th, fps_now, needs_reopen) = {
-                        let mut g = cfg_bg.lock().unwrap_or_else(|e| e.into_inner());
-                        let reopen = g.dirty && g.display_id != current_display;
-                        g.dirty = false;
-                        (g.display_id, g.width, g.height, g.fps, reopen)
+                    let (tw, th, fps_now) = {
+                        let g = cfg_bg.lock().unwrap_or_else(|e| e.into_inner());
+                        (g.width, g.height, g.fps)
                     };
-                    if needs_reopen || dup.is_none() {
-                        current_display = did;
-                        dup = match DxgiDupSession::open(current_display) {
+                    if dup.is_none() {
+                        dup = match DxgiDupSession::open(display_id) {
                             Ok(s) => Some(s),
                             Err(err) => {
                                 if last_open_err_log
@@ -1832,6 +1835,12 @@ impl PlatformBackend for WindowsBackend {
                         };
                         next_due = Instant::now();
                         if dup.is_none() {
+                            if last_blocked_event
+                                .map_or(true, |t| t.elapsed() >= BLOCKED_EVENT_INTERVAL)
+                            {
+                                last_blocked_event = Some(Instant::now());
+                                let _ = tx.try_send(CaptureEvent::Blocked);
+                            }
                             std::thread::sleep(Duration::from_millis(250));
                             continue;
                         }
@@ -1874,7 +1883,7 @@ impl PlatformBackend for WindowsBackend {
                     }
 
                     let timeout_ms = (1000 / fps_now.max(1)).clamp(8, 50);
-                    let ts_us = start.elapsed().as_micros() as u64;
+                    let ts_us = capture_clock_us();
                     if let Some(ref mut session) = dup {
                         match session.capture_once(timeout_ms, tw, th, ts_us, next_due) {
                             Ok(outcome) => {
@@ -1925,6 +1934,18 @@ impl PlatformBackend for WindowsBackend {
         Some((nx, ny, visible, shape))
     }
 
+    fn foreground_access(&self) -> ForegroundAccess {
+        foreground_access(self.self_elevated)
+    }
+
+    fn screen_saver_state(&self) -> ScreenSaverState {
+        windows_saver::screen_saver_state()
+    }
+
+    fn close_screen_saver(&self) {
+        windows_saver::close_screen_saver();
+    }
+
     fn release_all_inputs(&self) {
         self.release_tracked_inputs();
     }
@@ -1948,7 +1969,7 @@ impl PlatformBackend for WindowsBackend {
                 ..
             }
         );
-        if !is_release_event && is_foreground_uipi_blocked(self.self_elevated) {
+        if !is_release_event && foreground_access(self.self_elevated) == ForegroundAccess::Blocked {
             return InputResult::UipiBlocked(
                 "An elevated administrator window is in the foreground and blocks user-level input injection (UIPI).".into(),
             );

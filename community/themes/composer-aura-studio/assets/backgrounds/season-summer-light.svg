@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 110" preserveAspectRatio="xMaxYMid slice">
+  <defs>
+    <linearGradient id="m1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2f3744" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#2f3744" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="m2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d6b6e" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#1d6b6e" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="110" fill="#ffffff"/>
+  <path d="M330 112 Q410 62 482 82 T600 54 L646 70 L646 112 Z" fill="url(#m1)"/>
+  <path d="M418 112 Q492 72 556 86 T646 62 L646 112 Z" fill="url(#m2)"/>
+
+  <path d="M566 114 Q572 78 576 58" stroke="#2f3744" stroke-width="1.25" fill="none" opacity="0.50"/>
+  <path d="M518 74 C522 50, 566 44, 594 58 C610 66, 608 82, 578 86 C546 90, 516 86, 518 74Z" fill="#1d6b6e" fill-opacity="0.20" stroke="#2f3744" stroke-width="1.15" opacity="0.62"/>
+  <path d="M560 66 L532 68 M560 66 L546 56 M560 66 L584 62 M560 66 L578 78" stroke="#2f3744" stroke-width="0.85" opacity="0.40"/>
+  <path d="M610 56 C604 38, 616 28, 620 42 C626 28, 636 38, 628 56 C622 62, 614 62, 610 56Z" fill="#1d6b6e" fill-opacity="0.28" stroke="#1d6b6e" stroke-width="1.1" opacity="0.66"/>
+  <rect x="612" y="78" width="18" height="18" rx="3" fill="#b3546c" fill-opacity="0.14" stroke="#b3546c" stroke-width="1.3" opacity="0.78"/>
+  <text x="621" y="91" text-anchor="middle" font-size="10.5" fill="#b3546c" opacity="0.88" font-family="serif">夏</text>
+</svg>

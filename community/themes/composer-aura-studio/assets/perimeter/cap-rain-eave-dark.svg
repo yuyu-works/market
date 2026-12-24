@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 32" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="rainFilm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#cbeaff" stop-opacity="0.72"/>
+      <stop offset="55%" stop-color="#88c6f2" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#549ad0" stop-opacity="0.48"/>
+    </linearGradient>
+    <linearGradient id="dewBead" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.86"/>
+      <stop offset="52%" stop-color="#88c6f2" stop-opacity="0.76"/>
+      <stop offset="100%" stop-color="#549ad0" stop-opacity="0.68"/>
+    </linearGradient>
+  </defs>
+  <path d="M 0 20.0 C 14 15.8, 36 13.2, 74 12.6 C 184 11.2, 310 11.0, 420 11.4 C 530 11.0, 656 11.2, 766 12.6 C 804 13.2, 826 15.8, 840 20.0 L 0 20.0 Z" fill="url(#rainFilm)" stroke="#9cd4fc" stroke-width="0.8" stroke-opacity="0.58"/>
+  <path d="M 48 14.4 C 210 12.6, 630 12.6, 792 14.4" fill="none" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round" opacity="0.48"/>
+  <g>
+    <ellipse cx="68" cy="15.2" rx="6.4" ry="2.8" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.65" opacity="0.82"/>
+    <ellipse cx="66.2" cy="14.2" rx="2.2" ry="0.7" fill="#ffffff" opacity="0.78"/>
+  </g>
+  <g>
+    <ellipse cx="158" cy="14.6" rx="5.4" ry="2.5" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.65" opacity="0.82"/>
+    <ellipse cx="156.5" cy="13.8" rx="1.8" ry="0.7" fill="#ffffff" opacity="0.78"/>
+  </g>
+  <g>
+    <ellipse cx="256" cy="14.4" rx="7.2" ry="3.1" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.65" opacity="0.82"/>
+    <ellipse cx="254.0" cy="13.3" rx="2.4" ry="0.8" fill="#ffffff" opacity="0.78"/>
+  </g>
+  <g>
+    <ellipse cx="362" cy="14.8" rx="5.8" ry="2.6" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.65" opacity="0.82"/>
+    <ellipse cx="360.4" cy="13.9" rx="2.0" ry="0.7" fill="#ffffff" opacity="0.78"/>
+  </g>
+  <g>
+    <ellipse cx="472" cy="14.2" rx="7.4" ry="3.2" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.65" opacity="0.82"/>
+    <ellipse cx="469.9" cy="13.1" rx="2.5" ry="0.8" fill="#ffffff" opacity="0.78"/>
+  </g>
+  <g>
+    <ellipse cx="584" cy="14.8" rx="5.6" ry="2.5" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.65" opacity="0.82"/>
+    <ellipse cx="582.4" cy="14.0" rx="1.9" ry="0.7" fill="#ffffff" opacity="0.78"/>
+  </g>
+  <g>
+    <ellipse cx="682" cy="14.5" rx="6.8" ry="3" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.65" opacity="0.82"/>
+    <ellipse cx="680.1" cy="13.5" rx="2.3" ry="0.8" fill="#ffffff" opacity="0.78"/>
+  </g>
+  <g>
+    <ellipse cx="768" cy="15.4" rx="6" ry="2.7" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.65" opacity="0.82"/>
+    <ellipse cx="766.3" cy="14.5" rx="2.0" ry="0.7" fill="#ffffff" opacity="0.78"/>
+  </g>
+  <g>
+    <path d="M 124 19.6 C 125.5 22.2, 126.8 23.6, 124 25.2 C 121.2 23.6, 122.5 22.2, 124 19.6 Z" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.6" opacity="0.82"/>
+    <circle cx="123.2" cy="23.2" r="0.75" fill="#ffffff" opacity="0.90"/>
+  </g>
+  <g>
+    <path d="M 314 19.6 C 315.5 22.2, 316.8 24.4, 314 26 C 311.2 24.4, 312.5 22.2, 314 19.6 Z" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.6" opacity="0.82"/>
+    <circle cx="313.2" cy="24.0" r="0.75" fill="#ffffff" opacity="0.90"/>
+  </g>
+  <g>
+    <path d="M 536 19.6 C 537.5 22.2, 538.8 23.8, 536 25.4 C 533.2 23.8, 534.5 22.2, 536 19.6 Z" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.6" opacity="0.82"/>
+    <circle cx="535.2" cy="23.4" r="0.75" fill="#ffffff" opacity="0.90"/>
+  </g>
+  <g>
+    <path d="M 718 19.6 C 719.5 22.2, 720.8 23.2, 718 24.8 C 715.2 23.2, 716.5 22.2, 718 19.6 Z" fill="url(#dewBead)" stroke="#9cd4fc" stroke-width="0.6" opacity="0.82"/>
+    <circle cx="717.2" cy="22.8" r="0.75" fill="#ffffff" opacity="0.90"/>
+  </g>
+</svg>

@@ -5,13 +5,18 @@
 //!    `rd.requestPermission`, `rd.disconnectAll`, `quit`)
 //! 2. Local `0600` Stream Bus binary socket (`KS` v1) carrying `rd/control` and `rd/video` channels.
 
+mod capture_feed;
+#[cfg(test)]
+mod display_switch_tests;
 mod encoder;
 mod frame_transform;
 mod input_tracker;
 mod keymap;
 mod mac_input;
 mod platform;
+mod screen_saver;
 mod session;
+mod uipi;
 mod win_clicks;
 
 use platform::create_backend;
@@ -169,6 +174,9 @@ async fn async_main() {
                         let displays = backend.list_displays();
                         last_permissions = permissions;
                         last_displays = displays.clone();
+                        if let Some(ref mgr) = sessions {
+                            mgr.notify_displays_changed(&displays).await;
+                        }
                         let reply = PluginStdioMessage::RdProbeResult {
                             id,
                             permissions,
@@ -238,7 +246,6 @@ async fn async_main() {
                 let perms = backend.probe_permissions();
                 let displays = backend.list_displays();
                 if perms != last_permissions || displays != last_displays {
-                    let displays_changed = displays != last_displays;
                     last_permissions = perms;
                     last_displays = displays.clone();
                     let _ = writer.send(&PluginStdioMessage::RdState {
@@ -246,11 +253,11 @@ async fn async_main() {
                         displays: displays.clone(),
                         hardware_encoder: backend.hardware_encoder_available(),
                     });
-                    if displays_changed {
-                        if let Some(ref mgr) = sessions {
-                            mgr.notify_displays_changed(displays).await;
-                        }
-                    }
+                }
+                // Also when nothing changed since the last look: a viewer that opened in between,
+                // while displays were waking up, can hold another list.
+                if let Some(ref mgr) = sessions {
+                    mgr.notify_displays_changed(&displays).await;
                 }
             }
         }

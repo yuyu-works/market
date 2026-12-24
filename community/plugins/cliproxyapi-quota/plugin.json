@@ -1,0 +1,424 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "cliproxyapi-quota",
+  "displayName": "CLIProxyAPI Usage Display",
+  "version": "0.2.0",
+  "description": "Show CLIProxyAPI Codex, Claude & Gemini usage in Kettu.",
+  "author": {
+    "name": "songxff"
+  },
+  "homepage": "https://github.com/songxff/CPAQuota",
+  "license": "MIT",
+  "keywords": [
+    "cpa",
+    "cliproxyapi",
+    "codex",
+    "claude",
+    "gemini",
+    "quota",
+    "usage",
+    "kettu"
+  ],
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "kettu": ">=0.1.87 || 0.0.0",
+      "category": "development",
+      "tags": [
+        "cliproxyapi",
+        "cpa",
+        "codex",
+        "claude",
+        "gemini",
+        "usage"
+      ],
+      "title": {
+        "en": "CLIProxyAPI Usage Display",
+        "zh-CN": "CLIProxyAPI 用量显示"
+      },
+      "description": {
+        "en": "Show CLIProxyAPI Codex, Claude & Gemini usage in Kettu.",
+        "zh-CN": "直连 CPA 显示 Codex、Claude、Gemini 多号实时用量。"
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": [
+        "network.custom",
+        "providers.read",
+        "sessions.summary"
+      ],
+      "settings": [
+        {
+          "type": "section",
+          "title": {
+            "en": "CPA Connection",
+            "zh-CN": "CPA 连接"
+          },
+          "description": {
+            "en": "Connect directly to CPA management endpoints (no CPAMP required). Auto-links your same-origin CLIProxyAPI provider.",
+            "zh-CN": "直连 CPA 管理接口，无需 CPAMP；自动关联同源的 CLIProxyAPI 模型服务商。"
+          }
+        },
+        {
+          "key": "cpaUrl",
+          "type": "url",
+          "required": true,
+          "title": {
+            "en": "CPA server URL",
+            "zh-CN": "CPA 服务地址"
+          },
+          "description": {
+            "en": "Include http:// or https:// (for example http://127.0.0.1:8317). Network access is locked to this origin.",
+            "zh-CN": "需包含 http:// 或 https://（如 http://127.0.0.1:8317）。网络权限仅限此地址，不跟随重定向。"
+          }
+        },
+        {
+          "key": "cpaKey",
+          "type": "secret",
+          "required": true,
+          "title": {
+            "en": "CPA management key",
+            "zh-CN": "CPA 管理密钥"
+          },
+          "description": {
+            "en": "Management key from CPA config (not an sk- model API key), encrypted in the system keychain.",
+            "zh-CN": "CPA 管理中心密码（不是 sk- 模型 API Key），加密存于系统钥匙串。"
+          }
+        },
+        {
+          "key": "refreshSeconds",
+          "type": "select",
+          "default": "120",
+          "title": {
+            "en": "Refresh interval",
+            "zh-CN": "刷新间隔"
+          },
+          "options": [
+            {
+              "value": "60",
+              "title": {
+                "en": "60 seconds",
+                "zh-CN": "60 秒"
+              }
+            },
+            {
+              "value": "120",
+              "title": {
+                "en": "120 seconds (recommended)",
+                "zh-CN": "120 秒（推荐）"
+              }
+            },
+            {
+              "value": "300",
+              "title": {
+                "en": "5 minutes",
+                "zh-CN": "5 分钟"
+              }
+            },
+            {
+              "value": "600",
+              "title": {
+                "en": "10 minutes",
+                "zh-CN": "10 分钟"
+              }
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": {
+            "en": "Aggregation Rules",
+            "zh-CN": "统计规则"
+          },
+          "description": {
+            "en": "Choose individual Codex, Claude, or Gemini accounts directly in the checkboxes above; rules below control how each channel is aggregated.",
+            "zh-CN": "各渠道具体参与统计的账号可直接在上方勾选；以下规则按渠道分别计算汇总。"
+          }
+        },
+        {
+          "key": "aggregationMode",
+          "type": "select",
+          "default": "average",
+          "title": {
+            "en": "Aggregation mode",
+            "zh-CN": "统计模式"
+          },
+          "options": [
+            {
+              "value": "average",
+              "title": {
+                "en": "Average",
+                "zh-CN": "平均"
+              }
+            },
+            {
+              "value": "sum",
+              "title": {
+                "en": "Sum",
+                "zh-CN": "累加"
+              }
+            },
+            {
+              "value": "single",
+              "title": {
+                "en": "Single account",
+                "zh-CN": "单账号"
+              }
+            }
+          ]
+        },
+        {
+          "key": "excludeFree",
+          "type": "boolean",
+          "default": true,
+          "title": {
+            "en": "Auto-exclude Free / unsubscribed accounts",
+            "zh-CN": "自动排除 Free / 未订阅账号"
+          },
+          "description": {
+            "en": "Automatically skip accounts reported as Free or returning no active quota windows unless manually checked above.",
+            "zh-CN": "自动跳过 Free 或无有效窗口的账号（上方手动勾选的账号优先）。"
+          }
+        },
+        {
+          "key": "ignoreExpired",
+          "type": "boolean",
+          "default": true,
+          "title": {
+            "en": "Ignore expired cached windows",
+            "zh-CN": "忽略已过重置时间的旧缓存"
+          }
+        },
+        {
+          "type": "section",
+          "title": {
+            "en": "Display",
+            "zh-CN": "界面显示"
+          },
+          "description": {
+            "en": "To show CPA in the bottom-left Plan Ring, turn on \"Include in ring\" once on Kettu's Usage page.",
+            "zh-CN": "左下角主圆环需在「用量」页的「CLIProxyAPI 用量显示」右上角手动打开一次「计入主圆环」（Kettu 宿主限制，插件无法代开）。"
+          }
+        },
+        {
+          "key": "usageCardMode",
+          "type": "select",
+          "default": "summary",
+          "title": {
+            "en": "Plan Ring & Usage cards",
+            "zh-CN": "用量圈与用量页卡片"
+          },
+          "options": [
+            {
+              "value": "summary",
+              "title": {
+                "en": "Summary cards only",
+                "zh-CN": "仅各渠道汇总卡片"
+              }
+            },
+            {
+              "value": "all",
+              "title": {
+                "en": "Summary + per-account cards",
+                "zh-CN": "汇总卡片 + 各账号明细"
+              }
+            }
+          ]
+        },
+        {
+          "key": "statusBarMode",
+          "type": "select",
+          "default": "auto",
+          "title": {
+            "en": "Composer bottom bar",
+            "zh-CN": "对话框下方插件条"
+          },
+          "description": {
+            "en": "Auto hides the plugin bar when Kettu's native CLIProxyAPI quota indicator is already shown, avoiding duplicates.",
+            "zh-CN": "「自动」会在 Kettu 原生区域已显示 CLIProxyAPI 额度时自动隐藏，避免重复。"
+          },
+          "options": [
+            {
+              "value": "auto",
+              "title": {
+                "en": "Auto (hide when native quota is shown)",
+                "zh-CN": "自动（原生已显示时隐藏，推荐）"
+              }
+            },
+            {
+              "value": "always",
+              "title": {
+                "en": "Always show in matching sessions",
+                "zh-CN": "始终在对应渠道会话显示"
+              }
+            },
+            {
+              "value": "off",
+              "title": {
+                "en": "Off",
+                "zh-CN": "关闭"
+              }
+            }
+          ]
+        },
+        {
+          "key": "percentMode",
+          "type": "select",
+          "default": "remaining",
+          "showWhen": {
+            "key": "statusBarMode",
+            "is": [
+              "auto",
+              "always"
+            ]
+          },
+          "title": {
+            "en": "Bottom bar percentage",
+            "zh-CN": "插件条百分比口径"
+          },
+          "options": [
+            {
+              "value": "remaining",
+              "title": {
+                "en": "Remaining %",
+                "zh-CN": "剩余 %"
+              }
+            },
+            {
+              "value": "used",
+              "title": {
+                "en": "Used %",
+                "zh-CN": "已用 %"
+              }
+            }
+          ]
+        },
+        {
+          "key": "statusBarStyle",
+          "type": "select",
+          "default": "compact",
+          "showWhen": {
+            "key": "statusBarMode",
+            "is": [
+              "auto",
+              "always"
+            ]
+          },
+          "title": {
+            "en": "Bottom bar style",
+            "zh-CN": "插件条样式"
+          },
+          "options": [
+            {
+              "value": "compact",
+              "title": {
+                "en": "Compact: 5h 98%  1w 93%",
+                "zh-CN": "简洁版：5h 98%  1w 93%"
+              }
+            },
+            {
+              "value": "full",
+              "title": {
+                "en": "Full: 5h 98% (2h9m)  1w 93% (4d15h)",
+                "zh-CN": "完整版（含倒计时）"
+              }
+            }
+          ]
+        },
+        {
+          "key": "codexUserAgent",
+          "type": "string",
+          "default": "",
+          "title": {
+            "en": "Advanced: Codex User-Agent (optional)",
+            "zh-CN": "高级：Codex User-Agent（留空默认）"
+          }
+        }
+      ],
+      "quotaSource": {
+        "id": "cpa-quota",
+        "title": {
+          "en": "CLIProxyAPI Usage Display",
+          "zh-CN": "CLIProxyAPI 用量显示"
+        },
+        "description": {
+          "en": "Real-time Codex, Claude, and Gemini quotas aggregated from CLIProxyAPI.",
+          "zh-CN": "从 CLIProxyAPI 读取并汇总的 Codex、Claude、Gemini 实时用量。"
+        },
+        "minRefreshSeconds": 60
+      },
+      "views": [
+        {
+          "id": "accounts",
+          "kind": "list",
+          "title": {
+            "en": "CLIProxyAPI Accounts",
+            "zh-CN": "CLIProxyAPI 账号明细"
+          },
+          "description": {
+            "en": "Inspect Codex, Claude, and Gemini quotas and click accounts to include or exclude them.",
+            "zh-CN": "查看各渠道账号实时用量，点击账号行即可切换是否参与统计。"
+          },
+          "icon": "chart",
+          "pane": true
+        },
+        {
+          "id": "status",
+          "kind": "page",
+          "title": {
+            "en": "CLIProxyAPI Usage Display",
+            "zh-CN": "CLIProxyAPI 用量显示"
+          },
+          "description": {
+            "en": "Connection status, multi-channel summary, and account selection.",
+            "zh-CN": "查看连接与各渠道汇总状态，并直接勾选参与统计的账号。"
+          },
+          "icon": "info",
+          "page": true
+        }
+      ],
+      "slots": [
+        {
+          "id": "cpa-quota",
+          "slot": "statusbar.item",
+          "view": "accounts",
+          "title": {
+            "en": "CLIProxyAPI Usage Display",
+            "zh-CN": "CLIProxyAPI 用量显示"
+          },
+          "description": {
+            "en": "Shows aggregated CLIProxyAPI Codex, Claude, or Gemini usage under the composer.",
+            "zh-CN": "在对话框下方显示当前会话对应的 CLIProxyAPI 渠道用量。"
+          },
+          "icon": "chart"
+        }
+      ],
+      "actions": [
+        {
+          "id": "refresh",
+          "title": {
+            "en": "Refresh CLIProxyAPI usage",
+            "zh-CN": "立即刷新 CLIProxyAPI 用量"
+          },
+          "icon": "reload"
+        },
+        {
+          "id": "manage",
+          "title": {
+            "en": "Manage CLIProxyAPI accounts",
+            "zh-CN": "管理参与统计的 CPA 账号"
+          },
+          "icon": "list"
+        },
+        {
+          "id": "test",
+          "title": {
+            "en": "Test CPA connection",
+            "zh-CN": "测试 CPA 连接"
+          },
+          "icon": "check"
+        }
+      ]
+    }
+  }
+}

@@ -179,8 +179,22 @@ pub enum RemoteDesktopInputEvent {
 #[serde(rename_all = "snake_case")]
 pub enum NoticeCode {
     UipiBlocked,
+    /// Ends `UipiBlocked`: an ordinary window is in the foreground again.
+    UipiCleared,
     PermissionLost,
     EncoderFallback,
+    /// A screen saver hides the desktop, and this viewer may not close it because it only views.
+    ScreenSaverViewOnly,
+    /// A screen saver hides the desktop and asks for a sign-in when it ends.
+    ScreenSaverProtected,
+    /// A screen saver hides the desktop and could not be closed.
+    ScreenSaverActive,
+    /// Ends the three screen saver notices above.
+    ScreenSaverCleared,
+    /// The display this viewer looks at gives no picture yet. Its capture is being set up again.
+    DisplayWaiting,
+    /// Ends `DisplayWaiting`: the display gave a picture.
+    DisplayReady,
 }
 
 /// Cumulative IDR keyframe generation counts broken down by cause.

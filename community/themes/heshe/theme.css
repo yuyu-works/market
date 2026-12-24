@@ -1,0 +1,65 @@
+/* 合社色谱 · HeShe — Kettu Themes v2 custom stylesheet */
+
+/* 1. 随当前传统色 / 节气色联动的顶角气韵微光 */
+html[data-theme='light'] [data-kettu-region='sheet'] {
+  background-image:
+    radial-gradient(ellipse 56% 42% at 88% 8%, color-mix(in srgb, var(--primary-from) 9%, transparent), transparent 72%),
+    radial-gradient(ellipse 46% 36% at 10% 92%, color-mix(in srgb, var(--attention-dot) 6%, transparent), transparent 70%);
+}
+
+html[data-theme='dark'] [data-kettu-region='sheet'] {
+  background-image:
+    radial-gradient(ellipse 58% 44% at 88% 10%, color-mix(in srgb, var(--primary-from) 12%, transparent), transparent 72%),
+    radial-gradient(ellipse 46% 36% at 10% 92%, color-mix(in srgb, var(--attention-dot) 8%, transparent), transparent 70%);
+}
+
+/* 2. 侧边栏当前项：左侧主色竖签 + 平滑过渡 */
+[data-kettu-slot='sidebar-item'] {
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
+}
+
+[data-kettu-slot='sidebar-item'][aria-current='page'] {
+  box-shadow: inset 3px 0 0 var(--primary-from);
+}
+
+/* 3. 代码块：呼应合社色谱「顶丝」点睛，顶部 2px 主题色细眉 */
+[data-kettu-slot='code-block'] {
+  border-top: 2px solid color-mix(in srgb, var(--primary-from) 55%, var(--code-block-border));
+}
+
+/* 4. 子代理卡片：按运行/完成/失败呈现印泥与矿物语义左侧印条 */
+[data-kettu-slot='subagent-result'] {
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+[data-kettu-slot='subagent-result'][data-state='running'] {
+  border-left: 2.5px solid var(--attention-dot);
+}
+
+[data-kettu-slot='subagent-result'][data-state='done'] {
+  border-left: 2.5px solid var(--subagent-done);
+}
+
+[data-kettu-slot='subagent-result'][data-state='failed'] {
+  border-left: 2.5px solid var(--subagent-failed);
+}
+
+/* 5. 发送按钮：克制落印按压反馈 */
+[data-kettu-slot='composer-send'] {
+  transition: transform 120ms ease, opacity 140ms ease;
+}
+
+[data-kettu-slot='composer-send']:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-kettu-slot='sidebar-item'],
+  [data-kettu-slot='subagent-result'],
+  [data-kettu-slot='composer-send'] {
+    transition: none;
+  }
+  [data-kettu-slot='composer-send']:active:not(:disabled) {
+    transform: none;
+  }
+}

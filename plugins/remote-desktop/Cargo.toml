@@ -8,7 +8,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "1.1.2+3"
+version = "1.1.4"
 edition = "2021"
 license = "AGPL-3.0-only"
 repository = "https://github.com/yuyu-works/native-plugins"
@@ -52,6 +52,8 @@ windows = { version = "0.58", features = [
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_Security",
+  "Win32_System_RemoteDesktop",
+  "Win32_System_StationsAndDesktops",
   "Win32_System_Threading",
   "Win32_System_SystemInformation",
   "Win32_System_Memory",
