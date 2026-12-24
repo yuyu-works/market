@@ -269,6 +269,9 @@ public typealias CaptureFrameCallback = @convention(c) (
     Int32                     // status (0 = ok, 1 = permission_lost/stopped)
 ) -> Void
 
+/// How many pictures can be out at once. Capture stops while all of them are held.
+private let captureBuffers = 3
+
 private final class SCCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate {
     private let queue = DispatchQueue(label: "com.anzhiyu.yuyucode.rd.capture", qos: .userInteractive)
     private let callback: CaptureFrameCallback
@@ -279,7 +282,8 @@ private final class SCCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate
     private var stream: SCStream?
     private var stopped = false
     private var startAttemptId: UInt64 = 0
-    private var targetDisplayId: CGDirectDisplayID
+    /// One session captures one display. Another display gets a session of its own.
+    private let targetDisplayId: CGDirectDisplayID
     private var targetWidth: Int
     private var targetHeight: Int
     private var targetFps: Int
@@ -334,7 +338,6 @@ private final class SCCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate
             }
             self.lock.lock()
             let stillActive = !self.stopped && self.startAttemptId == attempt
-            let desiredDisplayId = self.targetDisplayId
             self.lock.unlock()
             guard stillActive else {
                 sem.signal()
@@ -350,8 +353,12 @@ private final class SCCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate
                 sem.signal()
                 return
             }
-            let display = content.displays.first(where: { $0.displayID == desiredDisplayId })
-                ?? content.displays[0]
+            // One that is still waking up can be missing here. Another display must not stand in.
+            guard let display = content.displays.first(where: { $0.displayID == self.targetDisplayId }) else {
+                fputs("[yuyu-remote-desktop] SCShareableContent does not list display \(self.targetDisplayId) yet\n", stderr)
+                sem.signal()
+                return
+            }
 
             let filter = SCContentFilter(display: display, excludingWindows: [])
             let cfg = self.makeConfig()
@@ -410,12 +417,10 @@ private final class SCCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate
         return ok
     }
 
-    func reconfigure(displayId: CGDirectDisplayID, width: Int, height: Int, fps: Int, showsCursor: Bool) -> Bool {
+    func reconfigure(width: Int, height: Int, fps: Int, showsCursor: Bool) -> Bool {
         lock.lock()
         let isStopped = stopped
         let currentStream = stream
-        let displayChanged = displayId != targetDisplayId
-        targetDisplayId = displayId
         targetWidth = max(width & ~1, 16)
         targetHeight = max(height & ~1, 16)
         targetFps = max(fps, 1)
@@ -425,11 +430,6 @@ private final class SCCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate
 
         if isStopped { return false }
         guard let currentStream else {
-            return start()
-        }
-
-        if displayChanged {
-            stopStreamOnly()
             return start()
         }
 
@@ -471,19 +471,6 @@ private final class SCCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate
         }
     }
 
-    private func stopStreamOnly() {
-        lock.lock()
-        startAttemptId &+= 1
-        let current = stream
-        stream = nil
-        lock.unlock()
-        if let current {
-            let sem = DispatchSemaphore(value: 0)
-            current.stopCapture { _ in sem.signal() }
-            _ = sem.wait(timeout: .now() + .seconds(2))
-        }
-    }
-
     private func makeConfig() -> SCStreamConfiguration {
         lock.lock()
         let w = targetWidth
@@ -498,7 +485,7 @@ private final class SCCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(fps, 1)))
         cfg.pixelFormat = kCVPixelFormatType_32BGRA
         cfg.showsCursor = showCur
-        cfg.queueDepth = 3
+        cfg.queueDepth = captureBuffers
         cfg.capturesAudio = false
         return cfg
     }
@@ -619,7 +606,6 @@ public func kettu_rd_macos_capture_create(
 @_cdecl("kettu_rd_macos_capture_reconfigure")
 public func kettu_rd_macos_capture_reconfigure(
     _ handle: UnsafeMutableRawPointer?,
-    _ displayId: UInt32,
     _ width: UInt32,
     _ height: UInt32,
     _ fps: UInt32,
@@ -628,7 +614,6 @@ public func kettu_rd_macos_capture_reconfigure(
     guard let handle else { return false }
     let session = Unmanaged<SCCaptureSession>.fromOpaque(handle).takeUnretainedValue()
     return session.reconfigure(
-        displayId: displayId,
         width: Int(width),
         height: Int(height),
         fps: Int(fps),
@@ -677,6 +662,7 @@ private final class VTCallbackState: @unchecked Sendable {
     private let isHardware: Bool
     private var userData: UnsafeMutableRawPointer?
     private var invalidated: Bool = false
+    private var inFlight = 0
 
     init(callback: VTEncodedCallback, userData: UnsafeMutableRawPointer?, isHardware: Bool) {
         self.callback = callback
@@ -725,6 +711,21 @@ private final class VTCallbackState: @unchecked Sendable {
             isHardware,
             status
         )
+    }
+
+    /// A picture goes to the encoder; says how many it holds with this one.
+    func handedOver() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        inFlight += 1
+        return inFlight
+    }
+
+    /// The encoder is done with a picture.
+    func givenBack() {
+        lock.lock()
+        inFlight -= 1
+        lock.unlock()
     }
 
     func handleEncodedSample(
@@ -1157,8 +1158,8 @@ private final class VTH264Encoder {
         Self.applyBitrateProperties(vt: vt, bitrateBps: clamped)
     }
 
-    /// Submits a `CVPixelBuffer` directly into VideoToolbox asynchronously (zero CPU copy,
-    /// zero `VTCompressionSessionCompleteFrames` stall).
+    /// Submits a `CVPixelBuffer` directly into VideoToolbox asynchronously (zero CPU copy, and with a
+    /// hardware encoder zero `VTCompressionSessionCompleteFrames` stall).
     func encodePixelBufferAsync(
         pixelBuffer: CVPixelBuffer,
         timestampUs: UInt64,
@@ -1202,6 +1203,7 @@ private final class VTH264Encoder {
         // an `unowned` reference. VideoToolbox releases the block automatically on completion,
         // synchronous error, or `VTCompressionSessionInvalidate`, preventing leaks and aborts.
         let state = callbackState
+        let held = state.handedOver()
         let encodeStatus = VTCompressionSessionEncodeFrame(
             vt,
             imageBuffer: pixelBuffer,
@@ -1210,6 +1212,7 @@ private final class VTH264Encoder {
             frameProperties: frameProps,
             infoFlagsOut: nil
         ) { status, infoFlags, sampleBuffer in
+            state.givenBack()
             withExtendedLifetime(pixelBuffer) {
                 state.handleEncodedSample(
                     frameTag: frameTag,
@@ -1219,7 +1222,16 @@ private final class VTH264Encoder {
                 )
             }
         }
-        return encodeStatus == noErr
+        guard encodeStatus == noErr else {
+            state.givenBack()
+            return false
+        }
+        // The software encoder, the only one on some Macs, keeps every picture back until it is told
+        // to finish it. Another one that holds all there are would stop the capture as well.
+        if !isHardware || held >= captureBuffers {
+            VTCompressionSessionCompleteFrames(vt, untilPresentationTimeStamp: pts)
+        }
+        return true
     }
 
     func encodeBGRAAsync(

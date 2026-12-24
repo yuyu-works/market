@@ -10,7 +10,7 @@
 </h1>
 
 <p>
-  <a href="#官方插件"><img src="https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E6%8F%92%E4%BB%B6-20%20%E6%AC%BE-fa5615?style=flat-square&labelColor=3f3f46" alt="20 款官方插件（18 款 Tier 2 + 2 款 Tier 3）"></a>
+  <a href="#官方插件"><img src="https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E6%8F%92%E4%BB%B6-42%20%E6%AC%BE-fa5615?style=flat-square&labelColor=3f3f46" alt="42 款官方插件（40 款 Tier 2 + 2 款 Tier 3）"></a>
   <a href="#开发新插件"><img src="https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-QuickJS%20Wasm%20%2B%20Native-0f766e?style=flat-square&labelColor=3f3f46" alt="QuickJS Wasm 沙箱与 Tier 3 原生扩展"></a>
   <a href="#许可证"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT%20%2F%20AGPL--3.0-71717a?style=flat-square&labelColor=3f3f46" alt="双许可：MIT（Tier 2）/ AGPL-3.0（Tier 3）"></a>
 </p>
@@ -19,7 +19,7 @@
 
 <p>
   发布于 <b>Kettu Marketplace</b>（<code>@kettu-labs</code>）的官方插件源码 ——<br>
-  覆盖消息通知、Issue 提及、Agent 工具、Bot 外部渠道、加密云同步、语义记忆与 Tier 3 原生扩展。
+  覆盖消息通知、Issue 提及、Agent 工具、Bot 外部渠道、待办看板、文件查看器、加密云同步、语义记忆与 Tier 3 原生扩展。
 </p>
 
 <p>
@@ -38,11 +38,11 @@
 
 本仓库存放 [Kettu](https://github.com/KettuAI/Kettu) 的官方插件。一个插件就是一个独立目录，把外部服务接入 Kettu：推送审批通知到手机或群聊、在对话中直接引用 Issue、为 Agent 提供工具、在会话旁展示面板，或接入双向 Bot 渠道。安装一次，即可赋能你使用的全部编码 Agent。
 
-这些插件以 `@kettu-labs` 身份发布在 Kettu Marketplace 中，可在 Kettu 的 **Marketplace › Discover › Plugins** 中一键安装，并在 **Marketplace › Installed › Plugins** 统一管理。所有插件运行在独立的 WebAssembly 沙箱中，安装前会明确列出所需权限与可访问域名；更新时如申请更多权限，会再次征求你的同意。
+这些插件以 `@kettu-labs` 身份发布在 Kettu Marketplace 中。其中推送通知、Gitee、自动拉取、系统监控、SQLite 查看器、Notebook 查看器、Docker、翻译、常用提示词、依赖检查、稍后发送、Jira、工作日报、工具箱、HTTP 请求、GitLab、笔记、待办看板、预算提醒、朗读、Excalidraw 白板和额度状态栏由 `@amigoer` 发布，在市场里显示为社区插件；它们同样由 Kettu 团队维护，源码都在本仓库。所有插件都可在 Kettu 的 **Marketplace › Discover › Plugins** 中一键安装，并在 **Marketplace › Installed › Plugins** 统一管理。所有插件运行在独立的 WebAssembly 沙箱中，安装前会明确列出所需权限与可访问域名；更新时如申请更多权限，会再次征求你的同意。
 
 <a id="官方插件"></a>
 
-## 官方插件（18 款 · MIT）
+## 官方插件（40 款 Tier 2 · MIT）
 
 | 插件                                      | 分类          | 功能说明                                                                         |
 | :---------------------------------------- | :------------ | :------------------------------------------------------------------------------- |
@@ -64,6 +64,28 @@
 | [Pelican Test](pelican-test/README.md) | Development | Compare SVG drawings from local agents and HTTPS model endpoints. |
 | [生图](image-studio/README.md) | Productivity | yuyu-works 自写：在左侧独立页面用自己的图片服务画图，每次付费请求先确认，密钥只存本机钥匙串 |
 | [交付小队](delivery-team/README.md) | Development | yuyu-works 自写：四个角色、三个命令和一份交接格式，把改动从设计带到验收，没有脚本和权限 |
+| [推送通知](push/README.md) | Notifications | 把选定的 Kettu 通知发到 Server酱、Bark、PushPlus、企业微信、钉钉、Slack 或自定义 Webhook，每个服务都是单独的渠道 |
+| [Gitee](gitee/README.md) | Development | 提及 Gitee 的 Issue 和 Pull Request，在会话旁阅读，从当前分支创建 Pull Request，并让智能体查看、创建和评论 |
+| [自动拉取](auto-pull/README.md) | Development | 让选中的仓库自动跟上远端，只做快进，不动你正在做的改动 |
+| [系统监控](system-monitor/README.md) | Development | 查看运行 Kettu 的电脑的负载、进程，以及哪个程序占用了哪个端口，并可停止它 |
+| [SQLite 查看器](sqlite-viewer/README.md) | Development | 在文件面板里只读打开 SQLite 数据库：浏览表和数据、搜索、查看结构，大文件也可以 |
+| [Notebook 查看器](notebook-viewer/README.md) | Development | 在文件面板里按保存时的样子查看 Jupyter Notebook：文字、公式、代码、图表、表格和报错 |
+| [Docker](docker/README.md) | Development | 按项目查看 Docker 容器、跟踪日志，启动、停止和删除容器，并清理旧镜像释放空间 |
+| [翻译](translate/README.md) | Productivity | 用你已有的模型翻译回复、选中的文字和草稿，代码块原样保留。 |
+| [常用提示词](prompts/README.md) | Productivity | 按项目保存常用的提示词，输入 / 或 @ 就能取用，还能留出要填的内容。 |
+| [依赖检查](dependency-check/README.md) | Development | 查出项目里有已知漏洞的包，核对智能体刚加的包，也让智能体在安装前先查一查。 |
+| [稍后发送](send-later/README.md) | Productivity | 到你选的时间、额度重置后或另一个会话做完后再发送消息；智能体也能给自己定时。 |
+| [Jira](jira/README.md) | Development | 在会话旁处理 Jira 事项，支持 Jira Cloud 和自建服务器；可以用事项新建会话，智能体也能搜索、编写和流转事项。 |
+| [工作日报](work-report/README.md) | Productivity | 把一天、一周或一个月的会话和提交整理成能直接交的报告；不要的取消勾选，缺的自己补充，也可以让模型写成正文。 |
+| [工具箱](toolbox/README.md) | Development | 一个页面里的 JSON、编码、令牌、时间戳、Cron、正则、对比和哈希等小工具，全部在本机计算，不需要任何权限。 |
+| [HTTP 请求](http-requests/README.md) | Development | 列出项目 .http 文件里的请求，带上环境和变量发送，并显示响应；也有给智能体发送请求的工具。 |
+| [GitLab](gitlab/README.md) | Development | 查看 GitLab 项目的合并请求、议题和流水线，支持 gitlab.com 和自建服务器；可以读失败任务的日志并重新运行。 |
+| [笔记](notes/README.md) | Productivity | 在会话旁边为每个项目记 Markdown 笔记，保存对话里的重要内容，也能把笔记交给智能体 |
+| [待办看板](todo-board/README.md) | Productivity | 侧边栏里的卡片看板：从对话里收集待办，拖动推进，也可以直接交给智能体 |
+| [预算提醒](budget/README.md) | Productivity | 给智能体设每日和每月预算，在输入框下方显示已花多少，用完之前通知你 |
+| [朗读](read-aloud/README.md) | Productivity | 用电脑自带的语音朗读回复或选中的文字，跳过代码、表格和链接 |
+| [Excalidraw 白板](excalidraw/README.md) | Productivity | 在文件面板里查看 `.excalidraw` 白板，并在会话旁的标签页里直接画 |
+| [额度状态栏](quota-bar/README.md) | Desktop UI | 在输入框下方显示当前智能体的 5 小时额度和每周额度 |
 
 ## 官方原生插件（2 款 Tier 3 · AGPL-3.0）
 
@@ -82,7 +104,7 @@ Tier 3 原生插件为经 Ed25519 签名验证的独立平台二进制，通过�
 2. 在 `plugin.json` 中遵循 Agent Plugins 规范，并在 `extensions["sh.kettu"]` 下声明 `format: 1`、`category`（`bots` / `development` / `notifications` 等）、入口脚本（`./sh.kettu/main.js`）、`api: 1`、配置项、工具、面板、通知渠道、`botChannels` 与最小权限集（`network:` 仅填写必要域名），所有标题与描述均需同时提供 `en` 与 `zh-CN`。
 3. 在单个 JavaScript 文件（不超过 256 KiB）中通过全局 `kettu` 对象编写逻辑，文件顶部添加 `// @ts-check`。脚本运行在 QuickJS WebAssembly 沙箱中，无本地文件、Shell 与任意网络访问权限，也没有 `URL`、`TextEncoder`、`btoa`、`crypto` 等全局对象；可直接调用零权限宿主原语 `kettu.call('random.bytes', length)`、`crypto.sha256`、`crypto.hmacSha256`、`encoding.base64Encode` 与 `encoding.base64Decode`。
 4. 把 `types/index.d.ts` 复制到你的仓库里，用它核对类型；它同步自 Kettu 主仓库的 [`packages/plugin-api/index.d.ts`](https://github.com/KettuAI/Kettu/tree/main/packages/plugin-api)（MIT 许可）。
-5. 用 `node:test` 编写单测。本仓库 `test-support/harness.mjs` 里的假 `kettu` 是 MIT 许可，可以直接复制过去用。
+5. 用 `node:test` 编写单测。本仓库 `test-support/harness.mjs` 里的假 `kettu` 是 MIT 许可，可以直接复制过去用。`test-support/plugin-api/` 是 Kettu 自己的测试框架，还支持文件、进程、Git、插槽和页面，面向 Kettu 0.1.98 及以上版本的插件用它测试。
 6. 在 Kettu 应用内验证：让 Agent 对目录运行 `marketplace_check`，或通过 **Marketplace › Installed › Plugins › Add plugin** 从本地文件夹加载试跑。
 7. 从你自己的 GitHub 仓库发布：在 Kettu 里打开**市场 › 发布**，选 **GitHub 仓库**，填上地址。本仓库不接收新插件，也不接收外部 Pull Request，详见[参与说明](./CONTRIBUTING.zh-CN.md)。
 
