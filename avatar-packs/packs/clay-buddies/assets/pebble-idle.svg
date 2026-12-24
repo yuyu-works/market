@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E6F4EC"/><stop offset="100%" stop-color="#CBE7D8"/>
+    </linearGradient>
+    <radialGradient id="body" cx="35%" cy="28%" r="75%">
+      <stop offset="0%" stop-color="#99C2AE"/><stop offset="60%" stop-color="#6B9E87"/><stop offset="100%" stop-color="#477360"/>
+    </radialGradient>
+    <radialGradient id="cap" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#D1EAE0"/><stop offset="100%" stop-color="#89B5A0"/>
+    </radialGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#bg)"/>
+  <ellipse cx="64" cy="108" rx="34" ry="8" fill="#000000" opacity="0.13"/>
+  <ellipse cx="64" cy="31" rx="17" ry="9.5" fill="url(#cap)"/>
+  <ellipse cx="64" cy="72" rx="41" ry="34" fill="url(#body)"/>
+  <ellipse cx="44" cy="53" rx="11" ry="5.5" transform="rotate(-22 44 53)" fill="#FFFFFF" opacity="0.38"/>
+  <ellipse cx="42" cy="79" rx="6.5" ry="3.8" fill="#FB7185" opacity="0.38"/>
+  <ellipse cx="86" cy="79" rx="6.5" ry="3.8" fill="#FB7185" opacity="0.38"/>
+  <ellipse cx="50" cy="70" rx="5" ry="6.2" fill="#1E2433"/>
+  <ellipse cx="78" cy="70" rx="5" ry="6.2" fill="#1E2433"/>
+  <circle cx="48.3" cy="67.8" r="1.9" fill="#FFFFFF"/>
+  <circle cx="76.3" cy="67.8" r="1.9" fill="#FFFFFF"/>
+  <path d="M57 80 Q64 86 71 80" fill="none" stroke="#1E2433" stroke-width="3.2" stroke-linecap="round"/>
+</svg>

@@ -2,7 +2,7 @@
 
 [English](./README.en.md) · **简体中文**
 
-[鱼鱼 Code](https://code.anzhiyu.com)（Yuyu Code）市场里的插件、技能、工作流和主题，以及检查和打包它们的脚本。一部分是 yuyu-works 自己写的，大部分跟着 Kettu 的三个公开仓库同步，还有几个来自其他作者。
+[鱼鱼 Code](https://code.anzhiyu.com)（Yuyu Code）市场里的插件、技能、工作流、主题和 Bot 头像包，以及检查和打包它们的脚本。一部分是 yuyu-works 自己写的，大部分跟着 Kettu 的四个公开仓库同步，还有几个来自其他作者。
 
 鱼鱼 Code 通过只读接口读取市场。接口提供的数据包由 `scripts/pack.mjs` 从这个仓库生成。
 
@@ -14,12 +14,13 @@
 | `skills/` | 8 个技能，每个文件夹里有一份 `SKILL.md` | yuyu-works |
 | `workflows/` | 20 个工作流，每个文件夹里有 `workflow.yaml` 和 `README.md` | KettuAI/workflows、yuyu-works |
 | `themes/` | 22 个主题：12 个是单个文件（`themes/<name>.json`），10 个带样式表或图片（`packages/<name>/`）。目录文件 `index.json` 由 `scripts/build-index.mjs` 生成 | KettuAI/themes、yuyu-works；移植的配色在 `themes/NOTICE.md` 里注明出处 |
+| `avatar-packs/` | 14 套 Bot 头像包，每套一个文件夹（`packs/<name>/`，里面是 `avatars.json`、`README.md` 和 `assets/` 里的图），另有格式规范 `SPEC.md` | KettuAI/avatar-packs；其中 8 套用了别人的画，在各自的 `LICENSE` 里署名 |
 | `community/` | 其他作者的条目：2 个插件和 16 个主题，各带 `LICENSE` 和 `SOURCE.md` | 各自的 `SOURCE.md` 里写明的作者 |
-| `locales/` | 技能和主题的中文标题和说明，插件的中文长介绍 | yuyu-works |
+| `locales/` | 技能和主题的中文标题和说明，插件和头像包的中文长介绍 | yuyu-works |
 | `scripts/`、`docs/` | 打包、检查和[数据包格式](docs/data-package.md) | yuyu-works |
 | `native-public/` | [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) 的 README、声明、许可证和 CI | yuyu-works |
 
-`plugins/`、`workflows/` 和 `themes/` 里的 README 和 `.github/` 是上游的，改得越少，合并越省事。它们介绍的是 Kettu，不是鱼鱼 Code；这些 `.github/` 不在仓库根目录，GitHub 不会运行里面的工作流。README 只有文件名和上游不同：这里 `README.md` 是中文，`README.en.md` 是英文；上游的英文在 `README.md`，中文在 `README.zh-CN.md`。中英文要一起改。
+`plugins/`、`workflows/`、`themes/` 和 `avatar-packs/` 里的 README 和 `.github/` 是上游的，改得越少，合并越省事。它们介绍的是 Kettu，不是鱼鱼 Code；这些 `.github/` 不在仓库根目录，GitHub 不会运行里面的工作流。README 只有文件名和上游不同：这里 `README.md` 是中文，`README.en.md` 是英文；上游的英文在 `README.md`，中文在 `README.zh-CN.md`。中英文要一起改。
 
 ## 打包和检查
 
@@ -55,6 +56,7 @@ node --test scripts/release-native.test.mjs
 - 工作流的英文和 `locales.zh-CN` 都写在 `workflow.yaml` 里，并自带 `LICENSE`。
 - 技能和主题的中文标题和说明写在 `locales/zh-CN.json`，路径和锁文件里的一致。每种语言的说明最多 120 个字符。
 - 插件的中文标题和一句话简介写在自己的 `plugin.json` 里。英文说明超过 120 个字符的插件，还要在 `locales/zh-CN.json` 里写一段中文长介绍 `about`，最多 4000 个字符；缺了，打包会停下并指出是哪个插件。补这段中文不用升插件版本。
+- 头像包的中文名和一句话简介写在自己的 `avatars.json` 里。它的页面显示 `README.md`，中文显示 `locales/zh-CN.json` 里的 `about`，每套都要写。许可证是 CC BY 的，两种语言都要写明作者、出处和许可证，缺一样打包就会停下。
 - 主题用格式 2，带浅色、深色两套配色和选项。改完运行 `node themes/scripts/build-index.mjs`。需要 `theme.css` 或图片的主题放进 `themes/packages/<name>/`，不写进 `index.json`。
 
 ### 社区条目
@@ -68,7 +70,7 @@ node --test scripts/release-native.test.mjs
 
 ## 版本
 
-- 改过的条目，版本号是上游版本的修订号加一（1.1.1 变成 1.1.2）。没改过的工作流和主题沿用上游的版本号。
+- 改过的条目，版本号是上游版本的修订号加一（1.1.1 变成 1.1.2）。没改过的工作流、主题和头像包沿用上游的版本号。
 - `upstream-versions.json` 记着每个改过的条目基于上游的哪个版本。上游发了新版，就合并进来，把新版本的修订号加一，再更新这个文件。
 - 原生插件在代码里也写了版本：灵动岛在 `native-plugin.json` 和 `Sources/Protocol.swift` 的 `helperVersion`，远程桌面在 `native-plugin.json`、`Cargo.toml` 和 `Cargo.lock`。测试会核对它们是否一致。
 - 远程桌面同一个版本重新编译发布时，在后面加构建号，例如 `1.1.2+2`。客户端按文字比较带构建号的版本，`1.1.2+10` 和 `1.1.10` 都会排在 `1.1.2+2` 前面，所以构建号和修订号都不要超过 9。
@@ -81,11 +83,12 @@ node --test scripts/release-native.test.mjs
 | `plugins/` | https://github.com/KettuAI/plugins | `main` | `c13e750`，2026-12-22 |
 | `workflows/` | https://github.com/KettuAI/workflows | `main` | `3f10924`，2026-12-22 |
 | `themes/` | https://github.com/KettuAI/themes | `main` | `d2eef47`，2026-12-22 |
+| `avatar-packs/` | https://github.com/KettuAI/avatar-packs | `main` | `f2065fe`，2026-12-22 |
 
 上游的历史是这个仓库历史的一部分，所以 Git 能找到上次合并到哪里。第一个公开提交以前我们的改动，都在那一个提交里。新克隆的仓库先加上这几个远端，只用来拉取：
 
 ```sh
-for r in plugins workflows themes; do
+for r in plugins workflows themes avatar-packs; do
   git remote add upstream-$r https://github.com/KettuAI/$r.git
   git config remote.upstream-$r.pushurl DISABLED-read-only
   git config remote.upstream-$r.tagopt --no-tags
@@ -134,7 +137,7 @@ KETTU_RD_BIN=release/yuyu-remote-desktop \
 
 ## 许可证
 
-整个仓库没有统一的许可证。[LICENSE.md](LICENSE.md) 写明哪个文件夹用哪一种：大部分是 MIT，两个原生插件是 AGPL-3.0-only，社区条目各用各的。鱼鱼 Code 的名称、标识和吉祥物不在许可范围内。
+整个仓库没有统一的许可证。[LICENSE.md](LICENSE.md) 写明哪个文件夹用哪一种：大部分是 MIT，两个原生插件是 AGPL-3.0-only，四套头像包是 CC0-1.0 或 CC-BY-4.0，社区条目各用各的。鱼鱼 Code 的名称、标识和吉祥物不在许可范围内。
 
 ## 反馈
 

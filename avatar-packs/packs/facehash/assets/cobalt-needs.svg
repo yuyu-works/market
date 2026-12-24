@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="fh-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <radialGradient id="fh-sheen" cx="46%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#fh-bg)"/>
+  <rect width="128" height="128" fill="url(#fh-sheen)"/>
+  <g transform="translate(1 0) rotate(6 64 64)">
+    <circle cx="40.5" cy="54" r="9.4" fill="#FFFFFF"/><circle cx="87.5" cy="54" r="9.4" fill="#FFFFFF"/>
+    <ellipse cx="64" cy="81" rx="7.5" ry="9" fill="#FFFFFF"/>
+  </g>
+  <g>
+      <circle cx="100" cy="27" r="12.8" fill="#FA5615" stroke="#FFFFFF" stroke-width="2.8"/>
+      <path d="M96.2 23.2 C96.2 19.8 103.8 19.8 103.8 23.6 C103.8 26.2 100 26.8 100 29.6" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="100" cy="34.2" r="1.8" fill="#FFFFFF"/>
+    </g>
+</svg>

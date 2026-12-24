@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="128" height="128">
+  <svg x="0" y="0" width="100" height="100" viewBox="-6.52 -5.43 108.7 108.7">
+  <g transform="translate(0 -1)">
+    <g transform="translate(66 80) rotate(7) scale(1 1.14) translate(-66 -80)">
+      <polygon points="60,52 74,34 80,44 70,80 56,80" fill="#fb6f31" stroke="#fb6f31" stroke-width="0.55" stroke-linejoin="round"/>
+      <polygon points="80,44 86,44 76,82 68,82" fill="#fffaf4" stroke="#fffaf4" stroke-width="0.55" stroke-linejoin="round"/>
+      <polygon points="74,32 88,30 92,34 92,42 78,42" fill="#fb6f31" stroke="#fb6f31" stroke-width="0.55" stroke-linejoin="round"/>
+      <ellipse cx="80.45" cy="36" rx="2.05" ry="1.25" fill="#1c1b18"/>
+    <ellipse cx="89.45" cy="36" rx="2.05" ry="1.25" fill="#1c1b18"/>
+    </g>
+    <polygon points="40,78 76,78 74,82 40,82" fill="#fa5615" stroke="#fa5615" stroke-width="0.55" stroke-linejoin="round"/>
+    <g transform="translate(35 53) rotate(5) translate(-35 -53)">
+      <polygon points="8,46 28,24 52,24 62,36 62,66 50,82 22,82 8,66" fill="#db4e15" stroke="#db4e15" stroke-width="0.55" stroke-linejoin="round"/>
+      <polygon points="8,66 22,82 50,82 35,53" fill="#bc4516" stroke="#bc4516" stroke-width="0.55" stroke-linejoin="round"/>
+      <path d="M20 70 L20 50 L32 38 L50 38 L56 50 L52 66 L38 70 L30 62 L32 52 L42 48 L46 56 L40 60" fill="none" stroke="#fb6f31" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  </svg>
+  <polygon points="84,12 88.2,16.2 84,20.4 79.8,16.2" fill="#fa5615" opacity="0.92"/>
+  <polygon points="91.5,19 94.3,21.8 91.5,24.6 88.7,21.8" fill="#fa5615" opacity="0.58"/>
+  <polygon points="75.5,17 78.1,19.6 75.5,22.2 72.9,19.6" fill="#fa5615" opacity="0.48"/>
+</svg>

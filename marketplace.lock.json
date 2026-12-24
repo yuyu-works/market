@@ -1,6 +1,90 @@
 {
   "format": 3,
   "listings": {
+    "avatar-packs/packs/boring-beam": {
+      "id": "hig7sd6vzn",
+      "version": "1.0.1",
+      "files": "60c48dff9f7ba76155b79dbea97052db1e41c7a505d17cce1b5fd7214a2c2bef",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/clay-buddies": {
+      "id": "vqjiszsfk6",
+      "version": "1.1.0",
+      "files": "c2d5fc1073869f77771d89d92ebe516cd108b2f543e2f39f92d7b90df62161a3",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/facehash": {
+      "id": "fq7r4ouccl",
+      "version": "1.0.1",
+      "files": "923f0ee6dcff759c23c86c1204782f86fc0a8c95994bb0e8830eaf3ff96d1065",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/fluent-3d": {
+      "id": "djxk5xquwx",
+      "version": "1.0.1",
+      "files": "f3ab29167e2c72ad4e46562e1463155595a60e51c670afe3ff9364feed337adc",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/fun-emoji": {
+      "id": "3uia74oocs",
+      "version": "1.0.1",
+      "files": "fd02a40490c302e76c14783a1c00b12ca91f653b04e9b8ed41fe921cde9e85d5",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/kawaii-buddies": {
+      "id": "iofok43mp6",
+      "version": "1.0.1",
+      "files": "7028dc26a8f33447a6f921cb8d6ea19925ccc53461679a9491f338d8b47ac245",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/linecraft": {
+      "id": "po7oxyew74",
+      "version": "1.1.1",
+      "files": "ee6f0ef325dfec76b598f22c4a98a089ce6e800589b7fad49d6d923f31347a06",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/micah": {
+      "id": "gvhkufrswy",
+      "version": "1.0.1",
+      "files": "7483ca9055b1fdd0cbc1d11d6043041d695277dc793f44a2720f6bd1c009e7d3",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/notionists": {
+      "id": "46iinfyicu",
+      "version": "1.0.1",
+      "files": "6751713ba6074e66713c29b20c8923d6348b345cb7eda71fdf5e01688bf42339",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/open-peeps": {
+      "id": "e2o2cnty2r",
+      "version": "1.0.1",
+      "files": "b624f009123d73d35e2cf3225d02b8705667a35d56bd45529de544106d5e58d2",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/origami": {
+      "id": "lzotymb7b2",
+      "version": "1.1.1",
+      "files": "b081071e0461e9ef80aa77cb4b8e8957a2444bf3fc52bc3bc3ebf4247b98353c",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/pixel-bots": {
+      "id": "cqzxv3xbkh",
+      "version": "1.1.0",
+      "files": "4fb812e51c39351d4188627906b3492bb75437d0179b740ba0edab5f667fb8c0",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/plush-blobs": {
+      "id": "tjpwblvqs3",
+      "version": "1.1.0",
+      "files": "d5c5a0232ab8915cf6707f9eddd06e447599d2a09be50356d2b786652f5218f3",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
+    "avatar-packs/packs/pop-blobs": {
+      "id": "zota5kv2fq",
+      "version": "1.1.0",
+      "files": "4097de91bb04c661597360b8806d0968221632e79117ec1ccde5df8ac67634c6",
+      "updatedAt": "2026-12-24T09:26:40Z"
+    },
     "community/plugins/kettu-hybrid-memory": {
       "id": "33pr7s36zb",
       "version": "0.2.1",

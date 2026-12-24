@@ -2,7 +2,7 @@
 
 **English** · [简体中文](./README.md)
 
-The plugins, skills, workflows and themes in the Marketplace of [Yuyu Code](https://code.anzhiyu.com) (鱼鱼 Code), and the scripts that check and pack them. Some items are written by yuyu-works, most are kept in step with Kettu's three public repositories, and a few come from other authors.
+The plugins, skills, workflows, themes and Bot avatar packs in the Marketplace of [Yuyu Code](https://code.anzhiyu.com) (鱼鱼 Code), and the scripts that check and pack them. Some items are written by yuyu-works, most are kept in step with Kettu's four public repositories, and a few come from other authors.
 
 Yuyu Code reads the Marketplace over a read-only API. What it serves is the data package `scripts/pack.mjs` makes from this repository.
 
@@ -14,12 +14,13 @@ Yuyu Code reads the Marketplace over a read-only API. What it serves is the data
 | `skills/` | 8 skills, each a folder with a `SKILL.md` | yuyu-works |
 | `workflows/` | 20 workflows, each a folder with `workflow.yaml` and `README.md` | KettuAI/workflows, yuyu-works |
 | `themes/` | 22 themes: 12 single files (`themes/<name>.json`) and 10 with a stylesheet or images (`packages/<name>/`), with the catalog `index.json` and `scripts/build-index.mjs`, which writes it | KettuAI/themes, yuyu-works; ported palettes are credited in `themes/NOTICE.md` |
+| `avatar-packs/` | 14 Bot avatar packs, one folder each (`packs/<name>/` with `avatars.json`, `README.md` and images in `assets/`), and the format's specification, `SPEC.md` | KettuAI/avatar-packs; eight packs use artwork by others, credited in their `LICENSE` |
 | `community/` | Items by other authors: 2 plugins and 16 themes, each with its `LICENSE` and a `SOURCE.md` | The author each `SOURCE.md` names |
-| `locales/` | Chinese titles and descriptions of skills and themes, and longer Chinese texts of plugins | yuyu-works |
+| `locales/` | Chinese titles and descriptions of skills and themes, and longer Chinese texts of plugins and avatar packs | yuyu-works |
 | `scripts/`, `docs/` | Packing, checks and the [data package's format](docs/data-package.md) | yuyu-works |
 | `native-public/` | The README, notices, license and CI of [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) | yuyu-works |
 
-The READMEs and `.github/` folders inside `plugins/`, `workflows/` and `themes/` are upstream's, with as few changes as possible so that merging stays simple. They describe Kettu, not Yuyu Code, and GitHub runs no workflow from them because they are not at the root. Only the file names of the READMEs differ: here `README.md` is Chinese and `README.en.md` English, while upstream has English in `README.md` and Chinese in `README.zh-CN.md`. Change both languages together.
+The READMEs and `.github/` folders inside `plugins/`, `workflows/`, `themes/` and `avatar-packs/` are upstream's, with as few changes as possible so that merging stays simple. They describe Kettu, not Yuyu Code, and GitHub runs no workflow from them because they are not at the root. Only the file names of the READMEs differ: here `README.md` is Chinese and `README.en.md` English, while upstream has English in `README.md` and Chinese in `README.zh-CN.md`. Change both languages together.
 
 ## Pack and check
 
@@ -55,6 +56,7 @@ node --test scripts/release-native.test.mjs
 - A workflow has its English text and `locales.zh-CN` in `workflow.yaml`, and its own `LICENSE`.
 - The Chinese title and description of a skill or theme go in `locales/zh-CN.json`, under the same path as in the lock file. A description has at most 120 characters in each language.
 - A plugin has its Chinese title and one-line description in its own `plugin.json`. If its English description is longer than 120 characters, it also needs a longer Chinese text, `about`, in `locales/zh-CN.json`, of at most 4,000 characters. The pack stops and names the plugin when that is missing. Adding it does not need a new plugin version.
+- An avatar pack has its Chinese name and one-line description in its own `avatars.json`. Its page shows its `README.md`, and in Chinese the `about` in `locales/zh-CN.json`, which every pack needs. When its license is CC BY, both name the author, the source and the license; the pack stops when one is missing.
 - Themes use format 2, with a light and a dark palette and options. After changing one, run `node themes/scripts/build-index.mjs`. A theme that needs `theme.css` or images goes in `themes/packages/<name>/` and not in `index.json`.
 
 ### Community items
@@ -68,7 +70,7 @@ If you are the author of an item here and want it corrected or taken down, open 
 
 ## Versions
 
-- A changed item has upstream's version with the patch number raised by one (1.1.1 becomes 1.1.2). Workflows and themes we did not change keep upstream's version.
+- A changed item has upstream's version with the patch number raised by one (1.1.1 becomes 1.1.2). Workflows, themes and avatar packs we did not change keep upstream's version.
 - `upstream-versions.json` holds the upstream version each changed item is based on. When upstream releases a new one, merge it, raise the patch number of that version by one and update the file.
 - Native plugins say their version in code too: Dynamic Island in `native-plugin.json` and `helperVersion` in `Sources/Protocol.swift`, Remote Desktop in `native-plugin.json`, `Cargo.toml` and `Cargo.lock`. The tests compare them.
 - A new build of the same Remote Desktop version adds a build number, as in `1.1.2+2`. The client compares versions that have one as text, so `1.1.2+10` and `1.1.10` both come before `1.1.2+2`: keep the build number and the patch number at 9 or below.
@@ -81,11 +83,12 @@ If you are the author of an item here and want it corrected or taken down, open 
 | `plugins/` | https://github.com/KettuAI/plugins | `main` | `c13e750`, 2026-12-22 |
 | `workflows/` | https://github.com/KettuAI/workflows | `main` | `3f10924`, 2026-12-22 |
 | `themes/` | https://github.com/KettuAI/themes | `main` | `d2eef47`, 2026-12-22 |
+| `avatar-packs/` | https://github.com/KettuAI/avatar-packs | `main` | `f2065fe`, 2026-12-22 |
 
 Upstream's history is part of this repository's, so Git finds what was merged last. Our changes up to the first public commit are in that one commit. Add the remotes to a new clone, for fetching only:
 
 ```sh
-for r in plugins workflows themes; do
+for r in plugins workflows themes avatar-packs; do
   git remote add upstream-$r https://github.com/KettuAI/$r.git
   git config remote.upstream-$r.pushurl DISABLED-read-only
   git config remote.upstream-$r.tagopt --no-tags
@@ -134,7 +137,7 @@ After changing `Cargo.lock`, write the third-party notices again with `node plug
 
 ## License
 
-There is no single license for the whole repository. [LICENSE.md](LICENSE.md) says which one covers which folder: MIT for most of it, AGPL-3.0-only for the two native plugins, and each community item under its own. The Yuyu Code name, logo and mascot are not licensed.
+There is no single license for the whole repository. [LICENSE.md](LICENSE.md) says which one covers which folder: MIT for most of it, AGPL-3.0-only for the two native plugins, CC0-1.0 or CC-BY-4.0 for four avatar packs, and each community item under its own. The Yuyu Code name, logo and mascot are not licensed.
 
 ## Issues
 

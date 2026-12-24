@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="128" height="128">
+  <svg x="0" y="0" width="100" height="100" viewBox="-6.52 -7.61 108.7 108.7">
+  <g transform="translate(0 -3)">
+    <g>
+      <polygon points="30,77 40,78 40,92 32,92" fill="#178aa2" stroke="#178aa2" stroke-width="0.55" stroke-linejoin="round"/>
+    </g>
+    <g>
+      <polygon points="44,82 54,82 52,92 45,92" fill="#169cb8" stroke="#169cb8" stroke-width="0.55" stroke-linejoin="round"/>
+    </g>
+    <g>
+      <polygon points="64,78 76,78 72,92 66,92" fill="#178aa2" stroke="#178aa2" stroke-width="0.55" stroke-linejoin="round"/>
+    </g>
+    <g>
+      <polygon points="22,56 28,50 38,56 62,56 74,50 84,56 86,68 74,78 60,80 40,80 24,76 20,66" fill="#fffaf4" stroke="#fffaf4" stroke-width="0.55" stroke-linejoin="round"/>
+      <polygon points="62,56 74,50 84,56 86,68 74,78 60,80 66,66" fill="#efe5da" stroke="#efe5da" stroke-width="0.55" stroke-linejoin="round"/>
+      <polygon points="24,76 20,66 32,68 40,80" fill="#efe5da" stroke="#efe5da" stroke-width="0.55" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(31 42) rotate(16) translate(-31 -42)">
+      <polygon points="12,41 21,34 31,38 30,45 18,47" fill="#169cb8" stroke="#169cb8" stroke-width="0.55" stroke-linejoin="round"/>
+      <polygon points="24,40 31,38 30,45 19,47" fill="#196675" stroke="#196675" stroke-width="0.55" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(69 42) rotate(-16) translate(-69 -42)">
+      <polygon points="88,41 79,34 69,38 70,45 82,47" fill="#178aa2" stroke="#178aa2" stroke-width="0.55" stroke-linejoin="round"/>
+      <polygon points="76,40 69,38 70,45 81,47" fill="#196675" stroke="#196675" stroke-width="0.55" stroke-linejoin="round"/>
+    </g>
+    <polygon points="24,26 30,16 52,12 66,15 74,26 72,36 62,40 40,40 24,36" fill="#fffaf4" stroke="#fffaf4" stroke-width="0.55" stroke-linejoin="round"/>
+    <polygon points="52,12 66,15 74,26 72,36 62,40 54,28" fill="#efe5da" stroke="#efe5da" stroke-width="0.55" stroke-linejoin="round"/>
+    <polygon points="32,38 46,40 50,62 38,58 34,50" fill="#169cb8" stroke="#169cb8" stroke-width="0.55" stroke-linejoin="round"/>
+    <polygon points="46,40 56,40 68,38 66,52 62,58 50,62" fill="#178aa2" stroke="#178aa2" stroke-width="0.55" stroke-linejoin="round"/>
+    <polygon points="46,53 54,53 50,57" fill="#fffaf4" stroke="#fffaf4" stroke-width="0.55" stroke-linejoin="round"/>
+    <circle cx="40" cy="45" r="2.77" fill="#1c1b18"/>
+    <circle cx="59" cy="45" r="2.77" fill="#1c1b18"/>
+  </g>
+  </svg>
+  <polygon points="87,6 95,14 87,22 79,14" fill="#fa5615" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="87" cy="14" r="2.0" fill="#ffffff"/>
+</svg>
