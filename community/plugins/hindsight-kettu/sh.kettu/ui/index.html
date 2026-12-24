@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hindsight Atlas</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="app" class="shell">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <h1 id="brand-title">Hindsight</h1>
+          </div>
+          <label class="bank-picker" aria-label="Memory bank">
+            <span id="bank-label" class="field-caption">Bank</span>
+            <select id="bank-select"></select>
+          </label>
+        </div>
+
+        <nav class="mode-tabs" role="tablist" aria-label="Workspace views">
+          <button id="tab-nebula" class="tab-btn active" role="tab" aria-selected="true" data-tab="nebula">Nebula</button>
+          <button id="tab-models" class="tab-btn" role="tab" aria-selected="false" data-tab="models">Mental Models</button>
+          <button id="tab-reflect" class="tab-btn" role="tab" aria-selected="false" data-tab="reflect">Reflect</button>
+        </nav>
+
+        <div class="topbar-right">
+          <span id="status-pill" class="status-pill">Loading…</span>
+          <button id="btn-refresh" class="icon-btn" type="button" title="Refresh">↻</button>
+        </div>
+      </header>
+
+      <div id="banner" class="banner hidden" role="status">
+        <span id="banner-text"></span>
+        <button id="banner-retry" class="btn-secondary hidden" type="button">Retry</button>
+      </div>
+
+      <!-- TAB 1: NEBULA GRAPH -->
+      <section id="panel-nebula" class="panel active" role="tabpanel">
+        <div class="nebula-toolbar">
+          <div class="seg-group" role="group" aria-label="Graph mode">
+            <button id="mode-memory" class="seg-btn active" type="button" data-graph-mode="memory">Memories</button>
+            <button id="mode-entity" class="seg-btn" type="button" data-graph-mode="entity">Entities</button>
+          </div>
+
+          <div id="type-filters" class="pill-group" role="group" aria-label="Fact type">
+            <button class="pill-btn active" type="button" data-fact-type="world">
+              <span class="swatch swatch-world"></span><span data-i18n="typeWorld">World</span>
+            </button>
+            <button class="pill-btn" type="button" data-fact-type="experience">
+              <span class="swatch swatch-exp"></span><span data-i18n="typeExperience">Experience</span>
+            </button>
+            <button class="pill-btn" type="button" data-fact-type="observation">
+              <span class="swatch swatch-obs"></span><span data-i18n="typeObservation">Observation</span>
+            </button>
+            <button class="pill-btn" type="button" data-fact-type="">All</button>
+          </div>
+
+          <form id="graph-search-form" class="search-box">
+            <input id="graph-search-input" type="search" placeholder="Filter nodes…" maxlength="160" />
+            <button id="graph-search-btn" class="btn-secondary" type="submit">Filter</button>
+          </form>
+
+          <div class="nebula-meta">
+            <span id="graph-counter" class="mono-stat">0 nodes · 0 links</span>
+            <div class="zoom-controls">
+              <button id="toggle-motion" class="icon-btn small" type="button" title="Pause / Play motion" aria-label="Pause or play motion">⏸</button>
+              <button id="zoom-out" class="icon-btn small" type="button" aria-label="Zoom out">−</button>
+              <button id="zoom-fit" class="icon-btn small" type="button" aria-label="Reset view">◎</button>
+              <button id="zoom-in" class="icon-btn small" type="button" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="nebula-workspace">
+          <div class="canvas-stage" id="canvas-stage">
+            <canvas id="nebula-canvas" tabindex="0" aria-label="Interactive memory nebula graph"></canvas>
+            <div id="canvas-empty" class="canvas-overlay hidden">
+              <div class="empty-card">
+                <h2 id="canvas-empty-title">No memories in view</h2>
+                <p id="canvas-empty-desc">Save memories via Kettu or adjust the active bank and filters.</p>
+              </div>
+            </div>
+            <div id="hover-tooltip" class="hover-tooltip hidden"></div>
+          </div>
+
+          <aside id="inspector" class="inspector hidden" aria-label="Node inspector">
+            <div class="inspector-head">
+              <div class="inspector-badges">
+                <span id="inspector-kind" class="kind-badge">world</span>
+                <span id="inspector-date" class="mono-stat"></span>
+              </div>
+              <button id="inspector-close" class="icon-btn small" type="button" aria-label="Close">✕</button>
+            </div>
+            <div class="inspector-body">
+              <h2 id="inspector-title" class="inspector-title"></h2>
+              <p id="inspector-text" class="inspector-text"></p>
+
+              <div id="inspector-meta-block" class="meta-block hidden">
+                <h3 id="inspector-meta-heading">Metadata</h3>
+                <dl id="inspector-meta-list" class="meta-dl"></dl>
+              </div>
+
+              <div id="inspector-tags-block" class="meta-block hidden">
+                <h3 id="inspector-tags-heading">Tags & Entities</h3>
+                <div id="inspector-tags" class="chip-list"></div>
+              </div>
+
+              <div id="inspector-neighbors-block" class="meta-block hidden">
+                <h3 id="inspector-neighbors-heading">Connected Stars</h3>
+                <div id="inspector-neighbors" class="neighbor-list"></div>
+              </div>
+            </div>
+            <div class="inspector-foot">
+              <button id="inspector-reflect" class="btn-primary" type="button">Reflect on this</button>
+              <button id="inspector-invalidate" class="btn-danger hidden" type="button">Invalidate</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 2: MENTAL MODELS -->
+      <section id="panel-models" class="panel" role="tabpanel">
+        <div class="models-layout">
+          <aside class="models-sidebar">
+            <div class="models-sidebar-head">
+              <input id="models-filter" type="search" placeholder="Filter mental models…" />
+              <button id="btn-new-model" class="btn-primary" type="button">+ New</button>
+            </div>
+            <div id="models-list" class="models-list"></div>
+          </aside>
+
+          <main class="models-detail" id="models-detail">
+            <div id="model-empty" class="empty-card centered">
+              <h2 id="model-empty-title">Mental Models</h2>
+              <p id="model-empty-desc">Pinned reflections synthesize evolving knowledge automatically across your memory bank.</p>
+              <button id="btn-new-model-empty" class="btn-primary" type="button">Create Mental Model</button>
+            </div>
+
+            <article id="model-article" class="model-article hidden">
+              <header class="model-article-head">
+                <div>
+                  <h2 id="model-name"></h2>
+                  <div class="model-subrow">
+                    <span id="model-status-badge" class="kind-badge">Up to date</span>
+                    <span id="model-refreshed" class="mono-stat"></span>
+                  </div>
+                </div>
+                <div class="model-actions">
+                  <button id="btn-model-refresh" class="btn-secondary" type="button">Refresh</button>
+                  <button id="btn-model-edit" class="btn-secondary" type="button">Edit</button>
+                  <button id="btn-model-delete" class="btn-danger" type="button">Delete</button>
+                </div>
+              </header>
+
+              <div class="query-box">
+                <span id="model-query-label" class="field-caption">Source Query</span>
+                <p id="model-query-text"></p>
+              </div>
+
+              <div id="model-tags" class="chip-list"></div>
+              <div id="model-content" class="markdown-body"></div>
+            </article>
+          </main>
+        </div>
+      </section>
+
+      <!-- TAB 3: REFLECT STUDIO -->
+      <section id="panel-reflect" class="panel" role="tabpanel">
+        <div class="reflect-layout">
+          <form id="reflect-form" class="reflect-composer">
+            <div class="reflect-composer-head">
+              <h2 id="reflect-heading">Cross-Memory Reflection</h2>
+              <p id="reflect-desc">Synthesize grounded answers from observations, facts, and mental models in the selected bank.</p>
+            </div>
+            <textarea
+              id="reflect-query"
+              rows="3"
+              maxlength="2000"
+              placeholder="Ask a synthesis question across your memories…"
+              required
+            ></textarea>
+            <div class="reflect-controls">
+              <label class="inline-field">
+                <span id="reflect-budget-label" class="field-caption">Budget</span>
+                <select id="reflect-budget">
+                  <option value="low">Low</option>
+                  <option value="mid" selected>Mid</option>
+                  <option value="high">High</option>
+                </select>
+              </label>
+              <label class="inline-field grow">
+                <span id="reflect-tags-label" class="field-caption">Tags</span>
+                <input id="reflect-tags" type="text" placeholder="Optional comma-separated tags (e.g. project:app)" />
+              </label>
+              <button id="reflect-submit" class="btn-primary" type="submit">Run Reflect</button>
+            </div>
+          </form>
+
+          <div id="reflect-output" class="reflect-output">
+            <div id="reflect-placeholder" class="empty-card centered">
+              <h3 id="reflect-empty-title">Ready to synthesize</h3>
+              <p id="reflect-empty-desc">Ask how decisions evolved, summarize project architecture, or compare past experiences.</p>
+            </div>
+            <article id="reflect-result" class="reflect-result hidden">
+              <div class="reflect-result-meta">
+                <span id="reflect-meta-badge" class="kind-badge"></span>
+                <span id="reflect-meta-usage" class="mono-stat"></span>
+              </div>
+              <div id="reflect-markdown" class="markdown-body"></div>
+              <details id="reflect-evidence" class="evidence-box hidden">
+                <summary id="reflect-evidence-summary">Supporting memories</summary>
+                <div id="reflect-evidence-list" class="evidence-list"></div>
+              </details>
+            </article>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Modal Dialog: Create / Edit Mental Model -->
+    <dialog id="model-dialog" class="modal">
+      <form id="model-form" method="dialog" class="modal-form">
+        <header class="modal-head">
+          <h2 id="model-dialog-title">New Mental Model</h2>
+          <button id="model-dialog-close" class="icon-btn small" type="button" aria-label="Close">✕</button>
+        </header>
+        <div class="modal-body">
+          <label class="form-field">
+            <span id="dlg-name-label">Name</span>
+            <input id="dlg-model-name" type="text" maxlength="120" required />
+          </label>
+          <label class="form-field">
+            <span id="dlg-query-label">Source Query</span>
+            <textarea id="dlg-model-query" rows="3" maxlength="1000" required></textarea>
+          </label>
+          <label class="form-field">
+            <span id="dlg-tags-label">Tags (comma-separated, optional)</span>
+            <input id="dlg-model-tags" type="text" placeholder="e.g. architecture, preferences" />
+          </label>
+          <label class="checkbox-field">
+            <input id="dlg-model-auto" type="checkbox" />
+            <span id="dlg-auto-label">Auto-refresh after consolidation</span>
+          </label>
+        </div>
+        <footer class="modal-foot">
+          <button id="model-dialog-cancel" class="btn-secondary" type="button">Cancel</button>
+          <button id="model-dialog-save" class="btn-primary" type="submit">Save</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- Modal Dialog: Confirm Destructive Action -->
+    <dialog id="confirm-dialog" class="modal modal-compact">
+      <div class="modal-form">
+        <header class="modal-head">
+          <h2 id="confirm-title">Confirm</h2>
+        </header>
+        <div class="modal-body">
+          <p id="confirm-message"></p>
+        </div>
+        <footer class="modal-foot">
+          <button id="confirm-cancel" class="btn-secondary" type="button">Cancel</button>
+          <button id="confirm-ok" class="btn-danger" type="button">Confirm</button>
+        </footer>
+      </div>
+    </dialog>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

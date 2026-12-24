@@ -117,6 +117,12 @@
       "files": "9d484ea4535c5c9e7cdb2d09f807e9dd5d3f389eb2a8432eef422889b97cd15d",
       "updatedAt": "2026-12-17T15:48:05Z"
     },
+    "community/themes/aurora-glass": {
+      "id": "r5axanj6fq",
+      "version": "1.1.0",
+      "files": "9e4583936672bb58f2d227cf7a3521b256c998f6a7c70d591678f8768f178f6c",
+      "updatedAt": "2026-12-24T11:26:22Z"
+    },
     "community/themes/bauhaus": {
       "id": "2d22smiyff",
       "version": "2.0.0",
@@ -129,11 +135,29 @@
       "files": "47605023e7ccda0693d72e59c886d30678c58f065c574462d32cf898917fb085",
       "updatedAt": "2026-12-17T15:48:05Z"
     },
+    "community/themes/composer-aura-studio": {
+      "id": "5mtti2l77l",
+      "version": "0.1.3",
+      "files": "77ee78cf959ce6164fdf828ab83cc21d90c221b7b0791f4422c2431a78e0f50c",
+      "updatedAt": "2026-12-24T11:26:22Z"
+    },
+    "community/themes/dynasty": {
+      "id": "mpqw2huv3y",
+      "version": "0.21.3",
+      "files": "5c311833892edfa5e912052cc585b8b0abdf758fe1d79eefb26fbc7a1e6caf68",
+      "updatedAt": "2026-12-24T11:26:22Z"
+    },
     "community/themes/glacier-cyan": {
       "id": "tcafnsjkrv",
       "version": "1.0.0",
       "files": "db7a256933fb2daf3cc45b820a59fc39894199b18a0c422bcae8b59960550d8e",
       "updatedAt": "2026-12-17T15:48:05Z"
+    },
+    "community/themes/heshe": {
+      "id": "uqbahp6obj",
+      "version": "0.3.2",
+      "files": "d111570e67de51f2250f96a3ed2993e4f2a6269e35b3ca687b92e53e85750587",
+      "updatedAt": "2026-12-24T11:26:22Z"
     },
     "community/themes/ink-paper": {
       "id": "gvg2trupbk",
@@ -158,6 +182,12 @@
       "version": "2.0.0",
       "files": "2a37ba49a56ebb3549533eee1f1d39bda0ba5d376034f0f344493d245257d662",
       "updatedAt": "2026-12-17T15:48:05Z"
+    },
+    "community/themes/neon-snow": {
+      "id": "khzmqlh2ea",
+      "version": "1.8.2",
+      "files": "961cc7f69cd03c125b0bfe6efc30001f11c177191848d6ffecd54880d7fdf007",
+      "updatedAt": "2026-12-24T11:26:22Z"
     },
     "community/themes/shi-huang": {
       "id": "6l6sydjzud",
@@ -188,6 +218,12 @@
       "version": "2.0.0",
       "files": "b3a61305f11fefd242e802494d702dc215043c328095855d3fc09456d359616a",
       "updatedAt": "2026-12-17T15:48:05Z"
+    },
+    "community/themes/termpane": {
+      "id": "qxt6ajhmea",
+      "version": "1.0.0",
+      "files": "549f3422eec362ad8b4f78c7e37046930e8591a6dd4bcf3f9efc4706335307b1",
+      "updatedAt": "2026-12-24T11:26:22Z"
     },
     "community/themes/vesper": {
       "id": "u22pfebjvf",

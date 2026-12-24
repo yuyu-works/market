@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="120" viewBox="0 0 260 120">
+  <defs>
+    <radialGradient id="sdHaloLight" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#848ee0" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#848ee0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sdHaloDark" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#b8c4ff" stop-opacity="0.54"/>
+      <stop offset="100%" stop-color="#b8c4ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="14" cy="72" r="1.8" fill="#eef2ff" opacity="0.74"/>
+  <circle cx="56" cy="44" r="1.4" fill="#eef2ff" opacity="0.66"/>
+  <circle cx="88" cy="22" r="2" fill="#eef2ff" opacity="0.78"/>
+  <circle cx="138" cy="102" r="1.6" fill="#eef2ff" opacity="0.7"/>
+  <circle cx="144" cy="52" r="1.3" fill="#eef2ff" opacity="0.64"/>
+  <circle cx="216" cy="20" r="1.9" fill="#eef2ff" opacity="0.76"/>
+  <circle cx="246" cy="46" r="1.5" fill="#eef2ff" opacity="0.68"/>
+  <circle cx="176" cy="106" r="1.7" fill="#eef2ff" opacity="0.72"/>
+  <g opacity="0.92">
+    <circle cx="32.0" cy="24.0" r="6.7" fill="url(#sdHaloDark)"/>
+    <path d="M 32.0 18.2 Q 33.0 23.0 37.8 24.0 Q 33.0 25.0 32.0 29.8 Q 31.0 25.0 26.2 24.0 Q 31.0 23.0 32.0 18.2 Z" fill="#dce4ff"/>
+  </g>
+  <g opacity="0.86">
+    <circle cx="108.0" cy="76.0" r="5.5" fill="url(#sdHaloDark)"/>
+    <path d="M 108.0 71.2 Q 108.9 75.1 112.8 76.0 Q 108.9 76.9 108.0 80.8 Q 107.1 76.9 103.2 76.0 Q 107.1 75.1 108.0 71.2 Z" fill="#b4c0ff"/>
+  </g>
+  <g opacity="0.94">
+    <circle cx="172.0" cy="26.0" r="6.9" fill="url(#sdHaloDark)"/>
+    <path d="M 172.0 20.0 Q 173.1 24.9 178.0 26.0 Q 173.1 27.1 172.0 32.0 Q 170.9 27.1 166.0 26.0 Q 170.9 24.9 172.0 20.0 Z" fill="#dce4ff"/>
+  </g>
+  <g opacity="0.88">
+    <circle cx="232.0" cy="82.0" r="5.8" fill="url(#sdHaloDark)"/>
+    <path d="M 232.0 77.0 Q 232.9 81.1 237.0 82.0 Q 232.9 82.9 232.0 87.0 Q 231.1 82.9 227.0 82.0 Q 231.1 81.1 232.0 77.0 Z" fill="#b4c0ff"/>
+  </g>
+  <g opacity="0.82">
+    <circle cx="66.0" cy="102.0" r="4.8" fill="url(#sdHaloDark)"/>
+    <path d="M 66.0 97.8 Q 66.8 101.2 70.2 102.0 Q 66.8 102.8 66.0 106.2 Q 65.2 102.8 61.8 102.0 Q 65.2 101.2 66.0 97.8 Z" fill="#b4c0ff"/>
+  </g>
+  <g opacity="0.84">
+    <circle cx="198.0" cy="54.0" r="5.1" fill="url(#sdHaloDark)"/>
+    <path d="M 198.0 49.6 Q 198.8 53.2 202.4 54.0 Q 198.8 54.8 198.0 58.4 Q 197.2 54.8 193.6 54.0 Q 197.2 53.2 198.0 49.6 Z" fill="#dce4ff"/>
+  </g>
+</svg>

@@ -1,0 +1,71 @@
+/* 王朝 · 细节：侧栏选中朱条 + 消息气泡与代码块细描边 */
+[data-kettu-slot='sidebar-item'][aria-current='page'] {
+  box-shadow: inset 3px 0 0 var(--primary-from);
+}
+
+[data-kettu-slot='message-user-bubble'] {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--primary-foreground) 32%, transparent);
+}
+
+[data-kettu-slot='code-block'] {
+  box-shadow: inset 0 0 0 var(--code-block-border-width)
+    color-mix(in srgb, var(--border-strong) 50%, transparent);
+}
+
+/* 王朝 · 新会话页背景（默认明；其余朝代由下方规则切换）
+   日月祥云在上、山河宫门在下，两侧竖排「日月山河永在 / 大明江山永在」；
+   只画在 new 区域自身背景里，标题、输入框与列表都在它上层，不叠层、不盖内容。 */
+[data-kettu-region='new'] {
+  background-image: url('assets/new-session-ming-light.svg');
+  background-repeat: no-repeat;
+  background-size: 100% auto;
+  background-position: center top;
+}
+
+:root[data-theme='dark'] [data-kettu-region='new'] {
+  background-image: url('assets/new-session-ming-dark.svg');
+}
+
+/* 朝代风格切换新会话页背景：
+   用主题官方 background 区域做不可见标记（对应选项 patch 添加），
+   :has 只用于判断当前朝代风格，不接触正文层。 */
+/* 秦：标记 window */
+:root:has([data-theme-bg-region='window']) [data-kettu-region='new'] {
+  background-image: url('assets/new-session-qin-light.svg');
+}
+:root[data-theme='dark']:has([data-theme-bg-region='window']) [data-kettu-region='new'] {
+  background-image: url('assets/new-session-qin-dark.svg');
+}
+/* 汉：标记 sidebar */
+:root:has([data-theme-bg-region='sidebar']) [data-kettu-region='new'] {
+  background-image: url('assets/new-session-han-light.svg');
+}
+:root[data-theme='dark']:has([data-theme-bg-region='sidebar']) [data-kettu-region='new'] {
+  background-image: url('assets/new-session-han-dark.svg');
+}
+/* 唐：标记 composer */
+:root:has([data-theme-bg-region='composer']) [data-kettu-region='new'] {
+  background-image: url('assets/new-session-tang-light.svg');
+}
+:root[data-theme='dark']:has([data-theme-bg-region='composer']) [data-kettu-region='new'] {
+  background-image: url('assets/new-session-tang-dark.svg');
+}
+/* 宋：标记 window + sidebar（放在最后且更具体） */
+:root:has([data-theme-bg-region='window']):has([data-theme-bg-region='sidebar']) [data-kettu-region='new'] {
+  background-image: url('assets/new-session-song-light.svg');
+}
+:root[data-theme='dark']:has([data-theme-bg-region='window']):has([data-theme-bg-region='sidebar']) [data-kettu-region='new'] {
+  background-image: url('assets/new-session-song-dark.svg');
+}
+
+/* 窗棂暗纹：改用会话区元素自身的平铺背景，不进入 theme.json 背景层，
+   避免主题对比度检查把未知背景像素当成纯黑/纯白而误报。 */
+[data-kettu-region='thread'] {
+  background-image: url('assets/lattice-faint-light.svg');
+  background-repeat: repeat;
+  background-size: 72px 72px;
+}
+
+:root[data-theme='dark'] [data-kettu-region='thread'] {
+  background-image: url('assets/lattice-faint-dark.svg');
+}

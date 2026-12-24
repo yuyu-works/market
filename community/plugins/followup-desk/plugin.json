@@ -1,0 +1,212 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "followup-desk",
+  "displayName": "待办跟进台",
+  "version": "0.4.0",
+  "description": "智能体和 Bot 写入待办，按日期和优先级跟进。",
+  "author": {
+    "name": "junyi"
+  },
+  "license": "MIT",
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "category": "productivity",
+      "title": {
+        "zh-CN": "待办跟进台",
+        "en": "待办跟进台"
+      },
+      "description": {
+        "zh-CN": "智能体和 Bot 写入待办，按日期和优先级跟进。",
+        "en": "Follow-ups from your agents and Bots, by date and priority"
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": [
+        "tools"
+      ],
+      "tools": [
+        {
+          "name": "list_followups",
+          "description": "Lists the follow-ups on the user's Follow-up desk panel with their ids, due dates, priority and state, and the names of the user's categories. Call it before save_followup, to update an entry instead of adding a second one for the same thing.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "category": {
+                "type": "string",
+                "description": "Only this category, by its name; all when left out."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "done",
+                  "all"
+                ],
+                "description": "open when left out."
+              },
+              "priority": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  "none"
+                ],
+                "description": "Only this priority; all when left out."
+              },
+              "sort": {
+                "type": "string",
+                "enum": [
+                  "due",
+                  "priority"
+                ],
+                "description": "due when left out: the earliest first. priority: the highest first."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "save_followup",
+          "description": "Adds a follow-up to the user's Follow-up desk panel, or changes the one with the given id. Without id, the same category, person and title always mean the same entry. With id, fields left out stay as they are, and an empty string clears category, person, due, note or source. It never reopens a finished entry. The source file stays the source of truth: save only what it says, and leave due out when no date was given.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The id from list_followups, to change that entry."
+              },
+              "title": {
+                "type": "string",
+                "description": "What has to be done, in one short line of at most 120 characters. Needed for a new entry."
+              },
+              "category": {
+                "type": "string",
+                "description": "One of the user's categories, by its name as list_followups gives it. Leave it out when none fits; only the user makes new ones."
+              },
+              "person": {
+                "type": "string",
+                "description": "Who it is about or who has to do it; several names with commas between them. At most 40 characters."
+              },
+              "due": {
+                "type": "string",
+                "description": "The due date as YYYY-MM-DD. Never guess one."
+              },
+              "note": {
+                "type": "string",
+                "description": "Context in a few sentences, at most 600 characters."
+              },
+              "source": {
+                "type": "string",
+                "description": "The file it comes from, as a path, at most 300 characters."
+              },
+              "priority": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  "none"
+                ],
+                "description": "Only when the user or the source says how urgent it is; leave it out otherwise. It never replaces what the user set unless they ask."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "complete_followup",
+          "description": "Marks a follow-up as done, or open again with done: false. Only when the user said so or a file shows it.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The id from list_followups."
+              },
+              "done": {
+                "type": "boolean",
+                "description": "true when left out."
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "views": [
+        {
+          "id": "desk",
+          "kind": "page",
+          "title": {
+            "en": "Follow-up desk",
+            "zh-CN": "待办跟进台"
+          },
+          "icon": "check",
+          "pane": true
+        },
+        {
+          "id": "item",
+          "kind": "detail",
+          "title": {
+            "en": "Follow-up",
+            "zh-CN": "待办详情"
+          },
+          "icon": "check"
+        },
+        {
+          "id": "edit",
+          "kind": "form",
+          "title": {
+            "en": "Edit follow-up",
+            "zh-CN": "编辑待办"
+          },
+          "icon": "check"
+        },
+        {
+          "id": "categories",
+          "kind": "list",
+          "title": {
+            "en": "Categories",
+            "zh-CN": "管理类别"
+          },
+          "icon": "tag"
+        },
+        {
+          "id": "category",
+          "kind": "form",
+          "title": {
+            "en": "Category",
+            "zh-CN": "类别"
+          },
+          "icon": "tag"
+        }
+      ],
+      "slots": [
+        {
+          "slot": "sidebar.page",
+          "id": "desk-page",
+          "view": "desk",
+          "title": {
+            "en": "Follow-up desk",
+            "zh-CN": "待办跟进台"
+          },
+          "icon": "check"
+        }
+      ],
+      "actions": [
+        {
+          "id": "open",
+          "title": {
+            "en": "Open Follow-up desk",
+            "zh-CN": "打开待办跟进台"
+          },
+          "icon": "check"
+        }
+      ]
+    }
+  }
+}

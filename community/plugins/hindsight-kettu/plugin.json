@@ -1,0 +1,448 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "hindsight-kettu",
+  "displayName": "hindsight-kettu",
+  "version": "0.1.2",
+  "description": "Hindsight memory backend, reflect tool, and nebula studio.",
+  "homepage": "https://github.com/LastNever/hindsight-kettu",
+  "repository": "https://github.com/LastNever/hindsight-kettu",
+  "author": {
+    "name": "LastNever",
+    "url": "https://github.com/LastNever"
+  },
+  "license": "MIT",
+  "keywords": [
+    "kettu",
+    "memory",
+    "hindsight",
+    "semantic-search",
+    "mental-models",
+    "knowledge-graph",
+    "self-hosted"
+  ],
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "category": "productivity",
+      "kettu": ">=0.1.98 || 0.0.0",
+      "title": {
+        "en": "hindsight-kettu",
+        "zh-CN": "hindsight-kettu"
+      },
+      "description": {
+        "en": "Hindsight memory backend, reflect tool, and nebula studio.",
+        "zh-CN": "接入 Hindsight 记忆、反思工具与记忆星云工作台。"
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": [
+        "network.custom",
+        "tools"
+      ],
+      "settings": [
+        {
+          "type": "section",
+          "title": {
+            "en": "Connection",
+            "zh-CN": "服务连接"
+          },
+          "description": {
+            "en": "All requests are sent only to the Hindsight server URL you enter below.",
+            "zh-CN": "所有请求仅发往你在下方显式填写的 Hindsight 服务地址。"
+          }
+        },
+        {
+          "key": "endpoint",
+          "type": "url",
+          "required": true,
+          "default": "https://api.hindsight.ai",
+          "title": {
+            "en": "Hindsight Endpoint URL",
+            "zh-CN": "Hindsight 服务地址"
+          },
+          "description": {
+            "en": "Base URL of your Hindsight API server. Defaults to Hindsight Cloud (https://api.hindsight.ai); enter your own http(s):// URL (including any sub-path like /server) for a self-hosted instance.",
+            "zh-CN": "Hindsight API 服务根地址。默认为 Hindsight Cloud（https://api.hindsight.ai）；自建实例请填写完整 http(s):// 地址（支持带路径前缀如 /server）。"
+          }
+        },
+        {
+          "key": "apiKey",
+          "type": "secret",
+          "required": false,
+          "title": {
+            "en": "API Key / Bearer Token",
+            "zh-CN": "API 密钥（Bearer Token）"
+          },
+          "description": {
+            "en": "Required for Hindsight Cloud (api.hindsight.ai); optional for unauthenticated self-hosted instances. Stored encrypted in your system keychain.",
+            "zh-CN": "使用 Hindsight Cloud 时必填；无鉴权自建实例可留空。通过系统钥匙串加密保存。"
+          }
+        },
+        {
+          "type": "section",
+          "title": {
+            "en": "Bank & Scope Mapping",
+            "zh-CN": "记忆库与作用域映射"
+          }
+        },
+        {
+          "key": "bankStrategy",
+          "type": "select",
+          "default": "single_bank_tagged",
+          "title": {
+            "en": "Bank isolation strategy",
+            "zh-CN": "Bank 隔离策略"
+          },
+          "description": {
+            "en": "Single Bank + Tags shares one bank across tools (Hermes, Claude Code, Codex, Kettu) and isolates layers with tags. Separate Bank creates distinct bank IDs per layer/project.",
+            "zh-CN": "「单 Bank + 标签」适合跨工具共享已有 default 记忆库并按标签隔离层级；「按作用域分 Bank」为不同项目/Bot 使用独立 Bank。"
+          },
+          "options": [
+            {
+              "value": "single_bank_tagged",
+              "title": {
+                "en": "Single Bank + Scope Tags (recommended)",
+                "zh-CN": "单 Bank + 作用域标签（推荐）"
+              }
+            },
+            {
+              "value": "per_scope_bank",
+              "title": {
+                "en": "Separate Bank per Scope",
+                "zh-CN": "按层 / 项目独立分 Bank"
+              }
+            }
+          ]
+        },
+        {
+          "key": "bankId",
+          "type": "string",
+          "required": true,
+          "default": "default",
+          "title": {
+            "en": "Primary Bank ID",
+            "zh-CN": "主 Bank ID"
+          },
+          "description": {
+            "en": "Main Hindsight bank_id used in Single Bank mode and for the global layer.",
+            "zh-CN": "单 Bank 模式与全局层使用的主记忆库 ID（默认为 default）。"
+          }
+        },
+        {
+          "key": "bankIdTemplate",
+          "type": "string",
+          "default": "kettu-{layer}-{scope}",
+          "title": {
+            "en": "Per-scope Bank ID template",
+            "zh-CN": "分 Bank 命名模板"
+          },
+          "description": {
+            "en": "Supports {layer}, {scope}, {projectKey}, and {botId} placeholders for project and bot layers.",
+            "zh-CN": "用于项目与 Bot 层的 Bank 命名模板，支持 {layer}、{scope}、{projectKey}、{botId} 占位符。"
+          },
+          "showWhen": {
+            "key": "bankStrategy",
+            "is": "per_scope_bank"
+          }
+        },
+        {
+          "key": "botTagMap",
+          "type": "string",
+          "default": "",
+          "title": {
+            "en": "Bot cross-agent tag mapping",
+            "zh-CN": "Bot 跨客户端标签映射"
+          },
+          "description": {
+            "en": "Optional comma-separated rules mapping a Kettu bot name or ID to shared external Hindsight tags (e.g. Assistant=hermes, bot-123=grok:ops). Supports multiple tags via '|'.",
+            "zh-CN": "可选。用逗号分隔将 Kettu 的 Bot 名称或 ID 映射到外部 Agent 的 Hindsight 标签（如 小助理=hermes, 运维=grok:ops），单个 Bot 映射多个标签可用 | 分隔。"
+          }
+        },
+        {
+          "type": "section",
+          "title": {
+            "en": "Recall & Session Context",
+            "zh-CN": "召回与开场上下文"
+          }
+        },
+        {
+          "key": "recallBudget",
+          "type": "select",
+          "default": "mid",
+          "title": {
+            "en": "Recall budget",
+            "zh-CN": "语义召回深度（Budget）"
+          },
+          "description": {
+            "en": "Controls how deeply Hindsight searches semantic, keyword, temporal, and graph paths.",
+            "zh-CN": "控制 Hindsight 多路检索（语义/关键词/时序/图遍历）的搜索深度。"
+          },
+          "options": [
+            {
+              "value": "low",
+              "title": {
+                "en": "Low (fastest)",
+                "zh-CN": "低（最快）"
+              }
+            },
+            {
+              "value": "mid",
+              "title": {
+                "en": "Mid (balanced, default)",
+                "zh-CN": "中（平衡，默认）"
+              }
+            },
+            {
+              "value": "high",
+              "title": {
+                "en": "High (deepest)",
+                "zh-CN": "高（最深）"
+              }
+            }
+          ]
+        },
+        {
+          "key": "recallTypes",
+          "type": "select",
+          "default": "all",
+          "title": {
+            "en": "Fact types for recall",
+            "zh-CN": "召回记忆类型"
+          },
+          "description": {
+            "en": "Choose whether recall returns all memory types, consolidated observations only, or raw world/experience facts.",
+            "zh-CN": "选择召回全部类型、仅归并后的高密度洞察（observation），或仅原始事实（world/experience）。"
+          },
+          "options": [
+            {
+              "value": "all",
+              "title": {
+                "en": "All types (observation, world, experience)",
+                "zh-CN": "全部类型（observation / world / experience）"
+              }
+            },
+            {
+              "value": "observation",
+              "title": {
+                "en": "Observations only (consolidated)",
+                "zh-CN": "仅归并洞察（observation）"
+              }
+            },
+            {
+              "value": "world,experience",
+              "title": {
+                "en": "Raw facts only (world, experience)",
+                "zh-CN": "仅原始事实（world / experience）"
+              }
+            }
+          ]
+        },
+        {
+          "key": "contextLimit",
+          "type": "select",
+          "default": "20",
+          "title": {
+            "en": "Session context limit",
+            "zh-CN": "会话开场注入上限"
+          },
+          "description": {
+            "en": "Maximum number of recent memories injected into a new session's starting context.",
+            "zh-CN": "新建会话时自动注入起始上下文的最近记忆条数上限。"
+          },
+          "options": [
+            {
+              "value": "10",
+              "title": {
+                "en": "10 memories",
+                "zh-CN": "10 条记忆"
+              }
+            },
+            {
+              "value": "20",
+              "title": {
+                "en": "20 memories (default)",
+                "zh-CN": "20 条记忆（默认）"
+              }
+            },
+            {
+              "value": "30",
+              "title": {
+                "en": "30 memories",
+                "zh-CN": "30 条记忆"
+              }
+            },
+            {
+              "value": "50",
+              "title": {
+                "en": "50 memories",
+                "zh-CN": "50 条记忆"
+              }
+            }
+          ]
+        },
+        {
+          "key": "recallMinScore",
+          "type": "string",
+          "default": "0.2",
+          "title": {
+            "en": "Minimum recall score (0–1)",
+            "zh-CN": "最低召回相关度阈值（0–1）"
+          },
+          "description": {
+            "en": "Filter out low-relevance semantic recall hits below this score when scores are returned. Set to 0 to disable filtering.",
+            "zh-CN": "当服务端返回相关度分数时过滤低于该阈值的噪音结果；设为 0 则不过滤。"
+          }
+        }
+      ],
+      "memoryBackend": {
+        "id": "hindsight",
+        "title": {
+          "en": "Hindsight",
+          "zh-CN": "Hindsight 记忆"
+        },
+        "description": {
+          "en": "Semantic & graph-based long-term memory powered by Hindsight Cloud or a self-hosted Hindsight server.",
+          "zh-CN": "基于 Hindsight Cloud 或自建 Hindsight 服务的语义与图谱长期记忆后端。"
+        },
+        "layers": [
+          "global",
+          "project",
+          "bot"
+        ],
+        "capabilities": {
+          "semanticSearch": true,
+          "write": true,
+          "update": true,
+          "delete": true,
+          "sessionContext": true
+        }
+      },
+      "tools": [
+        {
+          "name": "reflect",
+          "description": "Synthesize cross-memory analysis and grounded conclusions from Hindsight by reasoning over observations, world facts, experiences, and mental models.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "description": "The question or topic to synthesize across stored Hindsight memories."
+              },
+              "budget": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "mid",
+                  "high"
+                ],
+                "description": "Reasoning depth budget: low (fastest), mid (balanced), or high (deepest)."
+              },
+              "bank_id": {
+                "type": "string",
+                "description": "Optional Hindsight bank ID override (defaults to the configured Primary Bank ID)."
+              },
+              "tags": {
+                "type": "string",
+                "description": "Optional comma-separated scope tags to filter memory retrieval (e.g. 'project:my-app')."
+              },
+              "include_facts": {
+                "type": "boolean",
+                "description": "Whether to include the supporting memory facts used as evidence."
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "views": [
+        {
+          "id": "status",
+          "kind": "detail",
+          "title": {
+            "en": "hindsight-kettu",
+            "zh-CN": "hindsight-kettu 状态"
+          },
+          "description": {
+            "en": "Inspect Hindsight endpoint, bank strategy, and test API connectivity.",
+            "zh-CN": "查看 Hindsight 服务地址、Bank 策略并测试连通性。"
+          },
+          "icon": "database",
+          "page": true
+        },
+        {
+          "id": "nebula",
+          "kind": "custom",
+          "title": {
+            "en": "Hindsight Atlas",
+            "zh-CN": "Hindsight 记忆星云"
+          },
+          "description": {
+            "en": "Interactive memory nebula graph, mental models studio, and cross-memory reflection console.",
+            "zh-CN": "交互式记忆星云图、心智模型工作台与跨记忆反思台。"
+          },
+          "icon": "sparkles",
+          "entry": "./sh.kettu/ui/index.html",
+          "fallback": "overview"
+        },
+        {
+          "id": "overview",
+          "kind": "page",
+          "title": {
+            "en": "Hindsight Overview",
+            "zh-CN": "Hindsight 记忆概览"
+          },
+          "description": {
+            "en": "Fallback summary of Hindsight bank statistics, mental models, and recent memories.",
+            "zh-CN": "Hindsight 记忆库统计、心智模型与近期记忆概览（降级视图）。"
+          },
+          "icon": "database"
+        }
+      ],
+      "slots": [
+        {
+          "slot": "sidebar.page",
+          "id": "hindsight-atlas",
+          "title": {
+            "en": "Hindsight",
+            "zh-CN": "Hindsight 记忆"
+          },
+          "description": {
+            "en": "Explore your Hindsight memory nebula graph, mental models, and reflection console.",
+            "zh-CN": "浏览 Hindsight 记忆星云图、心智模型与跨记忆反思台。"
+          },
+          "icon": "sparkles",
+          "view": "nebula"
+        }
+      ],
+      "actions": [
+        {
+          "id": "test",
+          "title": {
+            "en": "Test Hindsight connection",
+            "zh-CN": "测试 Hindsight 连接"
+          },
+          "description": {
+            "en": "Probe the configured Hindsight API server and verify bank access.",
+            "zh-CN": "检测已配置的 Hindsight API 服务连通性与 Bank 访问状态。"
+          },
+          "icon": "check"
+        },
+        {
+          "id": "open-atlas",
+          "title": {
+            "en": "Open Hindsight Atlas",
+            "zh-CN": "打开 Hindsight 记忆星云"
+          },
+          "description": {
+            "en": "Open the Hindsight memory nebula graph and mental models studio.",
+            "zh-CN": "打开 Hindsight 记忆星云图与心智模型工作台。"
+          },
+          "icon": "sparkles"
+        }
+      ]
+    }
+  }
+}

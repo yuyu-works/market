@@ -1,0 +1,144 @@
+{
+  "kettuTheme": 2,
+  "name": "Neon Snow",
+  "author": "LiangDongXing-cn",
+  "version": "1.8.2",
+  "license": "MIT",
+  "description": "Composer glow, prediction light, snow pile, optical backdrop",
+  "locales": {
+    "zh-CN": {
+      "name": "霓虹飘雪",
+      "description": "输入框流光、预测光束、飘雪与顶部积雪，以及 AI 思考时从会话底部升起的动态光学背景。"
+    }
+  },
+  "tokens": {
+    "composer-radius": 18
+  },
+  "options": [
+    {
+      "id": "composer-radius",
+      "type": "range",
+      "label": { "en": "Composer corner radius", "zh-CN": "输入框圆角" },
+      "description": { "en": "Corner radius of the composer box and its glow ring.", "zh-CN": "输入框及其流光环的圆角大小。" },
+      "default": 18,
+      "min": 0,
+      "max": 32,
+      "step": 1,
+      "unit": "px",
+      "target": "tokens.composer-radius"
+    },
+    {
+      "id": "theme-color",
+      "type": "choice",
+      "label": { "en": "Theme color", "zh-CN": "主题颜色" },
+      "description": { "en": "Accent used by the marquee ring, prediction beam and stardust. Sets the theme's accent (--send).", "zh-CN": "流光环、预测光束与星尘使用的颜色；会同时设置主题的强调色（--send）。" },
+      "default": "orange",
+      "choices": [
+        { "value": "orange", "label": { "en": "Fox orange (default)", "zh-CN": "狐狸橙（默认）" }, "swatch": "#f2581b" },
+        {
+          "value": "blue",
+          "label": { "en": "Control blue", "zh-CN": "控制蓝" },
+          "swatch": { "light": "#0060e2", "dark": "#3b82f6" },
+          "patch": {
+            "dark": { "colors": { "send": "#3b82f6" } },
+            "light": { "colors": { "send": "#0060e2" } }
+          }
+        },
+        {
+          "value": "violet",
+          "label": { "en": "Amethyst violet", "zh-CN": "紫水晶" },
+          "swatch": { "light": "#7b4ff0", "dark": "#8b5cf6" },
+          "patch": {
+            "dark": { "colors": { "send": "#8b5cf6" } },
+            "light": { "colors": { "send": "#7b4ff0" } }
+          }
+        },
+        {
+          "value": "emerald",
+          "label": { "en": "Emerald green", "zh-CN": "翡翠绿" },
+          "swatch": { "light": "#0f9d63", "dark": "#12a068" },
+          "patch": {
+            "dark": { "colors": { "send": "#12a068" } },
+            "light": { "colors": { "send": "#0f9d63" } }
+          }
+        },
+        {
+          "value": "gold",
+          "label": { "en": "Flowing gold", "zh-CN": "流金" },
+          "swatch": { "light": "#b7791f", "dark": "#b8862f" },
+          "patch": {
+            "dark": { "colors": { "send": "#b8862f" } },
+            "light": { "colors": { "send": "#b7791f" } }
+          }
+        }
+      ]
+    },
+    {
+      "id": "glow-enabled",
+      "type": "toggle",
+      "label": { "en": "Composer glow (marquee ring)", "zh-CN": "输入框流光" },
+      "description": { "en": "Theme-colored comet marquee ring around the composer while it has text.", "zh-CN": "输入框有文字时显示的旋转跑马灯边框与呼吸外晕。" },
+      "default": true,
+      "whenFalse": {
+        "backgrounds": {
+          "window": { "src": "assets/marker.png", "fit": "fill", "position": "center" }
+        }
+      }
+    },
+    {
+      "id": "prediction-enabled",
+      "type": "toggle",
+      "label": { "en": "Typing prediction light", "zh-CN": "打字预测光效" },
+      "description": { "en": "Searchlight beam, drifting stardust and glowing ghost suggestion on focus.", "zh-CN": "输入框聚焦时的前向光束、星尘与幽灵预测字流光。" },
+      "default": true,
+      "whenFalse": {
+        "backgrounds": {
+          "sidebar": { "src": "assets/marker.png", "fit": "fill", "position": "center" }
+        }
+      }
+    },
+    {
+      "id": "snow-enabled",
+      "type": "toggle",
+      "label": { "en": "Snowfall", "zh-CN": "下雪效果" },
+      "description": { "en": "Sparse falling snow above the composer and the snow pile on its top border.", "zh-CN": "输入框上方少量飘落的雪花，以及顶部边框的积雪堆积。" },
+      "default": true,
+      "whenFalse": {
+        "backgrounds": {
+          "thread": { "src": "assets/marker.png", "fit": "fill", "position": "center" }
+        }
+      }
+    },
+    {
+      "id": "snow-pile",
+      "type": "toggle",
+      "label": { "en": "Snow pile on top border", "zh-CN": "顶部积雪" },
+      "description": { "en": "Snow builds up on the composer's top border over time, independent of the input contents.", "zh-CN": "输入框上方飘落的雪花在顶部边框随时间逐渐堆积成雪堆，与输入框内容无关。" },
+      "default": true,
+      "whenFalse": {
+        "backgrounds": {
+          "composer": {
+            "src": "assets/marker.png",
+            "fit": "fill",
+            "position": "center",
+            "overlay": "#000000",
+            "overlayOpacity": 0.01
+          }
+        }
+      }
+    },
+    {
+      "id": "optical-bg",
+      "type": "toggle",
+      "label": { "en": "Dynamic optical background", "zh-CN": "动态光学背景" },
+      "description": { "en": "Theme-colored optical glow rising from the bottom of the session background, shown and animated only while the AI is thinking or writing.", "zh-CN": "会话背景底部向上流动的主题色光学光晕，仅在 AI 思考/回答期间淡入并播放动效。" },
+      "default": true,
+      "whenFalse": {
+        "backgrounds": {
+          "composer": { "src": "assets/marker.png", "fit": "tile", "position": "center" }
+        }
+      }
+    }
+  ],
+  "notice": "MIT License Copyright (c) 2026 LiangDongXing-cn Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. The effects follow antigravity-context-viewer (https://github.com/elvisc06/antigravity-context-viewer): MIT License Copyright (c) 2026 Antigravity Context Viewer Contributors Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+}

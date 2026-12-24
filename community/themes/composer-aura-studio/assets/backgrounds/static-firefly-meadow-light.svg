@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 132" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="fmMist" cx="92%" cy="88%" r="34%">
+      <stop offset="0%" stop-color="#7ec2ae" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#7ec2ae" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="fmGlow" cx="84%" cy="36%" r="22%">
+      <stop offset="0%" stop-color="#e6c05e" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#e6c05e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="132" fill="url(#fmMist)"/>
+  <rect width="800" height="132" fill="url(#fmGlow)"/>
+  <path d="M 18 132 Q 26 98 38 82" fill="none" stroke="#6aa692" stroke-width="1.35" stroke-linecap="round" opacity="0.32"/>
+  <path d="M 32 132 Q 30 104 18 90" fill="none" stroke="#6aa692" stroke-width="1.35" stroke-linecap="round" opacity="0.32"/>
+  <path d="M 54 132 Q 62 106 74 94" fill="none" stroke="#6aa692" stroke-width="1.35" stroke-linecap="round" opacity="0.32"/>
+  <path d="M 726 132 Q 716 96 698 80" fill="none" stroke="#6aa692" stroke-width="1.35" stroke-linecap="round" opacity="0.32"/>
+  <path d="M 748 132 Q 754 94 770 74" fill="none" stroke="#6aa692" stroke-width="1.35" stroke-linecap="round" opacity="0.32"/>
+  <path d="M 772 132 Q 764 102 746 88" fill="none" stroke="#6aa692" stroke-width="1.35" stroke-linecap="round" opacity="0.32"/>
+  <path d="M 786 132 Q 792 104 798 86" fill="none" stroke="#6aa692" stroke-width="1.35" stroke-linecap="round" opacity="0.32"/>
+</svg>

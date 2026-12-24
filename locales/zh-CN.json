@@ -103,6 +103,30 @@
     "title": "石霞",
     "description": "暮色霞紫的柔和双模式主题，灰粉低饱和，温柔护眼。"
   },
+  "community/themes/aurora-glass": {
+    "title": "极光玻璃",
+    "description": "流动的极光背景配磨砂玻璃界面，蓝、紫、青、橙四套强调色，玻璃模糊、圆角和密度都能调。"
+  },
+  "community/themes/dynasty": {
+    "title": "王朝",
+    "description": "秦、汉、唐、宋、明五种风格装在一个主题里，各有浅色和深色配色，新会话页配对应的书法背景。"
+  },
+  "community/themes/termpane": {
+    "title": "极客视界",
+    "description": "把界面变成铺满的终端窗格：四套荧光配色，背景有代码雨，可以换成静止的，也可以关掉。"
+  },
+  "community/themes/heshe": {
+    "title": "合社",
+    "description": "宋韵中国风：八种传统色和十一套节气色，宣纸、瓷釉、墨印三种材质，山水背景的浓淡可以调。"
+  },
+  "community/themes/composer-aura-studio": {
+    "title": "灵框 · 输入框美化",
+    "description": "只装点底部输入框，其余界面保持原貌。六套场景、边框流光和三只像素小宠，每一层都能单独换。"
+  },
+  "community/themes/neon-snow": {
+    "title": "霓虹飘雪",
+    "description": "输入框有流光、飘雪和积雪，AI 回答时会话底部升起光晕，每种效果都能单独关掉，颜色有五种。"
+  },
   "themes/packages/tidal-drift": {
     "title": "潮汐",
     "description": "青瓷蓝与深港水色，对话底部有缓缓起伏的潮线，可换珊瑚色强调。"

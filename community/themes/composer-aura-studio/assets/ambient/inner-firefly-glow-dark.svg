@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 150" width="280" height="150">
+  <defs>
+    <radialGradient id="fg-dark-near">
+      <stop offset="0%" stop-color="#f6d25a" stop-opacity="0.92"/>
+      <stop offset="48%" stop-color="#f6d25a" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#f6d25a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="46" cy="36" r="12" fill="url(#fg-dark-near)" opacity="0.62"/><circle cx="46" cy="36" r="2.6" fill="#fff7c4" opacity="0.9"/>
+  <circle cx="148" cy="28" r="10" fill="url(#fg-dark-near)" opacity="0.62"/><circle cx="148" cy="28" r="2.2" fill="#fff7c4" opacity="0.9"/>
+  <circle cx="238" cy="56" r="13" fill="url(#fg-dark-near)" opacity="0.62"/><circle cx="238" cy="56" r="2.9" fill="#fff7c4" opacity="0.9"/>
+  <circle cx="96" cy="114" r="11" fill="url(#fg-dark-near)" opacity="0.62"/><circle cx="96" cy="114" r="2.4" fill="#fff7c4" opacity="0.9"/>
+  <circle cx="198" cy="112" r="10.5" fill="url(#fg-dark-near)" opacity="0.62"/><circle cx="198" cy="112" r="2.3" fill="#fff7c4" opacity="0.9"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 150" width="280" height="150">
+  <defs>
+    <radialGradient id="fg-light-far">
+      <stop offset="0%" stop-color="#eab034" stop-opacity="0.92"/>
+      <stop offset="48%" stop-color="#eab034" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#eab034" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="102" cy="34" r="8.5" fill="url(#fg-light-far)" opacity="0.28"/><circle cx="102" cy="34" r="1.9" fill="#d68c14" opacity="0.44"/>
+  <circle cx="228" cy="96" r="8" fill="url(#fg-light-far)" opacity="0.28"/><circle cx="228" cy="96" r="1.8" fill="#d68c14" opacity="0.44"/>
+</svg>

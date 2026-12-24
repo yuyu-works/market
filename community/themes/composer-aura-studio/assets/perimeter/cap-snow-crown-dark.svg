@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 32" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="snowBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b4dafb" stop-opacity="0.56"/>
+      <stop offset="100%" stop-color="#78b0e6" stop-opacity="0.56"/>
+    </linearGradient>
+    <linearGradient id="snowMain" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7fbff" stop-opacity="0.99"/>
+      <stop offset="52%" stop-color="#cfe6fd" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#98c8f4" stop-opacity="0.96"/>
+    </linearGradient>
+    <linearGradient id="snowShadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c629e" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#2c629e" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M 10 19.0 L 830 19.0 L 830 24.5 L 10 24.5 Z" fill="url(#snowShadow)"/>
+  <path d="M 12 20.0 C 34 11.8, 68 7.2, 108 9.0 C 148 10.6, 184 5.2, 234 7.2 C 284 9.2, 328 4.6, 380 6.8 C 432 9.0, 478 4.8, 530 6.8 C 582 8.8, 630 5.0, 684 7.4 C 736 9.6, 788 7.2, 828 20.0 Z" fill="url(#snowBack)"/>
+  <path d="M 0.0 20.0 C 14.0 13.8, 36.0 9.6, 68.0 10.0 C 102.0 10.4, 134.0 5.8, 178.0 7.2 C 222.0 8.6, 258.0 11.2, 300.0 7.8 C 342.0 4.6, 386.0 10.0, 430.0 7.0 C 476.0 4.2, 520.0 10.2, 568.0 7.2 C 616.0 4.4, 660.0 10.0, 708.0 7.6 C 754.0 5.4, 804.0 10.2, 840.0 20.0 C 812.0 20.4, 784.0 20.0, 752.0 20.0 C 722.0 20.0, 704.0 24.0, 686.0 24.0 C 668.0 24.0, 650.0 20.0, 610.0 20.0 C 548.0 20.0, 466.0 20.0, 444.0 20.2 C 434.0 20.4, 431.0 25.0, 422.0 25.0 C 413.0 25.0, 409.0 20.4, 396.0 20.0 C 332.0 20.0, 232.0 20.0, 196.0 20.2 C 184.0 20.4, 180.0 23.8, 170.0 23.8 C 160.0 23.8, 155.0 20.2, 140.0 20.0 C 92.0 20.0, 34.0 20.2, 0.0 20.0 Z" fill="url(#snowMain)"/>
+  <path d="M 134 8.2 C 158 6.4, 184 7.2, 208 8.8" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.68"/>
+  <path d="M 312 7.6 C 340 5.6, 366 6.8, 392 8.6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.68"/>
+  <path d="M 454 6.8 C 484 5.0, 510 6.4, 536 8.4" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.68"/>
+  <path d="M 594 6.8 C 624 5.2, 650 6.6, 676 8.6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.68"/>
+  <path d="M 0.0 20.0 C 14.0 13.8, 36.0 9.6, 68.0 10.0 C 102.0 10.4, 134.0 5.8, 178.0 7.2 C 222.0 8.6, 258.0 11.2, 300.0 7.8 C 342.0 4.6, 386.0 10.0, 430.0 7.0 C 476.0 4.2, 520.0 10.2, 568.0 7.2 C 616.0 4.4, 660.0 10.0, 708.0 7.6 C 754.0 5.4, 804.0 10.2, 840.0 20.0" fill="none" stroke="#bce0ff" stroke-width="0.8" stroke-linecap="round" opacity="0.62"/>
+  <path d="M 164 6.0 Q 164 8.2 166.2 8.2 Q 164 8.2 164 10.4 Q 164 8.2 161.8 8.2 Q 164 8.2 164 6.0 Z" fill="#d0f0ff" opacity="0.85"/>
+  <path d="M 336 4.7 Q 336 7.2 338.5 7.2 Q 336 7.2 336 9.7 Q 336 7.2 333.5 7.2 Q 336 7.2 336 4.7 Z" fill="#ffffff" opacity="0.95"/>
+  <path d="M 422 21.4 Q 422 23.2 423.8 23.2 Q 422 23.2 422 25.0 Q 422 23.2 420.2 23.2 Q 422 23.2 422 21.4 Z" fill="#ffffff" opacity="0.9"/>
+  <path d="M 482 4.4 Q 482 6.8 484.4 6.8 Q 482 6.8 482 9.2 Q 482 6.8 479.6 6.8 Q 482 6.8 482 4.4 Z" fill="#d0f0ff" opacity="0.85"/>
+  <path d="M 686 20.4 Q 686 22.2 687.8 22.2 Q 686 22.2 686 24.0 Q 686 22.2 684.2 22.2 Q 686 22.2 686 20.4 Z" fill="#ffffff" opacity="0.88"/>
+  <path d="M 716 6.0 Q 716 8.2 718.2 8.2 Q 716 8.2 716 10.4 Q 716 8.2 713.8 8.2 Q 716 8.2 716 6.0 Z" fill="#ffffff" opacity="0.92"/>
+</svg>
