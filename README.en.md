@@ -14,7 +14,7 @@ Yuyu Code reads the Marketplace over a read-only API. What it serves is the data
 | `skills/` | 8 skills, each a folder with a `SKILL.md` | yuyu-works |
 | `workflows/` | 20 workflows, each a folder with `workflow.yaml` and `README.md` | KettuAI/workflows, yuyu-works |
 | `themes/` | 22 themes: 12 single files (`themes/<name>.json`) and 10 with a stylesheet or images (`packages/<name>/`), with the catalog `index.json` and `scripts/build-index.mjs`, which writes it | KettuAI/themes, yuyu-works; ported palettes are credited in `themes/NOTICE.md` |
-| `community/` | Items by other authors: 2 plugins and 15 themes, each with its `LICENSE` and a `SOURCE.md` | The author each `SOURCE.md` names |
+| `community/` | Items by other authors: 2 plugins and 16 themes, each with its `LICENSE` and a `SOURCE.md` | The author each `SOURCE.md` names |
 | `locales/` | Chinese titles and descriptions of skills and themes, and longer Chinese texts of plugins | yuyu-works |
 | `scripts/`, `docs/` | Packing, checks and the [data package's format](docs/data-package.md) | yuyu-works |
 | `native-public/` | The README, notices, license and CI of [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) | yuyu-works |
