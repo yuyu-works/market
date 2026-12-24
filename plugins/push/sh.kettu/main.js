@@ -87,31 +87,33 @@ function unsafe(origin, zh) {
 }
 
 /**
- * The key of a service at an address the user enters, or '' when there is none. The first origin a
+ * The address the user entered for a service, and the key to send there, or '' when there is none.
+ * The request has to use this address: one read again may be another by then. The first origin a
  * key goes to is kept, and written before the request, so a changed address never gets the key of
  * the one before it.
  * @param {string} id
  */
 async function keyFor(id) {
-  const { key: name, address } = OWN_ADDRESS[id]
+  const { key: name, address: entered } = OWN_ADDRESS[id]
   // Before the key: saving a new one clears this record, so read the other way round, an old key
   // could pass as one that was never sent.
   const known = await kettu.call('storage.get', sentTo(name))
   const key = await secret(name)
-  if (!key) return ''
+  const address = await entered()
+  if (!key) return { key, address }
   const zh = await isChinese()
-  const origin = originOf(await address())
+  const origin = originOf(address)
   const problem = unsafe(origin, zh)
   if (problem) throw new Error(problem)
   if (known === null) await kettu.call('storage.set', sentTo(name), origin)
   else if (known !== origin) {
     throw new Error(
       zh
-        ? '地址换了，没有发送原来的密钥。请重新填密钥，或在「推送服务」里点「把密钥用于当前地址」。'
-        : 'The address changed, so the old key was not sent. Enter it again, or use “Use the key for this address” under Services.',
+        ? '地址换了，没有发送原来的密钥。请核对密钥，再到「推送服务」里点「把密钥用于当前地址」。'
+        : 'The address changed, so the old key was not sent. Check it, then choose “Use the key for this address” under Services.',
     )
   }
-  return key
+  return { key, address }
 }
 
 /** Whether a service's key was sent to another address than the one set now. @param {string} id */
@@ -173,27 +175,37 @@ const coded = (field, good, said) => (body) => {
   const answer = parsed(body)
   if (Number(answer[field]) === good && answer[field] !== undefined) return null
   // WeCom adds a number for its support and the address of this computer.
-  return String(answer[said] ?? answer.message ?? (body.slice(0, 160) || 'an empty answer')).split(', hint:')[0]
+  return String(answer[said] ?? answer.message ?? (body || 'an empty answer')).split(', hint:')[0]
 }
 
-/** What a service says about a request it did not take, when that is short enough to show. @param {string} body */
+/** What a service says about a request it did not take, or '' when that is a page or a long text. @param {string} body */
 function reason(body) {
   const answer = parsed(body)
   const said = [answer.message, answer.errmsg, answer.msg, answer.error].find((text) => typeof text === 'string' && text)
-  if (said) return String(said).slice(0, 200)
+  if (said) return String(said)
   return body.length <= 200 && !/[<{]/.test(body) ? body.trim() : ''
 }
 
 const SECRETS = ['serverchanKey', 'barkKey', 'pushplusToken', 'wecomKey', 'dingtalkToken', 'dingtalkSecret', 'slackUrl', 'webhookSecret']
 
-/** Takes the keys out of a text that is shown: some services repeat them in their answer. @param {string} text */
+/**
+ * Takes the keys out of a text that is shown: some services repeat them in their answer, as they
+ * are or as an address or JSON writes them.
+ * @param {string} text
+ */
 async function withoutKeys(text) {
   for (const name of SECRETS) {
     const value = await secret(name)
-    for (const part of [value, ...value.split(/[/?&=]/)]) if (part.length > 8) text = text.split(part).join('…')
+    for (const part of [value, ...value.split(/[/?&=]/)]) {
+      if (part.length < 8) continue
+      for (const written of [encodeURIComponent(part), inJson(part), part]) text = text.split(written).join('…')
+    }
   }
   return text
 }
+
+/** What a service said, short enough to show. The keys go first: half of one is not found any more. @param {string} said */
+const shown = async (said) => first(await withoutKeys(said), 200)
 
 /** A robot's key from its whole address or from the key alone. @param {string} value @param {string} name */
 function keyOf(value, name) {
@@ -239,12 +251,13 @@ const SERVICES = {
     ready: async () => (await secret('barkKey')) !== '',
     refused: coded('code', 200, 'message'),
     async request({ title, text }) {
+      const { key, address } = await keyFor('bark')
       return {
-        url: `${await OWN_ADDRESS.bark.address()}/push`,
+        url: `${address}/push`,
         headers: JSON_TYPE,
         // Apple refuses a push of more than 4 KB in all.
         body: JSON.stringify({
-          device_key: await keyFor('bark'),
+          device_key: key,
           title: clip(title, 300),
           body: clip(text || title, 2500),
           group: 'Yuyu Code',
@@ -312,7 +325,7 @@ const SERVICES = {
   slack: {
     name: { en: 'Slack', 'zh-CN': 'Slack' },
     ready: async () => (await secret('slackUrl')) !== '',
-    refused: (body) => (body.trim() === 'ok' ? null : body.slice(0, 160) || 'an empty answer'),
+    refused: (body) => (body.trim() === 'ok' ? null : body || 'an empty answer'),
     async request({ title, text }) {
       const url = await secret('slackUrl')
       if (!/^https:\/\/hooks\.slack\.com\/[A-Za-z0-9/_-]+$/.test(url)) {
@@ -331,11 +344,11 @@ const SERVICES = {
     name: { en: 'Your own webhook', 'zh-CN': '自定义 Webhook' },
     ready: async () => (await setting('webhookUrl')) !== '',
     async request(notice) {
-      const key = await keyFor('webhook')
+      const { key, address } = await keyFor('webhook')
       const format = await setting('webhookFormat')
       const template = await setting('webhookBody')
       const values = { ...notice, secret: key }
-      const url = fill(await setting('webhookUrl'), values, encodeURIComponent)
+      const url = fill(address, values, encodeURIComponent)
       /** @type {Record<string, string>} */
       const headers = (await kettu.call('settings.get', 'webhookBearer')) && key ? { authorization: `Bearer ${key}` } : {}
       if (format === 'get') return { url, method: 'GET', headers }
@@ -382,9 +395,9 @@ async function send(id, notice) {
       if (answer.status >= 200 && answer.status < 300) {
         const refused = service.refused?.(answer.body) ?? null
         if (refused === null) return
-        throw new Error(`${service.name.en} refused it: ${refused}`)
+        throw new Error(`${service.name.en} refused it: ${await shown(refused)}`)
       }
-      const said = reason(answer.body)
+      const said = await shown(reason(answer.body))
       problem = `${service.name.en} answered ${answer.status}${said ? `: ${said}` : ''}`
       if (answer.status !== 429 && answer.status < 500) throw new Error(problem)
     } catch (error) {

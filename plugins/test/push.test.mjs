@@ -148,6 +148,26 @@ test('says why a service refused a notice, and never shows a key', async () => {
   assert.equal(await why('wecom', wecom, { secrets: { wecomKey: '0123-abcd-4567' } }), 'WeCom refused it: invalid webhook url')
 })
 
+test('takes a key out of an answer however it is written there, also where the answer is cut', async () => {
+  const shown = async (webhookSecret, answer) => {
+    const plugin = push({
+      secrets: { webhookSecret },
+      settings: { webhookUrl: 'https://example.com/hook?key={{secret}}', webhookBody: '{"key": "{{secret}}"}' },
+      fetch: (sent) => ({ status: 400, body: answer(sent) }),
+    })
+    const { error } = await plugin.hook('view.action', { view: 'services', params: {}, action: 'test', row: 'webhook', locale: 'en' })
+    await assert.rejects(plugin.hook('channel.notice', { channel: 'webhook', ...NOTICE }))
+    assert.equal(plugin.statuses.at(-1), error.slice(0, 120))
+    return error.replace('Your own webhook answered 400: ', '')
+  }
+  const route = ({ url }) => ({ message: `No route ${url.slice('https://example.com'.length)}` })
+  assert.equal(await shown('pass phrase & "more"', route), 'No route /hook?key=…')
+  assert.equal(await shown('密钥 01234', route), 'No route /hook?key=…')
+  assert.equal(await shown('quo"te\\key', () => 'bad key quo\\"te\\\\key'), 'bad key …')
+  assert.equal(await shown('8letters', () => 'bad key 8letters'), 'bad key …')
+  assert.equal(await shown('old-key-0123', () => ({ message: `${'x'.repeat(194)}old-key-0123 is unknown` })), `${'x'.repeat(194)}… is …`)
+})
+
 const KEYS = {
   bark: { key: 'barkKey', url: 'barkServer', answer: { code: 200 } },
   webhook: { key: 'webhookSecret', url: 'webhookUrl', answer: '' },
@@ -174,7 +194,7 @@ for (const [id, { key, url }] of Object.entries(KEYS)) {
 
     for (const other of ['https://new.example.com/x', 'https://old.example.com:8443/x', 'http://old.example.com.lan/x']) {
       plugin.setSetting(url, other)
-      await assert.rejects(plugin.hook('channel.notice', { channel: id, ...NOTICE }), /The address changed, so the old key was not sent/)
+      await assert.rejects(plugin.hook('channel.notice', { channel: id, ...NOTICE }), /The address changed, so the old key was not sent\. Check it, then choose “Use the key for this address” under Services\.$/)
       assert.deepEqual(await services(plugin, id), { badge: 'Address changed', actions: ['useKey', 'test'] })
     }
     assert.equal(plugin.requests.length, 2, 'nothing went to another address')
@@ -208,6 +228,20 @@ for (const [id, { key, url }] of Object.entries(KEYS)) {
     }
     await assert.rejects(racing.hook('channel.notice', { channel: id, ...NOTICE }), /The address changed/)
     assert.equal(racing.requests.length, 1)
+  })
+
+  test(`${id}: an address saved while a notice is sent does not get the key of the one before it`, async () => {
+    const plugin = withKey(id, 'https://old.example.com')
+    const { set } = plugin.storage
+    plugin.storage.set = function (...entry) {
+      plugin.setSetting(url, 'https://new.example.com')
+      return set.apply(this, entry)
+    }
+    // The client no longer lets the script reach the address that was replaced, so the notice fails.
+    const failing = plugin.hook('channel.notice', { channel: id, ...NOTICE }).catch((error) => error)
+    await plugin.advance(5000)
+    assert.match((await failing).message, /could not be reached/)
+    assert.deepEqual(plugin.requests, [])
   })
 
   test(`${id}: a key never goes out over public http, and the local network is no public one`, async () => {

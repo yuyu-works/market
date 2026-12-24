@@ -396,15 +396,15 @@
     "plugins/push": {
       "id": "oswfxq6cwn",
       "version": "1.0.1",
-      "files": "bb8d3c33b6f185de531d64a4f2c7193c2677d9c10b5f2b3eacc068ccaaaa810f",
+      "files": "4f6072414e44ef7f57ade114f98900871aee8c4ec963da0bec8cd49e69da3651",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "push",
         "official": true,
-        "packageSha256": "0c579c4d870bfe746de491bf166570af8678cf7112ea79de1b008df81d918a0c",
+        "packageSha256": "127ee845686bf9719709051166905cd75e69f30b3257ef37aeb97a1048bde4c2",
         "manifestSha256": "6c99fc3566c4742bded52a78e53405f1550b9fb5c5c381ed146a92c1b1c35a10"
       },
-      "updatedAt": "2026-12-24T11:00:36Z"
+      "updatedAt": "2026-12-24T16:30:43Z"
     },
     "plugins/sentry": {
       "id": "zkpp355ubz",
