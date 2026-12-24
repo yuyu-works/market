@@ -5,7 +5,7 @@ import { loadPlugin } from '../test-support/harness.mjs'
 const FETCH_LIMIT_BYTES = 256 * 1024
 
 function createMockWebDav(opts = {}) {
-  const basePath = (opts.basePath ?? '/dav/kettu-sync').replace(/\/+$/, '')
+  const basePath = (opts.basePath ?? '/dav/yuyu-sync').replace(/\/+$/, '')
   const authMode = opts.authMode ?? 'basic'
   const username = opts.username ?? 'user@example.com'
   const password = opts.password ?? 'app-secret-密码-123'
@@ -13,6 +13,8 @@ function createMockWebDav(opts = {}) {
   const rejectMkcolAsUnsupported = opts.rejectMkcolAsUnsupported ?? false
   const rejectIfMatchWith501 = opts.rejectIfMatchWith501 ?? false
   let failNextIfMatchOnce = false
+  /** What the server does with `If-None-Match`: 'checks', 'refuses' it, or 'ignores' it. */
+  const createCondition = opts.createCondition ?? 'checks'
 
   const expectedAuth =
     authMode === 'bearer'
@@ -84,6 +86,10 @@ function createMockWebDav(opts = {}) {
           return respond({ status: 412, body: 'Precondition Failed' })
         }
         if (!current || current.etag !== ifMatch) return respond({ status: 412, body: 'Precondition Failed' })
+      }
+      if (req.headers['if-none-match'] === '*' && createCondition !== 'ignores') {
+        if (createCondition === 'refuses') return respond({ status: 501, body: 'Not Implemented' })
+        if (files.has(rel)) return respond({ status: 412, body: 'Precondition Failed' })
       }
       const etag = `"dav-http-${etagCounter++}"`
       files.set(rel, { body: req.raw ?? '', etag })
@@ -502,15 +508,14 @@ test('sync-webdav: enforces generation, weak ETags, MKCOL 403 tolerance, manifes
       }),
     /generation mismatch/i,
   )
-  await assert.rejects(
-    () =>
-      plugin.hook('sync.deleteItem', {
+  assert.equal(
+    (await plugin.hook('sync.deleteItem', {
         domain: 'settings',
         itemId: 'k1',
         generation: 1,
         expectedEtag: p1.etag,
-      }),
-    /generation mismatch/i,
+      })).reason,
+    'vault_generation_mismatch',
   )
 
   // Weak HTTP ETag on manifest.json skips If-Match without failing 412 loop
@@ -621,4 +626,139 @@ test('sync-webdav: enforces generation, weak ETags, MKCOL 403 tolerance, manifes
     fetch: dav.fetch,
   })
   await assert.rejects(() => badUrl.hook('sync.getStatus', {}), /Invalid port/)
+})
+
+/** Two computers with the same empty storage. A test can act around the next manifest upload, and let reads of the manifest find nothing yet. */
+function twoDevices(createCondition) {
+  const store = createMockWebDav({ createCondition })
+  let race = null
+  let late = 0
+  const load = () =>
+    loadPlugin('sync-webdav', {
+      settings: { url: 'https://dav.example.com/dav/', username: store.credentials.username, authMode: 'basic' },
+      secrets: { password: store.credentials.password },
+      fetch: async (req) => {
+        const act = race
+        if (late > 0 && req.method === 'GET' && new URL(req.url).pathname.endsWith('/manifest.json')) {
+          late--
+          return { status: 404, body: 'Not Found' }
+        }
+        const refused = createCondition === 'refuses' && req.headers['if-none-match'] !== undefined
+        const uploads = req.method === 'PUT' && new URL(req.url).pathname.endsWith('/manifest.json')
+        if (!act || !uploads || refused) return store.fetch(req)
+        race = null
+        return act(() => store.fetch(req))
+      },
+    })
+  return { a: load(), b: load(), stored: store.files, onNextManifest: (act) => void (race = act), readsLate: (times) => void (late = times) }
+}
+
+const upload = (itemId, text) => ({
+  domain: 'settings',
+  itemId,
+  generation: 1,
+  expectedEtag: null,
+  ifNoneMatch: '*',
+  schemaVersion: 1,
+  ciphertextBase64: Buffer.from(text).toString('base64'),
+})
+
+for (const createCondition of ['checks', 'refuses', 'ignores']) {
+  test(`sync-webdav: the first uploads of two computers both stay (server ${createCondition} If-None-Match)`, async () => {
+    for (const sameItem of [true, false]) {
+      const { a, b, onNextManifest } = twoDevices(createCondition)
+      let second
+      // Both have read that nothing is there. The first upload lands, then the second one, and only
+      // then does the first computer go on.
+      onNextManifest(async (sendFirst) => {
+        let landed
+        const both = new Promise((resolve) => (landed = resolve))
+        onNextManifest(async (sendSecond) => {
+          const answer = await sendFirst()
+          const late = await sendSecond()
+          landed(answer)
+          return late
+        })
+        second = b.hook('sync.putItem', upload(sameItem ? 'theme' : 'other', 'from b'))
+        return both
+      })
+      const first = await a.hook('sync.putItem', upload('theme', 'from a'))
+      second = await second
+      const theme = await a.hook('sync.getItem', { domain: 'settings', itemId: 'theme' })
+      const { items } = await a.hook('sync.listItems', { sinceRevision: 0 })
+      if (sameItem) {
+        // Exactly one of them is stored, and the other computer knows.
+        assert.equal([first, second].filter((put) => put.ok).length, 1)
+        assert.equal(theme.etag, (first.ok ? first : second).etag)
+      } else {
+        assert.deepEqual([first.ok, second.ok], [true, true])
+        assert.deepEqual(items.map((item) => item.itemId).sort(), ['other', 'theme'])
+      }
+    }
+  })
+}
+
+const contentOf = async (device) => {
+  const item = await device.hook('sync.getItem', { domain: 'settings', itemId: 'theme' })
+  return item ? Buffer.from(item.ciphertextBase64, 'base64').toString() : null
+}
+const contents = (stored) => [...stored.keys()].filter((key) => !key.endsWith('manifest.json'))
+
+test('sync-webdav: an item the manifest lists keeps its content, whatever became of the answer', async () => {
+  const late = twoDevices('checks')
+  late.onNextManifest(async (send) => {
+    const answer = await send()
+    late.readsLate(1)
+    return answer
+  })
+  await late.a.hook('sync.putItem', upload('theme', 'from a'))
+  assert.equal(await contentOf(late.b), 'from a')
+
+  const lost = twoDevices('checks')
+  lost.onNextManifest(async (send) => {
+    await send()
+    return { status: 504, body: 'Gateway Timeout' }
+  })
+  await assert.rejects(lost.a.hook('sync.putItem', upload('theme', 'from a')), /504/)
+  assert.equal(await contentOf(lost.b), 'from a')
+
+  // Refused, so nothing lists it and nothing is left behind.
+  const refused = twoDevices('checks')
+  refused.onNextManifest(async () => ({ status: 403, body: 'Forbidden' }))
+  await assert.rejects(refused.a.hook('sync.putItem', upload('theme', 'from a')), /403/)
+  assert.deepEqual(contents(refused.stored), [])
+})
+
+test('sync-webdav: an item whose content is gone can be uploaded again', async () => {
+  const { a, b, stored } = twoDevices('checks')
+  await a.hook('sync.putItem', upload('theme', 'v1'))
+  for (const key of contents(stored)) stored.delete(key)
+  assert.equal(await contentOf(b), null)
+  // It may only not be there yet.
+  assert.equal((await b.hook('sync.putItem', upload('theme', 'v2'))).ok, false)
+  await b.advance(61_000)
+  assert.equal((await b.hook('sync.putItem', upload('theme', 'v2'))).ok, true)
+  assert.equal(await contentOf(a), 'v2')
+})
+
+test('sync-webdav: refuses to create over a live item and names why it did not delete', async () => {
+  const { a } = twoDevices('checks')
+  const put = await a.hook('sync.putItem', upload('theme', 'v1'))
+  const over = { ...upload('theme', 'v2'), expectedEtag: put.etag }
+  assert.equal((await a.hook('sync.putItem', over)).ok, false)
+  const about = { domain: 'settings', itemId: 'theme', generation: 1, expectedEtag: '"other"' }
+  const changed = await a.hook('sync.deleteItem', about)
+  assert.deepEqual([changed.ok, changed.conflict, changed.reason], [false, true, 'etag_mismatch'])
+  const reset = await a.hook('sync.deleteItem', { ...about, generation: 7, expectedEtag: put.etag })
+  assert.deepEqual(reset, {
+    ok: false,
+    conflict: true,
+    currentEtag: '',
+    currentRevision: 0,
+    reason: 'vault_generation_mismatch',
+    currentGeneration: 1,
+  })
+  assert.equal((await a.hook('sync.deleteItem', { ...about, expectedEtag: put.etag })).ok, true)
+  // Deleted, so it may be created again.
+  assert.equal((await a.hook('sync.putItem', upload('theme', 'v3'))).ok, true)
 })

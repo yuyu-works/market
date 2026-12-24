@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sync-s3",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "description": "Zero-knowledge end-to-end encrypted Yuyu Code cloud sync storage backend for AWS S3, Cloudflare R2, MinIO, Aliyun OSS, Tencent COS, and other S3-compatible object storage.",
   "author": {
     "name": "Kettu"
