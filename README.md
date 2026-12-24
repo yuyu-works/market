@@ -10,7 +10,7 @@
 
 | 文件夹 | 内容 | 来源 |
 | --- | --- | --- |
-| `plugins/` | 40 个沙箱插件，其中 21 个在等客户端更新、还没上架（`scripts/pack.mjs` 的 `HELD`）。每个一个文件夹（`plugin.json`、`sh.kettu/main.js`、`assets/icon.png`、`README.md`）。另有两个原生插件：`dynamic-island/`（Swift，macOS）和 `remote-desktop/`（Rust，macOS 和 Windows）。测试在 `test/` 和 `test-support/`，插件 API 的类型在 `types/` | KettuAI/plugins；`session-board/`、`pelican-test/`、`image-studio/` 和 `delivery-team/` 是 yuyu-works 写的 |
+| `plugins/` | 42 个沙箱插件，其中 23 个在等客户端更新、还没上架（`scripts/pack.mjs` 的 `HELD`）。每个一个文件夹（`plugin.json`、`sh.kettu/main.js`、`assets/icon.png`、`README.md`）。另有两个原生插件：`dynamic-island/`（Swift，macOS）和 `remote-desktop/`（Rust，macOS 和 Windows）。测试在 `test/` 和 `test-support/`，插件 API 的类型在 `types/` | KettuAI/plugins；`session-board/`、`pelican-test/`、`image-studio/` 和 `delivery-team/` 是 yuyu-works 写的 |
 | `skills/` | 8 个技能，每个文件夹里有一份 `SKILL.md` | yuyu-works |
 | `workflows/` | 20 个工作流，每个文件夹里有 `workflow.yaml` 和 `README.md` | KettuAI/workflows、yuyu-works |
 | `themes/` | 22 个主题：12 个是单个文件（`themes/<name>.json`），10 个带样式表或图片（`packages/<name>/`）。目录文件 `index.json` 由 `scripts/build-index.mjs` 生成 | KettuAI/themes、yuyu-works；移植的配色在 `themes/NOTICE.md` 里注明出处 |
@@ -80,7 +80,7 @@ node --test scripts/release-native.test.mjs
 
 | 文件夹 | 上游 | 分支 | 最后合并的提交 |
 | --- | --- | --- | --- |
-| `plugins/` | https://github.com/KettuAI/plugins | `main` | `902c44a`，2026-12-24 |
+| `plugins/` | https://github.com/KettuAI/plugins | `main` | `c6a1dd1`，2026-12-24 |
 | `workflows/` | https://github.com/KettuAI/workflows | `main` | `3f10924`，2026-12-22 |
 | `themes/` | https://github.com/KettuAI/themes | `main` | `d2eef47`，2026-12-22 |
 | `avatar-packs/` | https://github.com/KettuAI/avatar-packs | `main` | `f2065fe`，2026-12-22 |

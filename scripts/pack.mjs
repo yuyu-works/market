@@ -89,6 +89,8 @@ const HELD = {
     'waits for page views; number and section settings; the file.preview slot; the files.read and network:* permissions',
   'plugins/jira':
     'waits for page views; the sidebar.page slot; the git.read and projects.paths permissions',
+  'plugins/json-log-viewer':
+    'waits for custom and page views; the file.preview slot; the files.read permission',
   'plugins/notebook-viewer':
     'waits for custom and page views; the file.preview slot; the files.read and system.open permissions; the license of its fonts in its notices',
   'plugins/notes':
@@ -101,6 +103,8 @@ const HELD = {
     'waits for the message.action and statusbar.item slots; the process.run permission',
   'plugins/send-later':
     'waits for page views; the composer.action and statusbar.item slots; the sessions.control and background permissions',
+  'plugins/service-status':
+    'waits for page views; the notice.kind, statusbar.item and tray.widget slots; the background and system.notify permissions; streaming network calls',
   'plugins/sqlite-viewer':
     'waits for custom and page views; the file.preview slot; the files.read permission',
   'plugins/system-monitor':

@@ -10,7 +10,7 @@ Yuyu Code reads the Marketplace over a read-only API. What it serves is the data
 
 | Folder | Content | From |
 | --- | --- | --- |
-| `plugins/` | 40 sandboxed plugins, 21 of them not listed yet because they wait for a newer client (`HELD` in `scripts/pack.mjs`). Each has a folder (`plugin.json`, `sh.kettu/main.js`, `assets/icon.png`, `README.md`). There are two native ones as well: `dynamic-island/` (Swift, macOS) and `remote-desktop/` (Rust, macOS and Windows). Tests are in `test/` and `test-support/`, the plugin API's types in `types/` | KettuAI/plugins; `session-board/`, `pelican-test/`, `image-studio/` and `delivery-team/` are by yuyu-works |
+| `plugins/` | 42 sandboxed plugins, 23 of them not listed yet because they wait for a newer client (`HELD` in `scripts/pack.mjs`). Each has a folder (`plugin.json`, `sh.kettu/main.js`, `assets/icon.png`, `README.md`). There are two native ones as well: `dynamic-island/` (Swift, macOS) and `remote-desktop/` (Rust, macOS and Windows). Tests are in `test/` and `test-support/`, the plugin API's types in `types/` | KettuAI/plugins; `session-board/`, `pelican-test/`, `image-studio/` and `delivery-team/` are by yuyu-works |
 | `skills/` | 8 skills, each a folder with a `SKILL.md` | yuyu-works |
 | `workflows/` | 20 workflows, each a folder with `workflow.yaml` and `README.md` | KettuAI/workflows, yuyu-works |
 | `themes/` | 22 themes: 12 single files (`themes/<name>.json`) and 10 with a stylesheet or images (`packages/<name>/`), with the catalog `index.json` and `scripts/build-index.mjs`, which writes it | KettuAI/themes, yuyu-works; ported palettes are credited in `themes/NOTICE.md` |
@@ -80,7 +80,7 @@ If you are the author of an item here and want it corrected or taken down, open 
 
 | Folder | Upstream | Branch | Last commit merged |
 | --- | --- | --- | --- |
-| `plugins/` | https://github.com/KettuAI/plugins | `main` | `902c44a`, 2026-12-24 |
+| `plugins/` | https://github.com/KettuAI/plugins | `main` | `c6a1dd1`, 2026-12-24 |
 | `workflows/` | https://github.com/KettuAI/workflows | `main` | `3f10924`, 2026-12-22 |
 | `themes/` | https://github.com/KettuAI/themes | `main` | `d2eef47`, 2026-12-22 |
 | `avatar-packs/` | https://github.com/KettuAI/avatar-packs | `main` | `f2065fe`, 2026-12-22 |
