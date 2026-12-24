@@ -1,13 +1,13 @@
 {
   "format": 1,
   "id": "kawaii-buddies",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Kawaii Buddies",
   "description": "Expressive kawaii SVG companions powered by React Kawaii with native 5-state moods and palette tinting.",
   "locales": {
     "zh-CN": {
       "name": "日系萌物",
-      "description": "基于开源 React Kawaii（MIT）打造的日系萌物头像包，原生 5 种心情表情并自动适配 Kettu 全套 8 色板。"
+      "description": "基于开源 React Kawaii（MIT）打造的日系萌物头像包，原生 5 种心情表情并自动适配全套 8 色板。"
     }
   },
   "license": "MIT",

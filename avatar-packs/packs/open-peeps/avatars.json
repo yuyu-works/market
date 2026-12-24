@@ -1,13 +1,13 @@
 {
   "format": 1,
   "id": "open-peeps",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Open Peeps",
-  "description": "Hand-drawn characters (CC0 1.0 by Pablo Stanley) with 5-state expressions that adapt to all 8 Kettu palettes.",
+  "description": "Hand-drawn characters (CC0 1.0 by Pablo Stanley) with 5-state expressions that adapt to all 8 palettes.",
   "locales": {
     "zh-CN": {
       "name": "手绘小人",
-      "description": "基于 Pablo Stanley 开源 CC0 1.0 手绘人物系统（Open Peeps），原生 5 种手绘表情并自动适配 Kettu 全套 8 色板。"
+      "description": "基于 Pablo Stanley 开源 CC0 1.0 手绘人物系统（Open Peeps），原生 5 种手绘表情并自动适配全套 8 色板。"
     }
   },
   "license": "CC0-1.0",

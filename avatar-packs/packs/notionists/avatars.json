@@ -1,13 +1,13 @@
 {
   "format": 1,
   "id": "notionists",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Notionists Crew",
-  "description": "Editorial hand-drawn ink portraits (CC0 1.0) with 5-state expressions and gestures that adapt to all 8 Kettu palettes.",
+  "description": "Editorial hand-drawn ink portraits (CC0 1.0) with 5-state expressions and gestures that adapt to all 8 palettes.",
   "locales": {
     "zh-CN": {
       "name": "极简线稿人",
-      "description": "基于 CC0 1.0 开源 Notionists 手绘线稿人物，自带 5 状态表情与手势，自动适配 Kettu 全套 8 色板。"
+      "description": "基于 CC0 1.0 开源 Notionists 手绘线稿人物，自带 5 状态表情与手势，自动适配全套 8 色板。"
     }
   },
   "license": "CC0-1.0",

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "fluent-3d",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Fluent 3D Crew",
   "description": "Studio-lit 3D robots and cute companions built from Microsoft Fluent Emoji with 5-state 3D cues.",
   "locales": {

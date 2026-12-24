@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "fun-emoji",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Fun Emoji",
   "description": "Bold expressive cartoon faces (CC-BY 4.0 by Davis Uche) with high-contrast 5-state expressions built for small tiles.",
   "locales": {

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "facehash",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Facehash",
   "description": "Bold minimalist geometric faces adapted from Facehash (MIT) with 4 iconic eye styles and 5-state expressions.",
   "locales": {

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "boring-beam",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Boring Beam",
   "description": "Minimalist geometric smiling faces inspired by Boring Avatars (MIT) with crisp 5-state expressions.",
   "locales": {

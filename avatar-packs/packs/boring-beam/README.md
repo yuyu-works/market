@@ -1,6 +1,6 @@
 # Boring Beam (极简几何脸)
 
-Minimalist color-blocked geometric smiling faces packaged for the Kettu Bot Avatar Marketplace, adapted from [Boring Avatars](https://github.com/boringdesigners/boring-avatars) `beam` style by Boring Designers (MIT License) with 5-state expressive variations.
+Minimalist color-blocked geometric smiling faces packaged as Bot avatars, adapted from [Boring Avatars](https://github.com/boringdesigners/boring-avatars) `beam` style by Boring Designers (MIT License) with 5-state expressive variations.
 
 - **Kind**: Bot avatar pack (`avatar-pack`, format 1)
 - **Mode**: `fullBleed` (ultra-lightweight pure vector SVG)

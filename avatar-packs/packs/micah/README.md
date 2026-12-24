@@ -1,6 +1,6 @@
 # Micah Studio (Micah 现代插画)
 
-Modern flat-vector character portraits packaged for the Kettu Bot Avatar Marketplace, adapted from [Avatar Illustration System](https://www.figma.com/community/file/829741575478342595) by **Micah Lanier** via [DiceBear](https://www.dicebear.com/styles/micah/) under **CC BY 4.0**.
+Modern flat-vector character portraits packaged as Bot avatars, adapted from [Avatar Illustration System](https://www.figma.com/community/file/829741575478342595) by **Micah Lanier** via [DiceBear](https://www.dicebear.com/styles/micah/) under **CC BY 4.0**.
 
 - **Kind**: Bot avatar pack (`avatar-pack`, format 1)
 - **Mode**: `fullBleed` (vector SVG with harmonious pastel studio backdrops)

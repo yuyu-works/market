@@ -1,6 +1,6 @@
 # Fluent 3D Crew (Fluent 3D 伙伴)
 
-Studio-lit 3D robots and cute companions packaged for the Kettu Bot Avatar Marketplace, built from Microsoft's open-source [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) 3D artwork (MIT License).
+Studio-lit 3D robots and cute companions packaged as Bot avatars, built from Microsoft's open-source [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) 3D artwork (MIT License).
 
 - **Kind**: Bot avatar pack (`avatar-pack`, format 1)
 - **Mode**: `fullBleed` (256×256 WebP)
