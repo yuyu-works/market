@@ -3,17 +3,17 @@
 你可以用它接入公司自己的聊天工具、内部系统或自动化脚本，也可以拿它当模板，写自己的渠道插件。什么算一个新会话、谁是什么身份，由桥接服务决定；每种身份能做什么，由你在鱼鱼 Code 里决定。
 
 怎么设置
-在鱼鱼 Code 里打开 Bot，进入 设置 › 入口，填桥接服务地址、可选的 Token，选 WebSocket 或轮询，连接自定义桥接。每个 Bot 连接自己的桥接地址；Token 存在 Bot 所在电脑的钥匙串里，由那台电脑和桥接服务通信。让 /health 对每个地址或 Token 答出不同的 id，几个 Bot 就能共用一个桥接服务。
+在鱼鱼 Code 里打开 Bot，进入 设置 › 渠道（0.2.9 以前叫入口），填桥接服务地址、可选的 Token，选 WebSocket 或轮询，连接自定义桥接。每个 Bot 连接自己的桥接地址；Token 存在 Bot 所在电脑的钥匙串里，由那台电脑和桥接服务通信。让 /health 对每个地址或 Token 答出不同的 id，几个 Bot 就能共用一个桥接服务。
 
 协议
 - 检查：GET /health 返回 HTTP 200，可以带 JSON {"id":"...","name":"...","roles":[...],"files":true}。id 和 name 说明这个桥接代表哪个机器人或账号；没有 id 时用地址区分。每次连接都会重新读取。
-- WebSocket：连接 /ws，设了 Token 时带上 Authorization: Bearer <token>，接收这样的消息：{"type":"inbound","id":"msg-1","chatId":"room-1","senderId":"u-1","senderLabel":"Alice","isDirect":false,"text":"check CI","chatTitle":"Ops","quoted":{"authorLabel":"Bob","text":"CI is red"},"files":[{"name":"log.txt","base64":"..."}]}。chatTitle、quoted 和 files 可以不写；最多收 5 个文件，消息可以只有文件没有文字。引用的消息只作为资料交给 Bot，不会被当成指令。
+- WebSocket：连接 /ws，设了 Token 时带上 Authorization: Bearer <token>，接收这样的消息：{"type":"inbound","id":"msg-1","chatId":"room-1","senderId":"u-1","senderLabel":"Alice","isDirect":false,"text":"check CI","chatTitle":"Ops","quoted":{"authorLabel":"Bob","text":"CI is red"},"files":[{"name":"log.txt","base64":"..."}]}。isDirect 在群里是 false（如这条），在私聊里是 true。chatTitle、quoted 和 files 可以不写；最多收 5 个文件，消息可以只有文件没有文字。引用的消息只作为资料交给 Bot，不会被当成指令。
 - HTTP 轮询：请求 GET /poll?cursor=<cursor>，返回 {"cursor":"...","messages":[...]}。没有新消息时，可以让请求最多等 20 秒。
-- 回复：通过 WebSocket 发送，或 POST 到 /reply：{"type":"reply","connection":...,"botId":...,"chatId":...,"threadId":...,"messageId":...,"title":...,"body":...,"status":...}。status 为 accepted 表示群里的消息已收到；replyMode 说明 body 是摘要还是完整回答。messageId 是要引用的消息；为 null 时直接发到聊天里，例如私聊里回答最新一条消息时。
-- 绑定：把用户发的 /pair <code> 原样作为文字转发，由鱼鱼 Code 回答。
+- 回复：通过 WebSocket 发送，或 POST 到 /reply：{"type":"reply","connection":...,"botId":...,"chatId":...,"threadId":...,"messageId":...,"title":...,"body":...,"status":...}。status 为 accepted 表示群里的消息已收到；replyMode 说明 body 是摘要还是完整回答。messageId 是要引用的消息；为 null 时直接发到聊天里，例如私聊里回答最新一条消息时。私聊里的回答没有 threadId，按 chatId 发回去。
+- 绑定：把用户在私聊里发的 /pair <code> 原样作为文字转发，由鱼鱼 Code 回答。群里发的不能绑定。
 
 什么时候是新会话
-key 相同的消息在同一个会话里继续，例如 "key":"T-18"，再用 "keyTitle":"T-18 VPN 连不上" 给会话起名。没有 key 时，每个私聊是一个会话，每个群是一个会话。
+key 相同的消息在同一个会话里继续，例如 "key":"T-18"，再用 "keyTitle":"T-18 VPN 连不上" 给会话起名。没有 key 时，每个私聊是一个会话，每个群是一个会话。你自己的私聊始终是一个会话，不看 key。
 
 谁能叫它
 在 /health 的 roles 里列出有哪些身份，每条消息用 role 写明发送者是哪种。一个身份写成 {"id":"colleague","title":"其他同事","description":"...","default":"ask","choices":["ignore","ask"]}；title 和 description 也可以按语言写，如 {"en":"...","zh-CN":"..."}。default 是你建议的做法：ignore 不回应；ask 可以提问，每次改动都要 Bot 的主人同意；act 照他说的做。最后由主人决定，choices 限定主人能选哪些。id 只能用小写字母、数字和连字符，title 最多 40 个字符。不合要求的身份会被略过，原因写在插件日志里。
@@ -26,9 +26,9 @@ Bot 发文件
 按 key 分会话、身份和 Bot 发文件需要比 0.2.9 更新、支持这些功能的鱼鱼 Code；更早的版本上，插件照原来的方式工作。
 
 一个小例子
-这是一个完整的桥接服务，接的是一个虚构的公司聊天工具：每张工单一个会话，同组同事说的直接做，其他同事可以提问。只需要 Node 18 或更新版本。在自定义桥接里填 http://127.0.0.1:8787 和同一个 Token，选 HTTP 轮询。Acme Chat 用同一个 Token 把消息发到 /chat，格式是 {"id":"m-1","room":"IT","ticket":"T-18","subject":"VPN 连不上","from":"ana","text":"..."}。
+这是一个完整的桥接服务，接的是一个虚构的公司聊天工具，大家都在私聊里找机器人：每张工单一个会话，同组同事说的直接做，其他同事可以提问。只需要 Node 18 或更新版本。在自定义桥接里填 http://127.0.0.1:8787 和同一个 Token，选 HTTP 轮询。Acme Chat 用同一个 Token 把消息发到 /chat，格式是 {"id":"m-1","chat":"dm-ana","ticket":"T-18","subject":"VPN 连不上","from":"ana","text":"..."}。
 
-    // bridge.mjs：把鱼鱼 Code 接到 Acme Chat，一个虚构的公司聊天工具：每个部门一个房间，每件事一张工单。
+    // bridge.mjs：把鱼鱼 Code 接到 Acme Chat，一个虚构的公司聊天工具：每个人和机器人各有一个私聊，每件事一张工单。
     // 运行：BRIDGE_TOKEN=secret node bridge.mjs
     import { createServer } from 'node:http'
 
@@ -44,15 +44,14 @@ Bot 发文件
     let waiting = []
     let last = 0
 
-    // Acme Chat 把每条 @ 机器人的消息发到这里。
+    // Acme Chat 把大家私聊机器人的每条消息发到这里。
     function fromChat(post) {
       last = Math.max(Date.now(), last + 1)
       waiting.push({
         at: last,
         id: post.id,
-        chatId: post.room,
-        chatTitle: post.room,
-        threadId: post.ticket,
+        chatId: post.chat,
+        chatTitle: post.from,
         messageId: post.id,
         key: post.ticket,
         keyTitle: `${post.ticket} ${post.subject}`,
@@ -60,12 +59,12 @@ Bot 发文件
         senderLabel: post.from,
         role: TEAM.includes(post.from) ? 'same-team' : 'colleague',
         fromBot: post.bot === true,
-        isDirect: false,
+        isDirect: true,
         text: post.text,
       })
     }
 
-    // 回答和文件发回对应的工单。
+    // 回答和文件发回对应的私聊。
     async function toChat(message) {
       const res = await fetch(CHAT, { method: 'POST', body: JSON.stringify(message) })
       if (!res.ok) throw new Error(`Acme Chat answered ${res.status}`)
@@ -84,13 +83,13 @@ Bot 发文件
       if (path === '/chat') fromChat(await request.json())
       if (path === '/reply') {
         const reply = await request.json()
-        if (reply.status !== 'accepted') await toChat({ ticket: reply.threadId, text: reply.body })
+        if (reply.status !== 'accepted') await toChat({ chat: reply.chatId, text: reply.body })
       }
       if (path === '/files') {
         const form = await request.formData()
         const file = form.get('file')
         const base64 = Buffer.from(await file.arrayBuffer()).toString('base64')
-        await toChat({ ticket: form.get('threadId'), file: file.name, base64 })
+        await toChat({ chat: form.get('chatId'), file: file.name, base64 })
       }
       return { ok: true }
     }

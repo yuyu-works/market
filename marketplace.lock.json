@@ -240,15 +240,15 @@
     "plugins/custom-bridge": {
       "id": "t3qyvnprf3",
       "version": "1.2.1",
-      "files": "769a77014c514f49cd6e436aefddab3380dadab4ce3eb13da8ff1d4622e54fb8",
+      "files": "b4b5ee22d3bb43c9828e970f4c1f65a1c0b132a50375e2e44d5a26d2c6ad9a2e",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "custom-bridge",
         "official": true,
-        "packageSha256": "4e137bc3d00e056dc015c15348a8eb17aa9d6b4b9f16967724a4e26347bdd9e0",
+        "packageSha256": "1a5ac0294cd600b8c916d54213820b713a07f75358db4700c5c4c93e39920b6e",
         "manifestSha256": "46f525c0e2edeb9d42a77275e42b63f1ec9e99a1590f2ef0188b6ae41c10588b"
       },
-      "updatedAt": "2026-12-24T11:00:36Z"
+      "updatedAt": "2026-12-24T17:04:45Z"
     },
     "plugins/custom-quota": {
       "id": "vljzylcdty",

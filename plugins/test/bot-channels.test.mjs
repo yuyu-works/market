@@ -2629,7 +2629,7 @@ async function until(done, what) {
   throw new Error(`Timed out waiting for ${what}`)
 }
 
-test("custom-bridge: the README's example bridge works, with a key per ticket and two roles", { timeout: 30_000 }, async (t) => {
+test("custom-bridge: the README's example bridge works in private chats, with a key per ticket and two roles", { timeout: 30_000 }, async (t) => {
   const code = exampleBridge('README.md')
   assert.equal(exampleBridge('README.zh-CN.md'), code, 'both READMEs show the same bridge')
 
@@ -2656,9 +2656,9 @@ test("custom-bridge: the README's example bridge works, with a key per ticket an
   const authorization = 'Bearer secret'
   await until(() => fetch(`${endpoint}/health`, { headers: { authorization } }).then((res) => res.ok, () => false), 'the bridge')
   const say = (post) => fetch(`${endpoint}/chat`, { method: 'POST', headers: { authorization }, body: JSON.stringify(post) })
-  await say({ id: 'm-1', room: 'IT', ticket: 'T-18', subject: 'VPN is down', from: 'ana', text: 'restart it' })
-  await say({ id: 'm-2', room: 'IT', ticket: 'T-19', subject: 'New laptop', from: 'cleo', text: 'when?' })
-  await say({ id: 'm-3', room: 'IT', ticket: 'T-19', subject: 'New laptop', from: 'ticket-bot', bot: true, text: 'assigned' })
+  await say({ id: 'm-1', chat: 'dm-ana', ticket: 'T-18', subject: 'VPN is down', from: 'ana', text: 'restart it' })
+  await say({ id: 'm-2', chat: 'dm-cleo', ticket: 'T-19', subject: 'New laptop', from: 'cleo', text: 'when?' })
+  await say({ id: 'm-3', chat: 'dm-bot', ticket: 'T-19', subject: 'New laptop', from: 'ticket-bot', bot: true, text: 'assigned' })
 
   const plugin = loadPlugin('custom-bridge', {
     roles: true,
@@ -2687,13 +2687,15 @@ test("custom-bridge: the README's example bridge works, with a key per ticket an
     { key: 'T-19', keyTitle: 'T-19 New laptop', role: 'colleague', fromBot: true },
   ])
 
-  const [{ chatId, threadId, messageId }] = plugin.inbounds
-  const where = { channel: 'custom', chatId, threadId, messageId }
+  // Yuyu Code pairs only in a private chat, and its answers there name no thread.
+  assert.deepEqual(plugin.inbounds.map((message) => [message.chatId, message.isDirect]), [['dm-ana', true], ['dm-cleo', true], ['dm-bot', true]])
+  const [{ chatId, messageId }] = plugin.inbounds
+  const where = { channel: 'custom', chatId, threadId: null, messageId }
   await plugin.emit('botChannel.reply', replyEvent({ connection: 'c1', ...where, payload: { status: 'accepted', body: 'On it' } }))
   await replyWithFiles(plugin, [REPORT], { ...where, payload: { status: 'done', body: 'Restarted.' } })
   assert.deepEqual(posted, [
-    { ticket: 'T-18', text: 'Restarted.' },
-    { ticket: 'T-18', file: 'report.pdf', base64: REPORT.bytes.toString('base64') },
+    { chat: 'dm-ana', text: 'Restarted.' },
+    { chat: 'dm-ana', file: 'report.pdf', base64: REPORT.bytes.toString('base64') },
   ])
   await plugin.emit('botChannel.stop', { channel: 'custom', connection: 'c1' })
 })

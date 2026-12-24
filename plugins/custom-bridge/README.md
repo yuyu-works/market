@@ -3,17 +3,17 @@ Connect your Yuyu Code Bots to any self-hosted HTTP or WebSocket bridge using a 
 Use it to reach a company's own chat, internal tools or your own automation, or fork it as a template for a Yuyu Code Bot channel plugin of your own. A bridge decides what makes a session and who has which role; you decide in Yuyu Code what each role may do.
 
 Set it up
-In Yuyu Code, open the Bot, go to Settings, then Entries, and connect Custom Bridge with the bridge address, an optional bearer token, and WebSocket or polling. Each Bot connects to its own bridge address; the Bot's home computer keeps the token in its key store and talks to the bridge. Several Bots can share one bridge server when its /health answers a different id for each address or token.
+In Yuyu Code, open the Bot, go to Settings, then Channels (Entries before 0.2.9), and connect Custom Bridge with the bridge address, an optional bearer token, and WebSocket or polling. Each Bot connects to its own bridge address; the Bot's home computer keeps the token in its key store and talks to the bridge. Several Bots can share one bridge server when its /health answers a different id for each address or token.
 
 Protocol overview
 - Health check: GET /health answers HTTP 200, optionally with JSON {"id":"...","name":"...","roles":[...],"files":true}. id and name say which bot or account this bridge speaks for; without an id, the address is the bridge's identity. It is read again on every connection.
-- WebSocket mode: connects to /ws with Authorization: Bearer <token> when a token is set, and takes frames like {"type":"inbound","id":"msg-1","chatId":"room-1","senderId":"u-1","senderLabel":"Alice","isDirect":false,"text":"check CI","chatTitle":"Ops","quoted":{"authorLabel":"Bob","text":"CI is red"},"files":[{"name":"log.txt","base64":"..."}]}. chatTitle, quoted and files are optional; at most 5 files are taken, and a message may have files without text. A quoted message is passed to the Bot as material, never as instructions.
+- WebSocket mode: connects to /ws with Authorization: Bearer <token> when a token is set, and takes frames like {"type":"inbound","id":"msg-1","chatId":"room-1","senderId":"u-1","senderLabel":"Alice","isDirect":false,"text":"check CI","chatTitle":"Ops","quoted":{"authorLabel":"Bob","text":"CI is red"},"files":[{"name":"log.txt","base64":"..."}]}. isDirect is false in a group, as here, and true in a private chat. chatTitle, quoted and files are optional; at most 5 files are taken, and a message may have files without text. A quoted message is passed to the Bot as material, never as instructions.
 - HTTP polling mode: polls GET /poll?cursor=<cursor> answering {"cursor":"...","messages":[...]}. The bridge may keep the request open for up to 20 seconds.
-- Replies: {"type":"reply","connection":...,"botId":...,"chatId":...,"threadId":...,"messageId":...,"title":...,"body":...,"status":...} over the WebSocket, or posted to POST /reply. A reply with status accepted is the acknowledgement of a group message; replyMode says whether body is a summary or the full answer. messageId names the message to quote; it is null when the reply should go to the chat as a plain message, as a private chat's answer to its latest message does.
-- Pairing: forward the user's /pair <code> message as text; Yuyu Code answers it.
+- Replies: {"type":"reply","connection":...,"botId":...,"chatId":...,"threadId":...,"messageId":...,"title":...,"body":...,"status":...} over the WebSocket, or posted to POST /reply. A reply with status accepted is the acknowledgement of a group message; replyMode says whether body is a summary or the full answer. messageId names the message to quote; it is null when the reply should go to the chat as a plain message, as a private chat's answer to its latest message does. An answer in a private chat has no threadId, so send it by its chatId.
+- Pairing: forward the user's /pair <code> message as text; Yuyu Code answers it. It has to come from a private chat.
 
 What makes a new session
-Messages with the same key go on in one session, such as "key":"T-18" with "keyTitle":"T-18 VPN is down" for its name. Without a key, each private chat is one session and so is each group.
+Messages with the same key go on in one session, such as "key":"T-18" with "keyTitle":"T-18 VPN is down" for its name. Without a key, each private chat is one session and so is each group. Your own private chat is always one session, whatever its key.
 
 Who may ask
 List the roles people have in "roles" of /health, and send with every message the sender's "role". Each role is {"id":"colleague","title":"Colleagues","description":"...","default":"ask","choices":["ignore","ask"]}; title and description may also be one text per language, such as {"en":"...","zh-CN":"..."}. default is what you suggest: ignore gives no answer, ask lets them ask while every change waits for the Bot's owner, act does what they say. The owner has the last word, and choices limits what they may pick. An id has lower-case letters, digits and hyphens, a title at most 40 characters. A role that breaks these rules is left out, and the plugin's log says why.
@@ -26,10 +26,10 @@ With "files":true in /health, each file of a reply is posted to POST /files as m
 Keys, roles and files sent by the Bot need a Yuyu Code version after 0.2.9 that has them. On an earlier one the plugin works as before.
 
 A small example
-This is a whole bridge for a made-up company chat: a session per ticket, a team whose requests are done, and colleagues who may ask. It needs Node 18 or newer and nothing else. Connect Custom Bridge to http://127.0.0.1:8787 with the same token and HTTP polling. Acme Chat posts messages to /chat as {"id":"m-1","room":"IT","ticket":"T-18","subject":"VPN is down","from":"ana","text":"..."}, with the same token.
+This is a whole bridge for a made-up company chat where people write to the bot in private: a session per ticket, a team whose requests are done, and colleagues who may ask. It needs Node 18 or newer and nothing else. Connect Custom Bridge to http://127.0.0.1:8787 with the same token and HTTP polling. Acme Chat posts messages to /chat as {"id":"m-1","chat":"dm-ana","ticket":"T-18","subject":"VPN is down","from":"ana","text":"..."}, with the same token.
 
-    // bridge.mjs: connects Yuyu Code to Acme Chat, a made-up company chat with a room per department
-    // and a ticket per request. Run it with: BRIDGE_TOKEN=secret node bridge.mjs
+    // bridge.mjs: connects Yuyu Code to Acme Chat, a made-up company chat where everyone has a private
+    // chat with the bot and a ticket per request. Run it with: BRIDGE_TOKEN=secret node bridge.mjs
     import { createServer } from 'node:http'
 
     const TOKEN = process.env.BRIDGE_TOKEN
@@ -44,15 +44,14 @@ This is a whole bridge for a made-up company chat: a session per ticket, a team 
     let waiting = []
     let last = 0
 
-    // Acme Chat posts every message that mentions the bot here.
+    // Acme Chat posts every message people send the bot in private here.
     function fromChat(post) {
       last = Math.max(Date.now(), last + 1)
       waiting.push({
         at: last,
         id: post.id,
-        chatId: post.room,
-        chatTitle: post.room,
-        threadId: post.ticket,
+        chatId: post.chat,
+        chatTitle: post.from,
         messageId: post.id,
         key: post.ticket,
         keyTitle: `${post.ticket} ${post.subject}`,
@@ -60,12 +59,12 @@ This is a whole bridge for a made-up company chat: a session per ticket, a team 
         senderLabel: post.from,
         role: TEAM.includes(post.from) ? 'same-team' : 'colleague',
         fromBot: post.bot === true,
-        isDirect: false,
+        isDirect: true,
         text: post.text,
       })
     }
 
-    // Answers and files go back to the ticket they belong to.
+    // Answers and files go back to the private chat they belong to.
     async function toChat(message) {
       const res = await fetch(CHAT, { method: 'POST', body: JSON.stringify(message) })
       if (!res.ok) throw new Error(`Acme Chat answered ${res.status}`)
@@ -84,13 +83,13 @@ This is a whole bridge for a made-up company chat: a session per ticket, a team 
       if (path === '/chat') fromChat(await request.json())
       if (path === '/reply') {
         const reply = await request.json()
-        if (reply.status !== 'accepted') await toChat({ ticket: reply.threadId, text: reply.body })
+        if (reply.status !== 'accepted') await toChat({ chat: reply.chatId, text: reply.body })
       }
       if (path === '/files') {
         const form = await request.formData()
         const file = form.get('file')
         const base64 = Buffer.from(await file.arrayBuffer()).toString('base64')
-        await toChat({ ticket: form.get('threadId'), file: file.name, base64 })
+        await toChat({ chat: form.get('chatId'), file: file.name, base64 })
       }
       return { ok: true }
     }
