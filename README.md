@@ -15,7 +15,7 @@
 | `workflows/` | 20 个工作流，每个文件夹里有 `workflow.yaml` 和 `README.md` | KettuAI/workflows、yuyu-works |
 | `themes/` | 22 个主题：12 个是单个文件（`themes/<name>.json`），10 个带样式表或图片（`packages/<name>/`）。目录文件 `index.json` 由 `scripts/build-index.mjs` 生成 | KettuAI/themes、yuyu-works；移植的配色在 `themes/NOTICE.md` 里注明出处 |
 | `avatar-packs/` | 14 套 Bot 头像包，每套一个文件夹（`packs/<name>/`，里面是 `avatars.json`、`README.md` 和 `assets/` 里的图），另有格式规范 `SPEC.md` | KettuAI/avatar-packs；其中 8 套用了别人的画，在各自的 `LICENSE` 里署名 |
-| `community/` | 其他作者的条目：5 个插件（其中 3 个在等客户端更新）和 22 个主题，各带 `LICENSE` 和 `SOURCE.md` | 各自的 `SOURCE.md` 里写明的作者 |
+| `community/` | 其他作者的条目：5 个插件（其中 3 个在等客户端更新）和 21 个主题，各带 `LICENSE` 和 `SOURCE.md` | 各自的 `SOURCE.md` 里写明的作者 |
 | `locales/` | 技能和主题的中文标题和说明，插件和头像包的中文长介绍 | yuyu-works |
 | `scripts/`、`docs/` | 打包、检查和[数据包格式](docs/data-package.md) | yuyu-works |
 | `native-public/` | [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) 的 README、声明、许可证和 CI | yuyu-works |
