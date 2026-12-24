@@ -2243,6 +2243,7 @@ mod tests {
             self.closed.fetch_add(1, Ordering::SeqCst);
             self.saver.store(false, Ordering::SeqCst);
         }
+        fn release_all_inputs(&self) {}
     }
 
     #[tokio::test]

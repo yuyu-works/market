@@ -250,6 +250,7 @@ impl PlatformBackend for Desk {
     ) -> InputResult {
         InputResult::Ok(None)
     }
+    fn release_all_inputs(&self) {}
 }
 
 #[derive(Debug, Clone, PartialEq)]
