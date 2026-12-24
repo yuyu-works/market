@@ -1,7 +1,7 @@
 // YUYU_CODE_DIR=<client checkout> node --test scripts/pack.test.mjs
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { generateKeyPairSync } from 'node:crypto'
+import { createHash, generateKeyPairSync } from 'node:crypto'
 import {
   appendFileSync,
   cpSync,
@@ -19,6 +19,7 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { createMarketHandler } from './lib/market-handler.mjs'
 
 const repo = path.resolve(import.meta.dirname, '..')
 const client = path.resolve(process.env.YUYU_CODE_DIR ?? path.join(repo, '..', 'yuyu-code'))
@@ -27,6 +28,7 @@ const plugin = 'plugins/ntfy'
 const workflow = 'workflows/fix-a-bug'
 const theme = 'themes/themes/nord.json'
 const held = 'plugins/custom-bridge'
+const avatars = 'avatar-packs/packs/origami'
 const locale = 'locales/zh-CN.json'
 const translations = JSON.parse(readFileSync(path.join(repo, locale), 'utf8'))
 
@@ -161,6 +163,97 @@ test('a plugin with a long English text needs a Chinese one, which leaves its ow
   short.description = short.extensions['sh.kettu'].description.en = 'Short.'
   write(`${plugin}/plugin.json`, short)
   update()
+})
+
+test('an avatar pack lists what its card shows, with the license it inherits', async (t) => {
+  const { file, read, translate, update, pack } = fixture(t)
+  for (const source of ['avatar-packs/LICENSE', avatars]) {
+    cpSync(path.join(repo, source), file(source), { recursive: true })
+  }
+  update(/origami: missing Chinese about in locales\/zh-CN\.json/)
+  translate({ [avatars]: { ...translations[avatars], title: '折纸' } })
+  update(/its title and description are in avatars\.json/)
+  translate({ [avatars]: translations[avatars] })
+  const { id, version } = update().listings[avatars]
+  pack()
+  const manifest = read(`${avatars}/avatars.json`)
+  assert.equal(version, manifest.version)
+  const dir = 'dist/marketplace'
+  const { listing } = read(`${dir}/listings/${id}.json`)
+  assert.deepEqual([listing.kind, listing.slug, listing.icon], ['avatar-pack', 'origami', null])
+  assert.deepEqual(listing.locales['zh-CN'], {
+    title: manifest.locales['zh-CN'].name,
+    description: manifest.locales['zh-CN'].description,
+    about: translations[avatars].about,
+  })
+  // The client shows this text as it is, so the README's marks stay out of it.
+  assert.match(listing.about, /^Twelve folded-paper animals.*\n\n- Kind: Bot avatar pack/)
+  assert.doesNotMatch(listing.about, /[#*`]/)
+
+  const { count, states, modes, sample } = listing.avatarPack
+  assert.deepEqual([count, modes], [12, ['tinted']])
+  assert.deepEqual(states, ['idle', 'working', 'needs', 'paused', 'done'])
+  assert.deepEqual(sample.map((avatar) => avatar.id), manifest.avatars.slice(0, 4).map((avatar) => avatar.id))
+  const base = `/api/v1/marketplace/listings/${id}/versions/${version}/files/`
+  for (const [index, avatar] of sample.entries()) {
+    assert.deepEqual(Object.keys(avatar.states), states)
+    for (const [state, image] of Object.entries(avatar.states)) {
+      const source = manifest.avatars[index].states[state]
+      const sha256 = createHash('sha256').update(readFileSync(file(`${avatars}/${source}`))).digest('hex')
+      assert.deepEqual(image, { url: `${base}${source}`, type: 'image/svg+xml', sha256 })
+    }
+  }
+  const license = read(`${dir}/versions/${id}/${version}.json`).files.find((item) => item.path === 'LICENSE')
+  assert.deepEqual(readFileSync(file(`${dir}/blobs/${license.sha256}`)), readFileSync(file('avatar-packs/LICENSE')))
+
+  // Clients before 0.2.7 cannot read a page with an avatar pack, so only its kind finds one.
+  const handle = createMarketHandler(file(dir))
+  const get = async (route) => (await handle(new Request(`http://market.test/api/v1/marketplace${route}`))).json()
+  const found = await get('/directory?kind=avatar-pack')
+  assert.deepEqual([found.items.map((item) => item.slug), found.total], [['origami'], 1])
+  for (const query of ['', '?q=origami', '?publisher=yuyu-works', '?sort=recent']) {
+    const page = await get(`/directory${query}`)
+    assert.ok(!page.items.some((item) => item.kind === 'avatar-pack'), query)
+    assert.equal(page.total, undefined)
+  }
+  assert.deepEqual(await get('/featured'), { items: [] })
+
+  appendFileSync(file(`${avatars}/README.md`), '\nMore.\n')
+  update(/raise the version in avatars\.json/)
+})
+
+test('a CC BY avatar pack names its author, source and license in both languages', (t) => {
+  const { file, read, translate, update, pack } = fixture(t)
+  const key = 'avatar-packs/packs/micah'
+  cpSync(path.join(repo, key), file(key), { recursive: true })
+  const { about } = translations[key]
+  const credit = [
+    'Micah Lanier',
+    'https://www.figma.com/community/file/829741575478342595',
+    'https://creativecommons.org/licenses/by/4.0/',
+  ]
+  translate({ [key]: { about } })
+  const { id } = update().listings[key]
+  pack()
+  const { listing } = read(`dist/marketplace/listings/${id}.json`)
+  for (const part of credit) assert.ok(listing.about.includes(part) && about.includes(part), part)
+  translate({ [key]: { about: '现代扁平插画。' } })
+  update(new RegExp(`its zh-CN about leaves out what CC-BY-4\\.0 asks to name: ${RegExp.escape(credit.join(', '))}`))
+  translate({ [key]: { about } })
+  const readme = file(`${key}/README.md`)
+  writeFileSync(readme, readFileSync(readme, 'utf8').replaceAll('Micah Lanier', 'the artist'))
+  update(/its en about leaves out what CC-BY-4\.0 asks to name: Micah Lanier/)
+  writeFileSync(file(`${key}/LICENSE`), 'CC BY 4.0')
+  update(/its LICENSE names no author, source and CC-BY-4\.0 address/)
+})
+
+test('what users read of an avatar pack names no other product', () => {
+  const packs = path.join(repo, 'avatar-packs/packs')
+  for (const name of readdirSync(packs)) {
+    for (const text of ['README.md', 'avatars.json']) {
+      assert.doesNotMatch(readFileSync(path.join(packs, name, text), 'utf8'), /kettu/i, `${name}/${text}`)
+    }
+  }
 })
 
 test('one line of a description keeps the 120 characters the service stores', (t) => {

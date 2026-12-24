@@ -10,6 +10,10 @@ This repository holds work by several authors, and no single license covers all 
 | `workflows/`, except the row below | MIT | Kettu | [workflows/LICENSE](workflows/LICENSE) |
 | `workflows/controlled-repair/`, `workflows/independent-code-review/`, `workflows/patch-acceptance/`, `workflows/server-backup-cleanup/` | MIT | yuyu-works | the `LICENSE` in each folder |
 | `themes/` | MIT | Amigoer; yuyu-works for the themes and changes [themes/NOTICE.md](themes/NOTICE.md) names | [themes/LICENSE](themes/LICENSE) |
+| `avatar-packs/`, except the packs below | MIT | KettuAI; our changes, yuyu-works | [avatar-packs/LICENSE](avatar-packs/LICENSE) |
+| `avatar-packs/packs/`: `boring-beam/`, `facehash/`, `fluent-3d/`, `kawaii-buddies/` | MIT | Boring Designers; Cossistant; Microsoft; Miuki Miu (Elizabet Oliveira); KettuAI | the `LICENSE` in each folder |
+| `avatar-packs/packs/notionists/`, `avatar-packs/packs/open-peeps/` | CC0-1.0 | None; artwork by Zoish and by Pablo Stanley | the `LICENSE` in each folder |
+| `avatar-packs/packs/micah/`, `avatar-packs/packs/fun-emoji/` | CC-BY-4.0 | Micah Lanier; Davis Uche | the `LICENSE` in each folder |
 | `community/<kind>/<name>/` | What the item's `LICENSE` says; MIT for all of them today | The item's author | the `LICENSE` in each folder |
 | `skills/` | MIT | yuyu-works | [skills/LICENSE](skills/LICENSE) |
 | `native-public/` | AGPL-3.0-only | yuyu-works | [native-public/LICENSE](native-public/LICENSE) |
@@ -18,6 +22,7 @@ This repository holds work by several authors, and no single license covers all 
 ## Third-party work
 
 - Ported theme palettes and their licenses: [themes/NOTICE.md](themes/NOTICE.md).
+- Artwork in Bot avatar packs: the `LICENSE` in each folder of [avatar-packs/packs/](avatar-packs/packs).
 - The agent marks in Dynamic Island: [MARKS-LICENSES.txt](plugins/dynamic-island/assets/MARKS-LICENSES.txt).
 - OpenH264 and the Rust crates Remote Desktop is built from: [THIRD_PARTY_NOTICES.md](plugins/remote-desktop/THIRD_PARTY_NOTICES.md).
 - What the two native plugins were changed from: [native-public/NOTICE.md](native-public/NOTICE.md).

@@ -25,6 +25,8 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
     skills,
     workflowFormat,
     themePackage,
+    avatarPacks,
+    avatarPackStore,
     icons,
     marketPublish,
     kettuVersion,
@@ -37,6 +39,8 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
     client.load('src/agent-host/marketplace/skills.ts'),
     client.load('src/agent-host/workflow/format.ts'),
     client.load('src/shared/theme-package.ts'),
+    client.load('src/shared/avatar-packs.ts'),
+    client.load('src/agent-host/bots/avatar-packs.ts'),
     client.load('src/agent-host/plugins/icon.ts'),
     client.load('src/shared/market-publish.ts'),
     client.load('src/shared/yuyu/kettu-version.ts'),
@@ -44,7 +48,7 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
   const { MarketApi, MarketApiError, MarketUnauthorized, iconPath, marketCallOf } = marketApi
   const { checkFileList, matches, modeOf } = community
   const problems = []
-  const read = { requests: 0, pages: 0, files: 0, icons: 0, installs: 0 }
+  const read = { requests: 0, pages: 0, files: 0, icons: 0, samples: 0, installs: 0 }
   const say = (key, message) => problems.push(`${key}: ${message}`)
   const fetch = (url, init) => {
     read.requests++
@@ -69,6 +73,8 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
       say(key, `the client cannot read its listing: ${error.message}`)
       continue
     }
+    // Since 0.2.9 the client gives a language's title as its name too.
+    for (const text of Object.values(parsed.locales ?? {})) if (text.name === text.title) delete text.name
     const wrote = { ...listing, mine: false }
     for (const field of new Set([...Object.keys(wrote), ...Object.keys(parsed)])) {
       if (!isDeepStrictEqual(parsed[field], wrote[field])) {
@@ -85,24 +91,34 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
   // Each filter with the listings it finds: all of them and no others, or for a search at least
   // those (a slug can be found in other listings' text too).
   const finds = (query, wanted, only = true) => ({ query, wanted, only })
+  // Avatar packs are only found by their kind: clients before 0.2.7 fail on a page with one.
+  const isPack = ({ listing }) => listing.kind === 'avatar-pack'
+  const packs = all.filter(isPack)
+  const others = all.filter((entry) => !isPack(entry))
   const scopes = [
-    finds({}, all),
-    ...['skill', 'workflow', 'mcp-server', 'agent-plugin', 'theme'].map((kind) =>
+    finds({}, others),
+    ...['skill', 'workflow', 'mcp-server', 'agent-plugin', 'theme', 'avatar-pack'].map((kind) =>
       finds({ kind }, all.filter(({ listing }) => listing.kind === kind)),
     ),
-    ...['popular', 'recent', 'official'].map((sort) => finds({ sort }, all)),
+    ...['popular', 'recent', 'official'].map((sort) => finds({ sort }, others)),
     ...[1, 2, 3].map((runtimeTier) =>
       finds({ runtimeTier }, all.filter(({ listing }) => listing.runtimeTier === runtimeTier)),
     ),
     ...[...new Set(all.map(({ listing }) => listing.handle))].map((publisher) =>
-      finds({ publisher }, all.filter(({ listing }) => listing.handle === publisher)),
+      finds({ publisher }, others.filter(({ listing }) => listing.handle === publisher)),
     ),
     finds({ publisher: 'someone-else' }, []),
     ...[...new Set(all.map(({ listing }) => listing.category).filter(Boolean))].map((category) =>
       finds({ category }, all.filter(({ listing }) => listing.category === category)),
     ),
-    ...all.map(({ listing }) =>
-      finds({ q: listing.slug }, all.filter(({ listing: other }) => other.slug.includes(listing.slug)), false),
+    ...[others, packs].flatMap((group) =>
+      group.map(({ listing }) =>
+        finds(
+          { q: listing.slug, ...(group === packs ? { kind: listing.kind } : {}) },
+          group.filter(({ listing: other }) => other.slug.includes(listing.slug)),
+          false,
+        ),
+      ),
     ),
   ]
   for (const { query, wanted, only } of scopes) {
@@ -128,6 +144,9 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
       cursor = answer.next
     }
     if (new Set(seen).size !== seen.length) say('directory', `${scope} lists a listing twice`)
+    if (!query.kind && packs.some(({ listing }) => seen.includes(listing.id))) {
+      say('directory', `${scope} lists an avatar pack, which older clients cannot read`)
+    }
     const ids = wanted.map(({ listing }) => listing.id)
     const missing = ids.filter((id) => !seen.includes(id))
     if (missing.length > 0) say('directory', `${scope} leaves out ${missing.map(keyOf).join(', ')}`)
@@ -135,6 +154,18 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
       const extra = seen.filter((id) => !ids.includes(id))
       if (extra.length > 0) say('directory', `${scope} also lists ${extra.map(keyOf).join(', ')}`)
     }
+  }
+
+  try {
+    const { total } = await anonymous.directory({ kind: 'avatar-pack' })
+    if (total !== packs.length) say('directory', `it counts ${total} avatar packs, not ${packs.length}`)
+    // The client also takes a 404 for no picks, so this reads the answer itself.
+    const picks = await fetch(`${base}/api/v1/marketplace/featured`, { redirect: 'error' })
+    if (picks.status !== 200 || !isDeepStrictEqual(await picks.json(), { items: [] })) {
+      say('featured', `it answers ${picks.status}, not 200 with no items`)
+    }
+  } catch (error) {
+    say('directory', `counting avatar packs or reading the picks fails: ${error.message}`)
   }
 
   // The standings of every listing, and of one the package does not have, 100 at a time as the
@@ -193,6 +224,7 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
   }
 
   // Each version downloaded as the client downloads it, then read as its kind installs.
+  const { AVATAR_PACK_IMAGE_MIMES, AVATAR_PACK_MAX_IMAGE_BYTES } = avatarPacks
   for (const { key, listing } of all) {
     let files
     try {
@@ -232,6 +264,25 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
         read.icons++
       } catch (error) {
         say(key, `its icon would not show: ${error.message}`)
+      }
+    }
+    // An avatar pack's card shows its first avatars, fetched on their own before any install.
+    for (const { id, states } of listing.avatarPack?.sample ?? []) {
+      for (const [state, image] of Object.entries(states)) {
+        try {
+          const { bytes, sha256 } = await anonymous.icon(
+            image.url,
+            AVATAR_PACK_MAX_IMAGE_BYTES,
+            AVATAR_PACK_IMAGE_MIMES.join(', '),
+          )
+          const actual = createHash('sha256').update(bytes).digest('hex')
+          if (actual !== image.sha256 || sha256 !== actual) throw new Error('its SHA-256 does not match')
+          const checked = avatarPacks.validateAvatarAssetBytes(new Uint8Array(bytes), image.type)
+          if (!checked.ok) throw new Error(checked.message)
+          read.samples++
+        } catch (error) {
+          say(key, `its preview of ${id} ${state} would not show: ${error.message}`)
+        }
       }
     }
   }
@@ -275,9 +326,9 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
       seen.push(...page.items.map((item) => item.id))
       cursor = page.next ?? undefined
     } while (cursor)
-    const missing = all.filter(({ listing }) => !seen.includes(listing.id))
-    if (missing.length > 0 || seen.length !== all.length) {
-      say('service', `its directory lists ${seen.length} of ${all.length}, leaving out ${missing.map(({ key }) => key).join(', ')}`)
+    const missing = others.filter(({ listing }) => !seen.includes(listing.id))
+    if (missing.length > 0 || seen.length !== others.length) {
+      say('service', `its directory lists ${seen.length} of ${others.length}, leaving out ${missing.map(({ key }) => key).join(', ')}`)
     }
     const catalog = await service.publicWorkflows()
     const workflows = all.filter(({ listing }) => listing.kind === 'workflow')
@@ -290,8 +341,8 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
   } catch (error) {
     say('service', `the agent host's Marketplace service fails: ${error.message}`)
   }
-  // Exercise the real skill installer in an isolated store, including name conflicts.
-  const store = await mkdtemp(path.join(os.tmpdir(), 'market-skills-'))
+  // Exercise the real skill and avatar pack installers in an isolated store, including name conflicts.
+  const store = await mkdtemp(path.join(os.tmpdir(), 'market-installs-'))
   try {
     const kept = []
     const installer = new skills.MarketSkillsService({
@@ -299,9 +350,10 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
       settings: () => kept,
       kettu: (id) => service.download(id, 'skill'),
     })
+    const avatars = new avatarPackStore.AvatarPackStore(store)
     for (const { key, listing } of all) {
       try {
-        await checkServiceInstall(listing, installer, kept)
+        await checkServiceInstall(listing, installer, kept, avatars)
       } catch (error) {
         say(key, `the agent host's Marketplace service would not install it: ${error.message}`)
       }
@@ -310,7 +362,7 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
     await rm(store, { recursive: true, force: true })
   }
 
-  async function checkServiceInstall(listing, installer, kept) {
+  async function checkServiceInstall(listing, installer, kept, avatars) {
     const page = await service.listing(listing.id)
     if (page.state !== 'listed') throw new Error(`its page is ${page.state}`)
     if (listing.kind === 'agent-plugin') {
@@ -324,6 +376,21 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
     } else if (listing.kind === 'workflow') {
       const entry = await service.installWorkflow(listing.id)
       if (!entry.workflow) throw new Error('the workflow library would refuse it')
+    } else if (listing.kind === 'avatar-pack') {
+      const { files } = await service.download(listing.id, 'avatar-pack')
+      const { handle, slug, version } = listing
+      const outcome = await avatars.installFromFiles(
+        files.map(({ path, data }) => ({ path, bytes: new Uint8Array(data) })),
+        { kind: 'marketplace', listingId: listing.id, handle, slug, version },
+        { expectedVersion: version },
+      )
+      if (!outcome.ok) throw new Error(outcome.problems.map((found) => found.message).join('; '))
+      for (const { id, states } of outcome.pack.avatars) {
+        const loaded = await avatars.readAvatarStateFiles(slug, id)
+        if (Object.keys(loaded?.files ?? {}).length !== Object.keys(states).length) {
+          throw new Error(`a Bot could not take ${id} from the installed pack`)
+        }
+      }
     }
   }
 
@@ -356,6 +423,15 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
       if (!checked.ok) throw new Error(JSON.stringify(checked.error))
       if (checked.pkg.theme.name !== listing.name) {
         throw new Error(`the theme is named ${checked.pkg.theme.name}, the listing ${listing.name}`)
+      }
+    } else if (listing.kind === 'avatar-pack') {
+      const checked = avatarPacks.validateAvatarPackFiles(
+        downloaded.map(({ path, data }) => ({ path, bytes: new Uint8Array(data) })),
+        { expectedVersion: listing.version },
+      )
+      if (!checked.ok) throw new Error(checked.problems.map((found) => found.message).join('; '))
+      if (checked.manifest.id !== listing.slug) {
+        throw new Error(`the pack's id is ${checked.manifest.id}, the listing ${listing.slug}`)
       }
     } else {
       throw new Error(`the pack does not check ${listing.kind} installs`)

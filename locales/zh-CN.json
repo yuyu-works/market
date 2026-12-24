@@ -198,5 +198,47 @@
   },
   "plugins/image-studio": {
     "about": "在左侧的「生图」页里，用你自己的图片服务画图。服务要兼容 OpenAI 图片接口，地址是公网 HTTPS，并且直接返回图片数据，gpt-image 系列都可以；只给下载链接的用不了，还可能照样收费。每次请求都要你单独确认才会发出，费用由服务商收。画好的图只在这台电脑上留 15 分钟，想要的请另存；密钥存在系统钥匙串里，插件读不到。需要鱼鱼 Code 0.2.7 或更新的版本。"
+  },
+  "avatar-packs/packs/boring-beam": {
+    "about": "12 张撞色的几何笑脸，改自 Boring Designers 的开源项目 Boring Avatars（beam 风格）。空闲、干活中、等你、暂停、完成五种状态各有一张表情。图是矢量的，自带底色，放大缩小都清楚。\n\n出处：https://github.com/boringdesigners/boring-avatars\n许可：MIT"
+  },
+  "avatar-packs/packs/clay-buddies": {
+    "about": "6 个软陶质感的桌面小伙伴：麻薯、鹅卵石、小火苗、云朵、浆果和小行星。空闲、干活中、等你、暂停、完成五种状态各有一张表情，切换时会像果冻一样挤压、回弹，平时也会轻轻动。自带底色。\n\n许可：MIT"
+  },
+  "avatar-packs/packs/facehash": {
+    "about": "12 张大色块的几何脸，改自 Cossistant 的开源项目 Facehash，保留了圆点、十字、短线和弯月四种眼睛。空闲、干活中、等你、暂停、完成五种状态各有一张表情。图是矢量的，自带底色。\n\n出处：https://facehash.dev\n许可：MIT"
+  },
+  "avatar-packs/packs/fluent-3d": {
+    "about": "12 个立体的机器人和小动物：机器人、小狐狸、橘猫、小幽灵、猫头鹰、小章鱼、像素怪、独角兽、企鹅、熊猫、柴犬和青蛙，用微软开源的 Fluent Emoji 3D 图制作。空闲、干活中、等你、暂停、完成五种状态各有一张图，靠表情和小道具区分。自带底色。这套头像包和微软没有关系，也没有得到微软认可。\n\n出处：https://github.com/microsoft/fluentui-emoji\n许可：MIT"
+  },
+  "avatar-packs/packs/fun-emoji": {
+    "about": "12 张颜色鲜亮的卡通表情，改自 Davis Uche 的「Fun Emoji Set」。空闲、干活中、等你、暂停、完成五种状态各有一张表情，线条粗而醒目，尺寸很小也看得清。图是矢量的，自带底色。\n\n原作者：Davis Uche\n出处：https://www.figma.com/community/file/968125295144990435\n经 DiceBear 分发：https://www.dicebear.com/styles/fun-emoji/\n许可：CC BY 4.0，https://creativecommons.org/licenses/by/4.0/\n改动：选了 12 种配色，配上五种状态的表情，右上角加了状态标记"
+  },
+  "avatar-packs/packs/kawaii-buddies": {
+    "about": "12 个日系萌物：萌幽灵、团子猫、小星球、赛博仔、宇航员、小窗口、咖啡杯、冰淇淋、小书包、对话泡、文件夹和笔记页，改自开源项目 React Kawaii。原有的五种心情对应空闲、干活中、等你、暂停、完成。背景透明，底色用 Bot 自己的配色，8 种都能搭，浅色和深色主题都适用。\n\n出处：https://github.com/miukimiu/react-kawaii\n许可：MIT"
+  },
+  "avatar-packs/packs/linecraft": {
+    "about": "6 个纸墨线稿风格的桌面机器人：架构师、审查员、发布官、哨兵、记录员和灵感机。空闲、干活中、等你、暂停、完成五种状态各有一张表情，切换时线条会连续变化。背景透明，底色用 Bot 自己的配色，8 种都能搭，浅色和深色主题都适用。\n\n许可：MIT"
+  },
+  "avatar-packs/packs/micah": {
+    "about": "12 个现代扁平插画风格的人物，改自 Micah Lanier 的「Avatar Illustration System」。空闲、干活中、等你、暂停、完成五种状态各有一张表情，配柔和的粉彩底色。图是矢量的。\n\n原作者：Micah Lanier\n出处：https://www.figma.com/community/file/829741575478342595\n经 DiceBear 分发：https://www.dicebear.com/styles/micah/\n许可：CC BY 4.0，https://creativecommons.org/licenses/by/4.0/\n改动：搭配出 12 个人物，加了底色和五种状态的表情"
+  },
+  "avatar-packs/packs/notionists": {
+    "about": "12 个黑白线稿人物：极客、设计师、分析师、侦察员、撰稿人、策展人、架构师、运维官、研究员、构建者、领航员和导师，来自 Zoish 的 Notionists 插画。空闲、干活中、等你、暂停、完成五种状态各有相应的表情和手势。背景透明，底色用 Bot 自己的配色，8 种都能搭，浅色和深色主题都适用。\n\n出处：https://heyzoish.gumroad.com/l/notionists\n经 DiceBear 分发：https://www.dicebear.com/styles/notionists/\n许可：CC0 1.0，作者放弃了版权，任何人都能用"
+  },
+  "avatar-packs/packs/open-peeps": {
+    "about": "12 个手绘人物，来自 Pablo Stanley 的 Open Peeps。五种手绘表情对应空闲、干活中、等你、暂停、完成。背景透明，底色用 Bot 自己的配色，8 种都能搭，浅色和深色主题都适用。\n\n出处：https://www.openpeeps.com/\n经 DiceBear 分发：https://www.dicebear.com/styles/open-peeps/\n许可：CC0 1.0，作者放弃了版权，任何人都能用"
+  },
+  "avatar-packs/packs/origami": {
+    "about": "12 只折纸动物：狐狸、猫头鹰、鲸鱼、海龟、企鹅、大象、兔子、小熊、小狮子、蜗牛、蝙蝠和小羊。空闲、干活中、等你、暂停、完成五种状态各有一个姿势，平时会轻轻动，切换时动作是连着的。背景透明，底色用 Bot 自己的配色，8 种都能搭，浅色和深色主题都适用。\n\n许可：MIT"
+  },
+  "avatar-packs/packs/pixel-bots": {
+    "about": "6 个复古掌机风格的像素角色：终端猫、青蛙机、宇航狐、像素鸭、幽灵壳和便当机，各有一整幅像素背景。空闲、干活中、等你、暂停、完成五种状态各有一张表情，平时会上下浮动，护目镜上有光扫过。\n\n许可：MIT"
+  },
+  "avatar-packs/packs/plush-blobs": {
+    "about": "12 个毛绒质感的小家伙：绒绒幽灵、青苔方枕、蜂蜜三角、珊瑚毛球、晴蓝绒球、软棉云团、抹茶章鱼、露珠绒滴、莓绒水母、杏橘绒石、紫绒菱晶和炭黑毛毡，眼睛是奶油色的羊毛毡。空闲、干活中、等你、暂停、完成五种状态各有一张表情，切换时连续变化，平时绒球会轻轻晃。自带底色。\n\n许可：MIT"
+  },
+  "avatar-packs/packs/pop-blobs": {
+    "about": "12 个颜色鲜亮的几何小家伙：小幽灵、青方圆、暖三角、珊瑚六边、钴蓝圆团、棉花云、青芽章鱼、晴空水滴、莓果水母、橘子石、鸢尾菱晶和曜石胶囊，眼睛是镂空的。空闲、干活中、等你、暂停、完成五种状态各有一张表情，切换时眼睛连续变形，平时也会轻轻动。自带底色。\n\n许可：MIT"
   }
 }
