@@ -107,6 +107,8 @@ scripts/merge-readmes.sh plugins
 
 `merge-readmes.sh` 把上游的 `README.md` 合进我们的 `README.en.md`，把它的 `README.zh-CN.md` 合进我们的 `README.md`。再解决剩下的冲突，运行 `git commit`。
 
+上游的新插件用了已发布客户端还没有的接口，就原样留在 `plugins/`，写进 `scripts/pack.mjs` 的 `HELD`，注明它在等什么。每次打包都会列出这些插件，客户端已经能装的，后面会加一句 `This client takes it.`。这时再从 `HELD` 里去掉它，按[修改条目](#修改条目)改好、升版本。
+
 同步必须以合并提交进 `main`。压缩或变基会丢掉 Git 下次合并的起点。同步时一起更新上面的表格，中英文两份都要改。
 
 GitHub Bot 目前是我们自己的版本：它可以用你自己的 GitHub App 登录，需要的几项设置上游后来去掉了。同步碰到它时，保留我们的。

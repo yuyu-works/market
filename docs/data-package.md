@@ -30,7 +30,7 @@ The same commit, client checkout and options give the same bytes every time: fil
 What is not packed:
 
 - The native plugins `dynamic-island` and `remote-desktop`, which go through the signed native plugin channel.
-- The items `HELD` names in `scripts/pack.mjs`. They are checked like the others and left out.
+- The items `HELD` names in `scripts/pack.mjs`, each with its reason. They do not have to pass the checks, so a plugin that uses what no released client has yet can wait there. The script prints them, and adds `This client takes it.` to one that passes the client's publish check.
 
 ### The lock file
 

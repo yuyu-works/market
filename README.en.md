@@ -107,6 +107,8 @@ scripts/merge-readmes.sh plugins
 
 `merge-readmes.sh` merges upstream's `README.md` into our `README.en.md` and its `README.zh-CN.md` into our `README.md`. Then resolve what is left and run `git commit`.
 
+When a new upstream plugin uses what no released client has yet, leave it in `plugins/` as it is and add it to `HELD` in `scripts/pack.mjs`, with what it waits for. Every pack lists these plugins and adds `This client takes it.` to those the client can install. Then take it out of `HELD`, adapt it as [Change an item](#change-an-item) says, and raise its version.
+
 A sync has to reach `main` as a merge commit. Squashing or rebasing it loses the point Git merges from next time. Update the table above with it, in both READMEs.
 
 GitHub Bot is our own version for now: it can sign in as your own GitHub App, and needs settings upstream has since dropped. When a sync touches it, keep ours.

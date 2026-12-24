@@ -287,6 +287,31 @@ test('one line of a description keeps the 120 characters the service stores', (t
   assert.equal(listing.about, readFileSync(file(`${workflow}/README.md`), 'utf8').trim())
 })
 
+test('a held item can wait for a newer client, and the pack says when its client takes it', (t) => {
+  const { file, read, translate, update, pack } = fixture(t)
+  const manifest = file(`${held}/plugin.json`)
+  const taken = readFileSync(manifest, 'utf8')
+  const newer = JSON.parse(taken)
+  newer.extensions['sh.kettu'].kettu = '>=99.0.0'
+  writeFileSync(manifest, JSON.stringify(newer))
+  const waiting = /^Held: plugins\/custom-bridge, for this test\.$/m
+  const { lock: locked, stdout } = update(undefined, { withOutput: true })
+  assert.match(stdout, waiting)
+  assert.equal(locked.listings[held], undefined)
+  assert.match(pack(undefined, { withOutput: true }).stdout, waiting)
+  assert.deepEqual(read('dist/marketplace/manifest.json').held, [{ key: held, reason: 'for this test' }])
+
+  writeFileSync(manifest, taken)
+  assert.match(
+    pack(undefined, { withOutput: true }).stdout,
+    /^Held: plugins\/custom-bridge, for this test\. This client takes it\.$/m,
+  )
+
+  rmSync(file(held), { recursive: true })
+  translate({ [held]: undefined })
+  pack(/plugins\/custom-bridge: is held back but no such item is packed/)
+})
+
 test('removing and restoring the same files preserves the whole record and reserves its id', (t) => {
   const { update, pack, read, write, file, remove, restore } = fixture(t)
   const initial = update()

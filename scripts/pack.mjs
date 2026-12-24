@@ -59,8 +59,55 @@ const MANIFESTS = { 'agent-plugin': 'plugin.json', 'avatar-pack': 'avatars.json'
 const AVATAR_SAMPLES = 4
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 
-/** Items that pass the checks but stay out of the package, with why. */
-const HELD = {}
+/**
+ * Items that stay out of the package, with why. They do not have to pass the checks, so one can
+ * wait here for the client it needs; the pack says when its client takes one. What these wait for
+ * is missing in Yuyu Code 0.2.9.
+ */
+const HELD = {
+  'plugins/auto-pull':
+    'waits for page views; number settings; the board.status and notice.kind slots; the git.read, git.write, files.read, workspace.read, background and system.notify permissions',
+  'plugins/budget':
+    'waits for page views; number settings; the notice.kind, statusbar.item, tray.widget and usage.card slots; the background and system.notify permissions',
+  'plugins/dependency-check':
+    'waits for page views; text settings; the menu.item and statusbar.item slots; the files.read and git.read permissions',
+  'plugins/docker':
+    'waits for custom and page views; the sidebar.page slot; the process.run and system.open permissions',
+  'plugins/excalidraw':
+    'waits for custom and page views; the file.preview slot; the files.read and files.write permissions',
+  'plugins/gitee':
+    'waits for page views; the git.read and system.open permissions',
+  'plugins/gitlab':
+    'waits for page views; the sidebar.page slot; the git.read and system.open permissions',
+  'plugins/http-requests':
+    'waits for page views; number and section settings; the file.preview slot; the files.read and network:* permissions',
+  'plugins/jira':
+    'waits for page views; the sidebar.page slot; the git.read and projects.paths permissions',
+  'plugins/notebook-viewer':
+    'waits for custom and page views; the file.preview slot; the files.read and system.open permissions',
+  'plugins/notes':
+    'waits for custom and page views; the menu.item, message.action, search.source and sidebar.page slots; the workspace.read and system.open permissions',
+  'plugins/prompts':
+    'waits for custom and page views; the composer.action, menu.item and search.source slots; the extensions.register and workspace.read permissions',
+  'plugins/quota-bar':
+    'waits for page views; the statusbar.item and tray.widget slots',
+  'plugins/read-aloud':
+    'waits for the message.action and statusbar.item slots; the process.run permission',
+  'plugins/send-later':
+    'waits for page views; the composer.action and statusbar.item slots; the sessions.control and background permissions',
+  'plugins/sqlite-viewer':
+    'waits for custom and page views; the file.preview slot; the files.read permission',
+  'plugins/system-monitor':
+    'waits for page views; the sidebar.page and tray.widget slots; the process.run and system.open permissions',
+  'plugins/todo-board':
+    'waits for custom and page views; the menu.item, message.action, overview.card and sidebar.page slots; the workspace.read and projects.paths permissions',
+  'plugins/toolbox':
+    'waits for custom and page views; the message.action, search.source and sidebar.page slots',
+  'plugins/translate':
+    'waits for page views; text settings; the composer.action and message.action slots; the models.ask permission',
+  'plugins/work-report':
+    'waits for custom and page views; text settings; the sidebar.page slot; the workspace.read, git.read and models.ask permissions',
+}
 
 const usage = `Usage: node scripts/pack.mjs [--client <dir>] [--out <dir>] [--app-version <v>] [--allow-dirty]
        node scripts/pack.mjs --lock [--client <dir>]`
@@ -200,12 +247,20 @@ for (const [key, entry] of Object.entries(chinese)) {
 stop()
 const checked = []
 for (const item of items) {
+  if (Object.hasOwn(HELD, item.key)) continue
   if (!perVersionReview && (await skipPendingPlatform2(item))) continue
   const entry = await checkItem(item)
-  if (entry && !HELD[item.key]) checked.push(entry)
+  if (entry) checked.push(entry)
 }
-for (const key of Object.keys(HELD)) {
-  if (!items.some((item) => item.key === key)) fail(key, 'is held back but no such item is packed')
+const held = []
+for (const [key, reason] of Object.entries(HELD)) {
+  const item = items.find((candidate) => candidate.key === key)
+  if (!item) {
+    fail(key, 'is held back but no such item is packed')
+    continue
+  }
+  const { problems: refused } = await publishCheck.checkFolder(item.dir, appVersion)
+  held.push(`Held: ${key}, ${reason}.${refused.length === 0 ? ' This client takes it.' : ''}`)
 }
 stop()
 const lock = readLock()
@@ -221,6 +276,7 @@ if (args.lock) {
     writeFileSync(path.join(REPO, LOCK_FILE), text)
     console.log(`Wrote ${LOCK_FILE}: ${checked.length} listings. Commit it with the items.`)
   }
+  for (const line of held) console.log(line)
   for (const { key, reason } of skipped) console.log(`Not packed: ${key}, ${reason}.`)
   process.exit(0)
 }
@@ -256,7 +312,7 @@ const { requests, pages, files, icons, installs } = verified.read
 console.log(
   `Read back through the client's API client and install checks: ${requests} requests, ${pages} directory pages, ${files} files, ${icons} icons, ${installs} versions installed as their kind installs.`,
 )
-for (const [key, reason] of Object.entries(HELD)) console.log(`Held: ${key}, ${reason}.`)
+for (const line of held) console.log(line)
 for (const { key, reason } of skipped) console.log(`Not packed: ${key}, ${reason}.`)
 console.log(`${shown(dir)}/`)
 console.log(`${shown(path.join(out, 'marketplace.tar'))}  sha256 ${sha256}`)
