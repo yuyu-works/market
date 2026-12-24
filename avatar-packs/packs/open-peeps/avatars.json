@@ -1,0 +1,208 @@
+{
+  "format": 1,
+  "id": "open-peeps",
+  "version": "1.0.0",
+  "name": "Open Peeps",
+  "description": "Hand-drawn characters (CC0 1.0 by Pablo Stanley) with 5-state expressions that adapt to all 8 Kettu palettes.",
+  "locales": {
+    "zh-CN": {
+      "name": "手绘小人",
+      "description": "基于 Pablo Stanley 开源 CC0 1.0 手绘人物系统（Open Peeps），原生 5 种手绘表情并自动适配 Kettu 全套 8 色板。"
+    }
+  },
+  "license": "CC0-1.0",
+  "avatars": [
+    {
+      "id": "aria",
+      "name": {
+        "en": "Aria",
+        "zh-CN": "艾莉亚"
+      },
+      "mode": "tinted",
+      "defaultPalette": "rose",
+      "states": {
+        "idle": "assets/aria-idle.svg",
+        "working": "assets/aria-working.svg",
+        "needs": "assets/aria-needs.svg",
+        "paused": "assets/aria-paused.svg",
+        "done": "assets/aria-done.svg"
+      }
+    },
+    {
+      "id": "diego",
+      "name": {
+        "en": "Diego",
+        "zh-CN": "迪亚哥"
+      },
+      "mode": "tinted",
+      "defaultPalette": "indigo",
+      "states": {
+        "idle": "assets/diego-idle.svg",
+        "working": "assets/diego-working.svg",
+        "needs": "assets/diego-needs.svg",
+        "paused": "assets/diego-paused.svg",
+        "done": "assets/diego-done.svg"
+      }
+    },
+    {
+      "id": "mei",
+      "name": {
+        "en": "Mei",
+        "zh-CN": "小美"
+      },
+      "mode": "tinted",
+      "defaultPalette": "amber",
+      "states": {
+        "idle": "assets/mei-idle.svg",
+        "working": "assets/mei-working.svg",
+        "needs": "assets/mei-needs.svg",
+        "paused": "assets/mei-paused.svg",
+        "done": "assets/mei-done.svg"
+      }
+    },
+    {
+      "id": "theo",
+      "name": {
+        "en": "Theo",
+        "zh-CN": "西奥"
+      },
+      "mode": "tinted",
+      "defaultPalette": "sage",
+      "states": {
+        "idle": "assets/theo-idle.svg",
+        "working": "assets/theo-working.svg",
+        "needs": "assets/theo-needs.svg",
+        "paused": "assets/theo-paused.svg",
+        "done": "assets/theo-done.svg"
+      }
+    },
+    {
+      "id": "zara",
+      "name": {
+        "en": "Zara",
+        "zh-CN": "扎拉"
+      },
+      "mode": "tinted",
+      "defaultPalette": "plum",
+      "states": {
+        "idle": "assets/zara-idle.svg",
+        "working": "assets/zara-working.svg",
+        "needs": "assets/zara-needs.svg",
+        "paused": "assets/zara-paused.svg",
+        "done": "assets/zara-done.svg"
+      }
+    },
+    {
+      "id": "tobias",
+      "name": {
+        "en": "Tobias",
+        "zh-CN": "托比亚斯"
+      },
+      "mode": "tinted",
+      "defaultPalette": "cyan",
+      "states": {
+        "idle": "assets/tobias-idle.svg",
+        "working": "assets/tobias-working.svg",
+        "needs": "assets/tobias-needs.svg",
+        "paused": "assets/tobias-paused.svg",
+        "done": "assets/tobias-done.svg"
+      }
+    },
+    {
+      "id": "hana",
+      "name": {
+        "en": "Hana",
+        "zh-CN": "花奈"
+      },
+      "mode": "tinted",
+      "defaultPalette": "fox",
+      "states": {
+        "idle": "assets/hana-idle.svg",
+        "working": "assets/hana-working.svg",
+        "needs": "assets/hana-needs.svg",
+        "paused": "assets/hana-paused.svg",
+        "done": "assets/hana-done.svg"
+      }
+    },
+    {
+      "id": "mateo",
+      "name": {
+        "en": "Mateo",
+        "zh-CN": "马特奥"
+      },
+      "mode": "tinted",
+      "defaultPalette": "slate",
+      "states": {
+        "idle": "assets/mateo-idle.svg",
+        "working": "assets/mateo-working.svg",
+        "needs": "assets/mateo-needs.svg",
+        "paused": "assets/mateo-paused.svg",
+        "done": "assets/mateo-done.svg"
+      }
+    },
+    {
+      "id": "claire",
+      "name": {
+        "en": "Claire",
+        "zh-CN": "克莱尔"
+      },
+      "mode": "tinted",
+      "defaultPalette": "sage",
+      "states": {
+        "idle": "assets/claire-idle.svg",
+        "working": "assets/claire-working.svg",
+        "needs": "assets/claire-needs.svg",
+        "paused": "assets/claire-paused.svg",
+        "done": "assets/claire-done.svg"
+      }
+    },
+    {
+      "id": "devon",
+      "name": {
+        "en": "Devon",
+        "zh-CN": "德文"
+      },
+      "mode": "tinted",
+      "defaultPalette": "amber",
+      "states": {
+        "idle": "assets/devon-idle.svg",
+        "working": "assets/devon-working.svg",
+        "needs": "assets/devon-needs.svg",
+        "paused": "assets/devon-paused.svg",
+        "done": "assets/devon-done.svg"
+      }
+    },
+    {
+      "id": "suki",
+      "name": {
+        "en": "Suki",
+        "zh-CN": "苏琪"
+      },
+      "mode": "tinted",
+      "defaultPalette": "plum",
+      "states": {
+        "idle": "assets/suki-idle.svg",
+        "working": "assets/suki-working.svg",
+        "needs": "assets/suki-needs.svg",
+        "paused": "assets/suki-paused.svg",
+        "done": "assets/suki-done.svg"
+      }
+    },
+    {
+      "id": "felix",
+      "name": {
+        "en": "Felix",
+        "zh-CN": "菲利克斯"
+      },
+      "mode": "tinted",
+      "defaultPalette": "cyan",
+      "states": {
+        "idle": "assets/felix-idle.svg",
+        "working": "assets/felix-working.svg",
+        "needs": "assets/felix-needs.svg",
+        "paused": "assets/felix-paused.svg",
+        "done": "assets/felix-done.svg"
+      }
+    }
+  ]
+}

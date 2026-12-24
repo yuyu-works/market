@@ -1,0 +1,196 @@
+{
+  "format": 1,
+  "id": "boring-beam",
+  "version": "1.0.0",
+  "name": "Boring Beam",
+  "description": "Minimalist geometric smiling faces inspired by Boring Avatars (MIT) with crisp 5-state expressions.",
+  "locales": {
+    "zh-CN": {
+      "name": "极简几何脸",
+      "description": "基于开源 Boring Avatars（MIT）Beam 风格打造的极简撞色几何笑脸，超轻纯矢量并支持完整 5 状态表情。"
+    }
+  },
+  "license": "MIT",
+  "avatars": [
+    {
+      "id": "cobalt-coral",
+      "name": {
+        "en": "Cobalt",
+        "zh-CN": "钴蓝笑脸"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/cobalt-coral-idle.svg",
+        "working": "assets/cobalt-coral-working.svg",
+        "needs": "assets/cobalt-coral-needs.svg",
+        "paused": "assets/cobalt-coral-paused.svg",
+        "done": "assets/cobalt-coral-done.svg"
+      }
+    },
+    {
+      "id": "mint-plum",
+      "name": {
+        "en": "Minty",
+        "zh-CN": "薄荷紫团"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/mint-plum-idle.svg",
+        "working": "assets/mint-plum-working.svg",
+        "needs": "assets/mint-plum-needs.svg",
+        "paused": "assets/mint-plum-paused.svg",
+        "done": "assets/mint-plum-done.svg"
+      }
+    },
+    {
+      "id": "amber-ink",
+      "name": {
+        "en": "Honey",
+        "zh-CN": "琥珀暖阳"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/amber-ink-idle.svg",
+        "working": "assets/amber-ink-working.svg",
+        "needs": "assets/amber-ink-needs.svg",
+        "paused": "assets/amber-ink-paused.svg",
+        "done": "assets/amber-ink-done.svg"
+      }
+    },
+    {
+      "id": "rose-sky",
+      "name": {
+        "en": "Berry",
+        "zh-CN": "莓果晴空"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/rose-sky-idle.svg",
+        "working": "assets/rose-sky-working.svg",
+        "needs": "assets/rose-sky-needs.svg",
+        "paused": "assets/rose-sky-paused.svg",
+        "done": "assets/rose-sky-done.svg"
+      }
+    },
+    {
+      "id": "teal-gold",
+      "name": {
+        "en": "Lagoon",
+        "zh-CN": "碧湖金光"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/teal-gold-idle.svg",
+        "working": "assets/teal-gold-working.svg",
+        "needs": "assets/teal-gold-needs.svg",
+        "paused": "assets/teal-gold-paused.svg",
+        "done": "assets/teal-gold-done.svg"
+      }
+    },
+    {
+      "id": "violet-peach",
+      "name": {
+        "en": "Iris",
+        "zh-CN": "鸢尾蜜桃"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/violet-peach-idle.svg",
+        "working": "assets/violet-peach-working.svg",
+        "needs": "assets/violet-peach-needs.svg",
+        "paused": "assets/violet-peach-paused.svg",
+        "done": "assets/violet-peach-done.svg"
+      }
+    },
+    {
+      "id": "crimson-cream",
+      "name": {
+        "en": "Poppy",
+        "zh-CN": "罂粟奶霜"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/crimson-cream-idle.svg",
+        "working": "assets/crimson-cream-working.svg",
+        "needs": "assets/crimson-cream-needs.svg",
+        "paused": "assets/crimson-cream-paused.svg",
+        "done": "assets/crimson-cream-done.svg"
+      }
+    },
+    {
+      "id": "indigo-lime",
+      "name": {
+        "en": "Prism",
+        "zh-CN": "棱镜青柠"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/indigo-lime-idle.svg",
+        "working": "assets/indigo-lime-working.svg",
+        "needs": "assets/indigo-lime-needs.svg",
+        "paused": "assets/indigo-lime-paused.svg",
+        "done": "assets/indigo-lime-done.svg"
+      }
+    },
+    {
+      "id": "tangerine-navy",
+      "name": {
+        "en": "Citrus",
+        "zh-CN": "橘子海军"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/tangerine-navy-idle.svg",
+        "working": "assets/tangerine-navy-working.svg",
+        "needs": "assets/tangerine-navy-needs.svg",
+        "paused": "assets/tangerine-navy-paused.svg",
+        "done": "assets/tangerine-navy-done.svg"
+      }
+    },
+    {
+      "id": "emerald-blush",
+      "name": {
+        "en": "Clover",
+        "zh-CN": "三叶草"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/emerald-blush-idle.svg",
+        "working": "assets/emerald-blush-working.svg",
+        "needs": "assets/emerald-blush-needs.svg",
+        "paused": "assets/emerald-blush-paused.svg",
+        "done": "assets/emerald-blush-done.svg"
+      }
+    },
+    {
+      "id": "slate-cyan",
+      "name": {
+        "en": "Pixel",
+        "zh-CN": "曜石晴蓝"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/slate-cyan-idle.svg",
+        "working": "assets/slate-cyan-working.svg",
+        "needs": "assets/slate-cyan-needs.svg",
+        "paused": "assets/slate-cyan-paused.svg",
+        "done": "assets/slate-cyan-done.svg"
+      }
+    },
+    {
+      "id": "orchid-sun",
+      "name": {
+        "en": "Orchid",
+        "zh-CN": "兰花日光"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/orchid-sun-idle.svg",
+        "working": "assets/orchid-sun-working.svg",
+        "needs": "assets/orchid-sun-needs.svg",
+        "paused": "assets/orchid-sun-paused.svg",
+        "done": "assets/orchid-sun-done.svg"
+      }
+    }
+  ]
+}

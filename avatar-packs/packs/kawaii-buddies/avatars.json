@@ -1,0 +1,208 @@
+{
+  "format": 1,
+  "id": "kawaii-buddies",
+  "version": "1.0.0",
+  "name": "Kawaii Buddies",
+  "description": "Expressive kawaii SVG companions powered by React Kawaii with native 5-state moods and palette tinting.",
+  "locales": {
+    "zh-CN": {
+      "name": "日系萌物",
+      "description": "基于开源 React Kawaii（MIT）打造的日系萌物头像包，原生 5 种心情表情并自动适配 Kettu 全套 8 色板。"
+    }
+  },
+  "license": "MIT",
+  "avatars": [
+    {
+      "id": "ghost",
+      "name": {
+        "en": "Boo Ghost",
+        "zh-CN": "萌幽灵"
+      },
+      "mode": "tinted",
+      "defaultPalette": "indigo",
+      "states": {
+        "idle": "assets/ghost-idle.svg",
+        "working": "assets/ghost-working.svg",
+        "needs": "assets/ghost-needs.svg",
+        "paused": "assets/ghost-paused.svg",
+        "done": "assets/ghost-done.svg"
+      }
+    },
+    {
+      "id": "cat",
+      "name": {
+        "en": "Mochi Cat",
+        "zh-CN": "团子猫"
+      },
+      "mode": "tinted",
+      "defaultPalette": "amber",
+      "states": {
+        "idle": "assets/cat-idle.svg",
+        "working": "assets/cat-working.svg",
+        "needs": "assets/cat-needs.svg",
+        "paused": "assets/cat-paused.svg",
+        "done": "assets/cat-done.svg"
+      }
+    },
+    {
+      "id": "planet",
+      "name": {
+        "en": "Orbit",
+        "zh-CN": "小星球"
+      },
+      "mode": "tinted",
+      "defaultPalette": "plum",
+      "states": {
+        "idle": "assets/planet-idle.svg",
+        "working": "assets/planet-working.svg",
+        "needs": "assets/planet-needs.svg",
+        "paused": "assets/planet-paused.svg",
+        "done": "assets/planet-done.svg"
+      }
+    },
+    {
+      "id": "cyborg",
+      "name": {
+        "en": "Cyborg",
+        "zh-CN": "赛博仔"
+      },
+      "mode": "tinted",
+      "defaultPalette": "sage",
+      "states": {
+        "idle": "assets/cyborg-idle.svg",
+        "working": "assets/cyborg-working.svg",
+        "needs": "assets/cyborg-needs.svg",
+        "paused": "assets/cyborg-paused.svg",
+        "done": "assets/cyborg-done.svg"
+      }
+    },
+    {
+      "id": "astronaut",
+      "name": {
+        "en": "Astro",
+        "zh-CN": "宇航员"
+      },
+      "mode": "tinted",
+      "defaultPalette": "slate",
+      "states": {
+        "idle": "assets/astronaut-idle.svg",
+        "working": "assets/astronaut-working.svg",
+        "needs": "assets/astronaut-needs.svg",
+        "paused": "assets/astronaut-paused.svg",
+        "done": "assets/astronaut-done.svg"
+      }
+    },
+    {
+      "id": "browser",
+      "name": {
+        "en": "Browser",
+        "zh-CN": "小窗口"
+      },
+      "mode": "tinted",
+      "defaultPalette": "cyan",
+      "states": {
+        "idle": "assets/browser-idle.svg",
+        "working": "assets/browser-working.svg",
+        "needs": "assets/browser-needs.svg",
+        "paused": "assets/browser-paused.svg",
+        "done": "assets/browser-done.svg"
+      }
+    },
+    {
+      "id": "mug",
+      "name": {
+        "en": "Latte Mug",
+        "zh-CN": "咖啡杯"
+      },
+      "mode": "tinted",
+      "defaultPalette": "fox",
+      "states": {
+        "idle": "assets/mug-idle.svg",
+        "working": "assets/mug-working.svg",
+        "needs": "assets/mug-needs.svg",
+        "paused": "assets/mug-paused.svg",
+        "done": "assets/mug-done.svg"
+      }
+    },
+    {
+      "id": "ice-cream",
+      "name": {
+        "en": "Gelato",
+        "zh-CN": "冰淇淋"
+      },
+      "mode": "tinted",
+      "defaultPalette": "rose",
+      "states": {
+        "idle": "assets/ice-cream-idle.svg",
+        "working": "assets/ice-cream-working.svg",
+        "needs": "assets/ice-cream-needs.svg",
+        "paused": "assets/ice-cream-paused.svg",
+        "done": "assets/ice-cream-done.svg"
+      }
+    },
+    {
+      "id": "backpack",
+      "name": {
+        "en": "Packer",
+        "zh-CN": "小书包"
+      },
+      "mode": "tinted",
+      "defaultPalette": "fox",
+      "states": {
+        "idle": "assets/backpack-idle.svg",
+        "working": "assets/backpack-working.svg",
+        "needs": "assets/backpack-needs.svg",
+        "paused": "assets/backpack-paused.svg",
+        "done": "assets/backpack-done.svg"
+      }
+    },
+    {
+      "id": "speech-bubble",
+      "name": {
+        "en": "Chatter",
+        "zh-CN": "对话泡"
+      },
+      "mode": "tinted",
+      "defaultPalette": "sage",
+      "states": {
+        "idle": "assets/speech-bubble-idle.svg",
+        "working": "assets/speech-bubble-working.svg",
+        "needs": "assets/speech-bubble-needs.svg",
+        "paused": "assets/speech-bubble-paused.svg",
+        "done": "assets/speech-bubble-done.svg"
+      }
+    },
+    {
+      "id": "folder",
+      "name": {
+        "en": "Folder",
+        "zh-CN": "文件夹"
+      },
+      "mode": "tinted",
+      "defaultPalette": "amber",
+      "states": {
+        "idle": "assets/folder-idle.svg",
+        "working": "assets/folder-working.svg",
+        "needs": "assets/folder-needs.svg",
+        "paused": "assets/folder-paused.svg",
+        "done": "assets/folder-done.svg"
+      }
+    },
+    {
+      "id": "file",
+      "name": {
+        "en": "Scribe",
+        "zh-CN": "笔记页"
+      },
+      "mode": "tinted",
+      "defaultPalette": "indigo",
+      "states": {
+        "idle": "assets/file-idle.svg",
+        "working": "assets/file-working.svg",
+        "needs": "assets/file-needs.svg",
+        "paused": "assets/file-paused.svg",
+        "done": "assets/file-done.svg"
+      }
+    }
+  ]
+}

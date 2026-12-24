@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="fh-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <radialGradient id="fh-sheen" cx="46%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#fh-bg)"/>
+  <rect width="128" height="128" fill="url(#fh-sheen)"/>
+  <g transform="translate(-6 7) rotate(-5 64 64)">
+    <g transform="translate(0 4) scale(1 0.86)" transform-origin="64 54">
+    <g transform="translate(27 42) scale(1.04)">
+      <rect x="8" y="0" width="7" height="23" rx="3.5" fill="#FFFFFF"/>
+      <rect x="0" y="8" width="23" height="7" rx="3.5" fill="#FFFFFF"/>
+      <rect x="55.2" y="0" width="7" height="23" rx="3.5" fill="#FFFFFF"/>
+      <rect x="47.3" y="8" width="23" height="7" rx="3.5" fill="#FFFFFF"/>
+    </g></g>
+    <rect x="52" y="77" width="24" height="5.5" rx="2.75" fill="#FFFFFF"/>
+  </g>
+  <g>
+      <circle cx="88" cy="23" r="4.8" fill="#38BDF8" stroke="#FFFFFF" stroke-width="2.2"/>
+      <circle cx="99.5" cy="20" r="5.8" fill="#0EA5E9" stroke="#FFFFFF" stroke-width="2.2"/>
+      <circle cx="110.5" cy="24" r="4.2" fill="#7DD3FC" stroke="#FFFFFF" stroke-width="2"/>
+    </g>
+</svg>

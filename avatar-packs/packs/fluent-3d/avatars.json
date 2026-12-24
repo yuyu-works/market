@@ -1,0 +1,196 @@
+{
+  "format": 1,
+  "id": "fluent-3d",
+  "version": "1.0.0",
+  "name": "Fluent 3D Crew",
+  "description": "Studio-lit 3D robots and cute companions built from Microsoft Fluent Emoji with 5-state 3D cues.",
+  "locales": {
+    "zh-CN": {
+      "name": "Fluent 3D 伙伴",
+      "description": "基于 Microsoft Fluent Emoji（MIT）打造的 3D 立体萌宠与机器人，自带 5 状态 3D 表情与道具提示。"
+    }
+  },
+  "license": "MIT",
+  "avatars": [
+    {
+      "id": "robot",
+      "name": {
+        "en": "Robo",
+        "zh-CN": "机器人"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/robot-idle.webp",
+        "working": "assets/robot-working.webp",
+        "needs": "assets/robot-needs.webp",
+        "paused": "assets/robot-paused.webp",
+        "done": "assets/robot-done.webp"
+      }
+    },
+    {
+      "id": "fox",
+      "name": {
+        "en": "Fox",
+        "zh-CN": "小狐狸"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/fox-idle.webp",
+        "working": "assets/fox-working.webp",
+        "needs": "assets/fox-needs.webp",
+        "paused": "assets/fox-paused.webp",
+        "done": "assets/fox-done.webp"
+      }
+    },
+    {
+      "id": "cat",
+      "name": {
+        "en": "Cat",
+        "zh-CN": "橘猫"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/cat-idle.webp",
+        "working": "assets/cat-working.webp",
+        "needs": "assets/cat-needs.webp",
+        "paused": "assets/cat-paused.webp",
+        "done": "assets/cat-done.webp"
+      }
+    },
+    {
+      "id": "ghost",
+      "name": {
+        "en": "Ghost",
+        "zh-CN": "小幽灵"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/ghost-idle.webp",
+        "working": "assets/ghost-working.webp",
+        "needs": "assets/ghost-needs.webp",
+        "paused": "assets/ghost-paused.webp",
+        "done": "assets/ghost-done.webp"
+      }
+    },
+    {
+      "id": "owl",
+      "name": {
+        "en": "Owl",
+        "zh-CN": "猫头鹰"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/owl-idle.webp",
+        "working": "assets/owl-working.webp",
+        "needs": "assets/owl-needs.webp",
+        "paused": "assets/owl-paused.webp",
+        "done": "assets/owl-done.webp"
+      }
+    },
+    {
+      "id": "octopus",
+      "name": {
+        "en": "Octo",
+        "zh-CN": "小章鱼"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/octopus-idle.webp",
+        "working": "assets/octopus-working.webp",
+        "needs": "assets/octopus-needs.webp",
+        "paused": "assets/octopus-paused.webp",
+        "done": "assets/octopus-done.webp"
+      }
+    },
+    {
+      "id": "alien-monster",
+      "name": {
+        "en": "Arcade",
+        "zh-CN": "像素怪"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/alien-monster-idle.webp",
+        "working": "assets/alien-monster-working.webp",
+        "needs": "assets/alien-monster-needs.webp",
+        "paused": "assets/alien-monster-paused.webp",
+        "done": "assets/alien-monster-done.webp"
+      }
+    },
+    {
+      "id": "unicorn",
+      "name": {
+        "en": "Unicorn",
+        "zh-CN": "独角兽"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/unicorn-idle.webp",
+        "working": "assets/unicorn-working.webp",
+        "needs": "assets/unicorn-needs.webp",
+        "paused": "assets/unicorn-paused.webp",
+        "done": "assets/unicorn-done.webp"
+      }
+    },
+    {
+      "id": "penguin",
+      "name": {
+        "en": "Penguin",
+        "zh-CN": "企鹅"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/penguin-idle.webp",
+        "working": "assets/penguin-working.webp",
+        "needs": "assets/penguin-needs.webp",
+        "paused": "assets/penguin-paused.webp",
+        "done": "assets/penguin-done.webp"
+      }
+    },
+    {
+      "id": "panda",
+      "name": {
+        "en": "Panda",
+        "zh-CN": "熊猫"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/panda-idle.webp",
+        "working": "assets/panda-working.webp",
+        "needs": "assets/panda-needs.webp",
+        "paused": "assets/panda-paused.webp",
+        "done": "assets/panda-done.webp"
+      }
+    },
+    {
+      "id": "dog",
+      "name": {
+        "en": "Shiba",
+        "zh-CN": "柴犬"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/dog-idle.webp",
+        "working": "assets/dog-working.webp",
+        "needs": "assets/dog-needs.webp",
+        "paused": "assets/dog-paused.webp",
+        "done": "assets/dog-done.webp"
+      }
+    },
+    {
+      "id": "frog",
+      "name": {
+        "en": "Frog",
+        "zh-CN": "青蛙"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/frog-idle.webp",
+        "working": "assets/frog-working.webp",
+        "needs": "assets/frog-needs.webp",
+        "paused": "assets/frog-paused.webp",
+        "done": "assets/frog-done.webp"
+      }
+    }
+  ]
+}

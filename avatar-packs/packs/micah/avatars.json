@@ -1,0 +1,196 @@
+{
+  "format": 1,
+  "id": "micah",
+  "version": "1.0.0",
+  "name": "Micah Studio",
+  "description": "Modern flat-vector portraits (CC-BY 4.0 by Micah Lanier) with studio pastel backdrops and 5-state expressions.",
+  "locales": {
+    "zh-CN": {
+      "name": "Micah 现代插画",
+      "description": "基于 Micah Lanier 开源矢量头像系统（CC-BY 4.0）打造的现代扁平插画人物，支持完整 5 状态表情差分。"
+    }
+  },
+  "license": "CC-BY-4.0",
+  "avatars": [
+    {
+      "id": "maya",
+      "name": {
+        "en": "Maya",
+        "zh-CN": "玛雅"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/maya-idle.svg",
+        "working": "assets/maya-working.svg",
+        "needs": "assets/maya-needs.svg",
+        "paused": "assets/maya-paused.svg",
+        "done": "assets/maya-done.svg"
+      }
+    },
+    {
+      "id": "leo",
+      "name": {
+        "en": "Leo",
+        "zh-CN": "里奥"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/leo-idle.svg",
+        "working": "assets/leo-working.svg",
+        "needs": "assets/leo-needs.svg",
+        "paused": "assets/leo-paused.svg",
+        "done": "assets/leo-done.svg"
+      }
+    },
+    {
+      "id": "chloe",
+      "name": {
+        "en": "Chloe",
+        "zh-CN": "克洛伊"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/chloe-idle.svg",
+        "working": "assets/chloe-working.svg",
+        "needs": "assets/chloe-needs.svg",
+        "paused": "assets/chloe-paused.svg",
+        "done": "assets/chloe-done.svg"
+      }
+    },
+    {
+      "id": "sam",
+      "name": {
+        "en": "Sam",
+        "zh-CN": "山姆"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/sam-idle.svg",
+        "working": "assets/sam-working.svg",
+        "needs": "assets/sam-needs.svg",
+        "paused": "assets/sam-paused.svg",
+        "done": "assets/sam-done.svg"
+      }
+    },
+    {
+      "id": "zoe",
+      "name": {
+        "en": "Zoe",
+        "zh-CN": "佐伊"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/zoe-idle.svg",
+        "working": "assets/zoe-working.svg",
+        "needs": "assets/zoe-needs.svg",
+        "paused": "assets/zoe-paused.svg",
+        "done": "assets/zoe-done.svg"
+      }
+    },
+    {
+      "id": "kai",
+      "name": {
+        "en": "Kai",
+        "zh-CN": "凯"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/kai-idle.svg",
+        "working": "assets/kai-working.svg",
+        "needs": "assets/kai-needs.svg",
+        "paused": "assets/kai-paused.svg",
+        "done": "assets/kai-done.svg"
+      }
+    },
+    {
+      "id": "nina",
+      "name": {
+        "en": "Nina",
+        "zh-CN": "妮娜"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/nina-idle.svg",
+        "working": "assets/nina-working.svg",
+        "needs": "assets/nina-needs.svg",
+        "paused": "assets/nina-paused.svg",
+        "done": "assets/nina-done.svg"
+      }
+    },
+    {
+      "id": "max",
+      "name": {
+        "en": "Max",
+        "zh-CN": "麦克斯"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/max-idle.svg",
+        "working": "assets/max-working.svg",
+        "needs": "assets/max-needs.svg",
+        "paused": "assets/max-paused.svg",
+        "done": "assets/max-done.svg"
+      }
+    },
+    {
+      "id": "aria",
+      "name": {
+        "en": "Aria",
+        "zh-CN": "艾莉亚"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/aria-idle.svg",
+        "working": "assets/aria-working.svg",
+        "needs": "assets/aria-needs.svg",
+        "paused": "assets/aria-paused.svg",
+        "done": "assets/aria-done.svg"
+      }
+    },
+    {
+      "id": "omar",
+      "name": {
+        "en": "Omar",
+        "zh-CN": "奥马尔"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/omar-idle.svg",
+        "working": "assets/omar-working.svg",
+        "needs": "assets/omar-needs.svg",
+        "paused": "assets/omar-paused.svg",
+        "done": "assets/omar-done.svg"
+      }
+    },
+    {
+      "id": "luna",
+      "name": {
+        "en": "Luna",
+        "zh-CN": "露娜"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/luna-idle.svg",
+        "working": "assets/luna-working.svg",
+        "needs": "assets/luna-needs.svg",
+        "paused": "assets/luna-paused.svg",
+        "done": "assets/luna-done.svg"
+      }
+    },
+    {
+      "id": "finn",
+      "name": {
+        "en": "Finn",
+        "zh-CN": "芬恩"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/finn-idle.svg",
+        "working": "assets/finn-working.svg",
+        "needs": "assets/finn-needs.svg",
+        "paused": "assets/finn-paused.svg",
+        "done": "assets/finn-done.svg"
+      }
+    }
+  ]
+}

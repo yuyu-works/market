@@ -1,0 +1,208 @@
+{
+  "format": 1,
+  "id": "notionists",
+  "version": "1.0.0",
+  "name": "Notionists Crew",
+  "description": "Editorial hand-drawn ink portraits (CC0 1.0) with 5-state expressions and gestures that adapt to all 8 Kettu palettes.",
+  "locales": {
+    "zh-CN": {
+      "name": "极简线稿人",
+      "description": "基于 CC0 1.0 开源 Notionists 手绘线稿人物，自带 5 状态表情与手势，自动适配 Kettu 全套 8 色板。"
+    }
+  },
+  "license": "CC0-1.0",
+  "avatars": [
+    {
+      "id": "hacker",
+      "name": {
+        "en": "Hacker",
+        "zh-CN": "极客"
+      },
+      "mode": "tinted",
+      "defaultPalette": "indigo",
+      "states": {
+        "idle": "assets/hacker-idle.svg",
+        "working": "assets/hacker-working.svg",
+        "needs": "assets/hacker-needs.svg",
+        "paused": "assets/hacker-paused.svg",
+        "done": "assets/hacker-done.svg"
+      }
+    },
+    {
+      "id": "designer",
+      "name": {
+        "en": "Designer",
+        "zh-CN": "设计师"
+      },
+      "mode": "tinted",
+      "defaultPalette": "rose",
+      "states": {
+        "idle": "assets/designer-idle.svg",
+        "working": "assets/designer-working.svg",
+        "needs": "assets/designer-needs.svg",
+        "paused": "assets/designer-paused.svg",
+        "done": "assets/designer-done.svg"
+      }
+    },
+    {
+      "id": "analyst",
+      "name": {
+        "en": "Analyst",
+        "zh-CN": "分析师"
+      },
+      "mode": "tinted",
+      "defaultPalette": "cyan",
+      "states": {
+        "idle": "assets/analyst-idle.svg",
+        "working": "assets/analyst-working.svg",
+        "needs": "assets/analyst-needs.svg",
+        "paused": "assets/analyst-paused.svg",
+        "done": "assets/analyst-done.svg"
+      }
+    },
+    {
+      "id": "scout",
+      "name": {
+        "en": "Scout",
+        "zh-CN": "侦察员"
+      },
+      "mode": "tinted",
+      "defaultPalette": "sage",
+      "states": {
+        "idle": "assets/scout-idle.svg",
+        "working": "assets/scout-working.svg",
+        "needs": "assets/scout-needs.svg",
+        "paused": "assets/scout-paused.svg",
+        "done": "assets/scout-done.svg"
+      }
+    },
+    {
+      "id": "writer",
+      "name": {
+        "en": "Writer",
+        "zh-CN": "撰稿人"
+      },
+      "mode": "tinted",
+      "defaultPalette": "amber",
+      "states": {
+        "idle": "assets/writer-idle.svg",
+        "working": "assets/writer-working.svg",
+        "needs": "assets/writer-needs.svg",
+        "paused": "assets/writer-paused.svg",
+        "done": "assets/writer-done.svg"
+      }
+    },
+    {
+      "id": "curator",
+      "name": {
+        "en": "Curator",
+        "zh-CN": "策展人"
+      },
+      "mode": "tinted",
+      "defaultPalette": "plum",
+      "states": {
+        "idle": "assets/curator-idle.svg",
+        "working": "assets/curator-working.svg",
+        "needs": "assets/curator-needs.svg",
+        "paused": "assets/curator-paused.svg",
+        "done": "assets/curator-done.svg"
+      }
+    },
+    {
+      "id": "architect",
+      "name": {
+        "en": "Architect",
+        "zh-CN": "架构师"
+      },
+      "mode": "tinted",
+      "defaultPalette": "slate",
+      "states": {
+        "idle": "assets/architect-idle.svg",
+        "working": "assets/architect-working.svg",
+        "needs": "assets/architect-needs.svg",
+        "paused": "assets/architect-paused.svg",
+        "done": "assets/architect-done.svg"
+      }
+    },
+    {
+      "id": "ops",
+      "name": {
+        "en": "Ops",
+        "zh-CN": "运维官"
+      },
+      "mode": "tinted",
+      "defaultPalette": "fox",
+      "states": {
+        "idle": "assets/ops-idle.svg",
+        "working": "assets/ops-working.svg",
+        "needs": "assets/ops-needs.svg",
+        "paused": "assets/ops-paused.svg",
+        "done": "assets/ops-done.svg"
+      }
+    },
+    {
+      "id": "researcher",
+      "name": {
+        "en": "Researcher",
+        "zh-CN": "研究员"
+      },
+      "mode": "tinted",
+      "defaultPalette": "indigo",
+      "states": {
+        "idle": "assets/researcher-idle.svg",
+        "working": "assets/researcher-working.svg",
+        "needs": "assets/researcher-needs.svg",
+        "paused": "assets/researcher-paused.svg",
+        "done": "assets/researcher-done.svg"
+      }
+    },
+    {
+      "id": "builder",
+      "name": {
+        "en": "Builder",
+        "zh-CN": "构建者"
+      },
+      "mode": "tinted",
+      "defaultPalette": "amber",
+      "states": {
+        "idle": "assets/builder-idle.svg",
+        "working": "assets/builder-working.svg",
+        "needs": "assets/builder-needs.svg",
+        "paused": "assets/builder-paused.svg",
+        "done": "assets/builder-done.svg"
+      }
+    },
+    {
+      "id": "navigator",
+      "name": {
+        "en": "Navigator",
+        "zh-CN": "领航员"
+      },
+      "mode": "tinted",
+      "defaultPalette": "cyan",
+      "states": {
+        "idle": "assets/navigator-idle.svg",
+        "working": "assets/navigator-working.svg",
+        "needs": "assets/navigator-needs.svg",
+        "paused": "assets/navigator-paused.svg",
+        "done": "assets/navigator-done.svg"
+      }
+    },
+    {
+      "id": "mentor",
+      "name": {
+        "en": "Mentor",
+        "zh-CN": "导师"
+      },
+      "mode": "tinted",
+      "defaultPalette": "plum",
+      "states": {
+        "idle": "assets/mentor-idle.svg",
+        "working": "assets/mentor-working.svg",
+        "needs": "assets/mentor-needs.svg",
+        "paused": "assets/mentor-paused.svg",
+        "done": "assets/mentor-done.svg"
+      }
+    }
+  ]
+}

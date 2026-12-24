@@ -1,0 +1,196 @@
+{
+  "format": 1,
+  "id": "fun-emoji",
+  "version": "1.0.0",
+  "name": "Fun Emoji",
+  "description": "Bold expressive cartoon faces (CC-BY 4.0 by Davis Uche) with high-contrast 5-state expressions built for small tiles.",
+  "locales": {
+    "zh-CN": {
+      "name": "潮酷表情",
+      "description": "基于 Davis Uche 开源 Fun Emoji Set（CC-BY 4.0）打造的高饱和潮酷卡通表情，支持完整 5 状态变脸，小尺寸极高辨识度。"
+    }
+  },
+  "license": "CC-BY-4.0",
+  "avatars": [
+    {
+      "id": "sunny",
+      "name": {
+        "en": "Sunny",
+        "zh-CN": "暖阳"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/sunny-idle.svg",
+        "working": "assets/sunny-working.svg",
+        "needs": "assets/sunny-needs.svg",
+        "paused": "assets/sunny-paused.svg",
+        "done": "assets/sunny-done.svg"
+      }
+    },
+    {
+      "id": "bubblegum",
+      "name": {
+        "en": "Bubblegum",
+        "zh-CN": "泡泡糖"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/bubblegum-idle.svg",
+        "working": "assets/bubblegum-working.svg",
+        "needs": "assets/bubblegum-needs.svg",
+        "paused": "assets/bubblegum-paused.svg",
+        "done": "assets/bubblegum-done.svg"
+      }
+    },
+    {
+      "id": "sky",
+      "name": {
+        "en": "Sky",
+        "zh-CN": "晴空"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/sky-idle.svg",
+        "working": "assets/sky-working.svg",
+        "needs": "assets/sky-needs.svg",
+        "paused": "assets/sky-paused.svg",
+        "done": "assets/sky-done.svg"
+      }
+    },
+    {
+      "id": "mint",
+      "name": {
+        "en": "Mint",
+        "zh-CN": "薄荷糖"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/mint-idle.svg",
+        "working": "assets/mint-working.svg",
+        "needs": "assets/mint-needs.svg",
+        "paused": "assets/mint-paused.svg",
+        "done": "assets/mint-done.svg"
+      }
+    },
+    {
+      "id": "coral",
+      "name": {
+        "en": "Coral",
+        "zh-CN": "珊瑚果"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/coral-idle.svg",
+        "working": "assets/coral-working.svg",
+        "needs": "assets/coral-needs.svg",
+        "paused": "assets/coral-paused.svg",
+        "done": "assets/coral-done.svg"
+      }
+    },
+    {
+      "id": "tangerine",
+      "name": {
+        "en": "Tangerine",
+        "zh-CN": "橘子汽水"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/tangerine-idle.svg",
+        "working": "assets/tangerine-working.svg",
+        "needs": "assets/tangerine-needs.svg",
+        "paused": "assets/tangerine-paused.svg",
+        "done": "assets/tangerine-done.svg"
+      }
+    },
+    {
+      "id": "lavender",
+      "name": {
+        "en": "Lavender",
+        "zh-CN": "薰衣草"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/lavender-idle.svg",
+        "working": "assets/lavender-working.svg",
+        "needs": "assets/lavender-needs.svg",
+        "paused": "assets/lavender-paused.svg",
+        "done": "assets/lavender-done.svg"
+      }
+    },
+    {
+      "id": "butter",
+      "name": {
+        "en": "Butter",
+        "zh-CN": "奶油糖"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/butter-idle.svg",
+        "working": "assets/butter-working.svg",
+        "needs": "assets/butter-needs.svg",
+        "paused": "assets/butter-paused.svg",
+        "done": "assets/butter-done.svg"
+      }
+    },
+    {
+      "id": "aqua",
+      "name": {
+        "en": "Aqua",
+        "zh-CN": "海盐蓝"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/aqua-idle.svg",
+        "working": "assets/aqua-working.svg",
+        "needs": "assets/aqua-needs.svg",
+        "paused": "assets/aqua-paused.svg",
+        "done": "assets/aqua-done.svg"
+      }
+    },
+    {
+      "id": "berry",
+      "name": {
+        "en": "Berry",
+        "zh-CN": "野莓"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/berry-idle.svg",
+        "working": "assets/berry-working.svg",
+        "needs": "assets/berry-needs.svg",
+        "paused": "assets/berry-paused.svg",
+        "done": "assets/berry-done.svg"
+      }
+    },
+    {
+      "id": "cocoa",
+      "name": {
+        "en": "Caramel",
+        "zh-CN": "焦糖"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/cocoa-idle.svg",
+        "working": "assets/cocoa-working.svg",
+        "needs": "assets/cocoa-needs.svg",
+        "paused": "assets/cocoa-paused.svg",
+        "done": "assets/cocoa-done.svg"
+      }
+    },
+    {
+      "id": "lime",
+      "name": {
+        "en": "Zest",
+        "zh-CN": "青柠"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/lime-idle.svg",
+        "working": "assets/lime-working.svg",
+        "needs": "assets/lime-needs.svg",
+        "paused": "assets/lime-paused.svg",
+        "done": "assets/lime-done.svg"
+      }
+    }
+  ]
+}

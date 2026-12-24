@@ -1,0 +1,196 @@
+{
+  "format": 1,
+  "id": "facehash",
+  "version": "1.0.0",
+  "name": "Facehash",
+  "description": "Bold minimalist geometric faces adapted from Facehash (MIT) with 4 iconic eye styles and 5-state expressions.",
+  "locales": {
+    "zh-CN": {
+      "name": "潮流几何脸",
+      "description": "基于开源 Facehash（MIT）打造的极简潮流几何脸，涵盖圆点、十字、短线与弯月 4 种标志眼型及 5 状态表情。"
+    }
+  },
+  "license": "MIT",
+  "avatars": [
+    {
+      "id": "ember",
+      "name": {
+        "en": "Ember",
+        "zh-CN": "炽橙"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/ember-idle.svg",
+        "working": "assets/ember-working.svg",
+        "needs": "assets/ember-needs.svg",
+        "paused": "assets/ember-paused.svg",
+        "done": "assets/ember-done.svg"
+      }
+    },
+    {
+      "id": "cobalt",
+      "name": {
+        "en": "Cobalt",
+        "zh-CN": "电蓝"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/cobalt-idle.svg",
+        "working": "assets/cobalt-working.svg",
+        "needs": "assets/cobalt-needs.svg",
+        "paused": "assets/cobalt-paused.svg",
+        "done": "assets/cobalt-done.svg"
+      }
+    },
+    {
+      "id": "mint",
+      "name": {
+        "en": "Mint",
+        "zh-CN": "薄荷"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/mint-idle.svg",
+        "working": "assets/mint-working.svg",
+        "needs": "assets/mint-needs.svg",
+        "paused": "assets/mint-paused.svg",
+        "done": "assets/mint-done.svg"
+      }
+    },
+    {
+      "id": "violet",
+      "name": {
+        "en": "Violet",
+        "zh-CN": "电紫"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/violet-idle.svg",
+        "working": "assets/violet-working.svg",
+        "needs": "assets/violet-needs.svg",
+        "paused": "assets/violet-paused.svg",
+        "done": "assets/violet-done.svg"
+      }
+    },
+    {
+      "id": "amber",
+      "name": {
+        "en": "Amber",
+        "zh-CN": "蜜黄"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/amber-idle.svg",
+        "working": "assets/amber-working.svg",
+        "needs": "assets/amber-needs.svg",
+        "paused": "assets/amber-paused.svg",
+        "done": "assets/amber-done.svg"
+      }
+    },
+    {
+      "id": "rose",
+      "name": {
+        "en": "Rose",
+        "zh-CN": "玫瑰"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/rose-idle.svg",
+        "working": "assets/rose-working.svg",
+        "needs": "assets/rose-needs.svg",
+        "paused": "assets/rose-paused.svg",
+        "done": "assets/rose-done.svg"
+      }
+    },
+    {
+      "id": "cyan",
+      "name": {
+        "en": "Cyan",
+        "zh-CN": "冰青"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/cyan-idle.svg",
+        "working": "assets/cyan-working.svg",
+        "needs": "assets/cyan-needs.svg",
+        "paused": "assets/cyan-paused.svg",
+        "done": "assets/cyan-done.svg"
+      }
+    },
+    {
+      "id": "indigo",
+      "name": {
+        "en": "Indigo",
+        "zh-CN": "靛蓝"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/indigo-idle.svg",
+        "working": "assets/indigo-working.svg",
+        "needs": "assets/indigo-needs.svg",
+        "paused": "assets/indigo-paused.svg",
+        "done": "assets/indigo-done.svg"
+      }
+    },
+    {
+      "id": "lime",
+      "name": {
+        "en": "Lime",
+        "zh-CN": "青柠"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/lime-idle.svg",
+        "working": "assets/lime-working.svg",
+        "needs": "assets/lime-needs.svg",
+        "paused": "assets/lime-paused.svg",
+        "done": "assets/lime-done.svg"
+      }
+    },
+    {
+      "id": "coral",
+      "name": {
+        "en": "Coral",
+        "zh-CN": "珊瑚"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/coral-idle.svg",
+        "working": "assets/coral-working.svg",
+        "needs": "assets/coral-needs.svg",
+        "paused": "assets/coral-paused.svg",
+        "done": "assets/coral-done.svg"
+      }
+    },
+    {
+      "id": "obsidian",
+      "name": {
+        "en": "Obsidian",
+        "zh-CN": "黑曜"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/obsidian-idle.svg",
+        "working": "assets/obsidian-working.svg",
+        "needs": "assets/obsidian-needs.svg",
+        "paused": "assets/obsidian-paused.svg",
+        "done": "assets/obsidian-done.svg"
+      }
+    },
+    {
+      "id": "orchid",
+      "name": {
+        "en": "Orchid",
+        "zh-CN": "兰紫"
+      },
+      "mode": "fullBleed",
+      "states": {
+        "idle": "assets/orchid-idle.svg",
+        "working": "assets/orchid-working.svg",
+        "needs": "assets/orchid-needs.svg",
+        "paused": "assets/orchid-paused.svg",
+        "done": "assets/orchid-done.svg"
+      }
+    }
+  ]
+}
