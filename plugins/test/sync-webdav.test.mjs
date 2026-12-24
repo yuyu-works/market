@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { loadPlugin } from '../test-support/harness.mjs'
 
@@ -13,8 +14,8 @@ function createMockWebDav(opts = {}) {
   const rejectMkcolAsUnsupported = opts.rejectMkcolAsUnsupported ?? false
   const rejectIfMatchWith501 = opts.rejectIfMatchWith501 ?? false
   let failNextIfMatchOnce = false
-  /** What the server does with `If-None-Match`: 'checks', 'refuses' it, or 'ignores' it. */
-  const createCondition = opts.createCondition ?? 'checks'
+  /** What the server does with `If-Match` and `If-None-Match`: 'checks', 'refuses' or 'ignores' them. */
+  const conditions = opts.conditions ?? 'checks'
 
   const expectedAuth =
     authMode === 'bearer'
@@ -84,8 +85,8 @@ function createMockWebDav(opts = {}) {
         return respond({ status: 409, body: 'Conflict: parent collection does not exist' })
       }
       const ifMatch = req.headers['if-match']
-      if (ifMatch !== undefined) {
-        if (rejectIfMatchWith501) return respond({ status: 501, body: 'Not Implemented' })
+      if (ifMatch !== undefined && conditions !== 'ignores') {
+        if (rejectIfMatchWith501 || conditions === 'refuses') return respond({ status: 501, body: 'Not Implemented' })
         const current = files.get(rel)
         if (failNextIfMatchOnce) {
           failNextIfMatchOnce = false
@@ -94,8 +95,8 @@ function createMockWebDav(opts = {}) {
         }
         if (!current || current.etag !== ifMatch) return respond({ status: 412, body: 'Precondition Failed' })
       }
-      if (req.headers['if-none-match'] === '*' && createCondition !== 'ignores') {
-        if (createCondition === 'refuses') return respond({ status: 501, body: 'Not Implemented' })
+      if (req.headers['if-none-match'] === '*' && conditions !== 'ignores') {
+        if (conditions === 'refuses') return respond({ status: 501, body: 'Not Implemented' })
         if (files.has(rel)) return respond({ status: 412, body: 'Precondition Failed' })
       }
       const etag = `"dav-http-${etagCounter++}"`
@@ -637,15 +638,17 @@ test('sync-webdav: enforces generation, weak ETags, MKCOL 403 tolerance, manifes
 
 /**
  * Computers with the same empty storage. A test can act around the next upload of the manifest or of an
- * item, answer reads of the manifest itself, and keep the storage from listing what it has.
+ * item and before each read of an item, answer reads of the manifest itself, and change what the storage
+ * lists.
  */
-function twoDevices(createCondition) {
-  const store = createMockWebDav({ createCondition })
-  const acts = { manifest: null, item: null }
+function twoDevices(conditions) {
+  const store = createMockWebDav({ conditions })
+  const acts = { manifest: null, item: null, read: null }
   const reads = { left: 0, answer: null }
-  let refusals = null
-  const load = () =>
-    loadPlugin('sync-webdav', {
+  const lists = { count: 0, timeoutMs: 0, isRefused: false, hidden: [], before: null }
+  let previous = null
+  const load = () => {
+    const device = loadPlugin('sync-webdav', {
       settings: { url: 'https://dav.example.com/dav/', username: store.credentials.username, authMode: 'basic' },
       secrets: { password: store.credentials.password },
       fetch: async (req) => {
@@ -654,28 +657,43 @@ function twoDevices(createCondition) {
           reads.left--
           return reads.answer
         }
-        if (refusals && req.method === 'PROPFIND') {
-          refusals.count++
-          return { status: 403, body: '' }
+        if (req.method === 'PROPFIND') {
+          lists.count++
+          lists.timeoutMs = req.timeoutMs
+          if (lists.before) await lists.before(device)
+          if (lists.isRefused) return { status: 403, body: '' }
+          const answer = await store.fetch(req)
+          return { ...answer, body: lists.hidden.reduce((body, name) => body.replace(name, ''), answer.body) }
         }
-        const refused = createCondition === 'refuses' && req.headers['if-none-match'] !== undefined
+        if (acts.read && req.method === 'GET' && !isManifest) await acts.read(device)
+        if (req.method !== 'PUT') return store.fetch(req)
+        if (isManifest) previous = store.files.get('manifest.json') ?? null
+        // A condition is refused first, and the upload comes after that.
+        const hasCondition = (req.headers['if-match'] ?? req.headers['if-none-match']) !== undefined
         const kind = isManifest ? 'manifest' : 'item'
         const act = acts[kind]
-        if (!act || req.method !== 'PUT' || refused) return store.fetch(req)
+        if (!act || (conditions === 'refuses' && hasCondition)) return store.fetch(req)
         acts[kind] = null
         return act(() => store.fetch(req))
       },
     })
+    return device
+  }
+  const readsManifestAs = (answer, times) => void Object.assign(reads, { left: times, answer })
+  const missing = { status: 404, body: 'Not Found' }
   return {
     a: load(),
     b: load(),
     load,
+    lists,
     stored: store.files,
     onNextManifest: (act) => void (acts.manifest = act),
     onNextItem: (act) => void (acts.item = act),
-    readsManifestAs: (answer, times) => void Object.assign(reads, { left: times, answer }),
-    readsLate: (times) => void Object.assign(reads, { left: times, answer: { status: 404, body: 'Not Found' } }),
-    refusesToList: () => (refusals = { count: 0 }),
+    onItemReads: (act) => void (acts.read = act),
+    readsManifestAs,
+    /** Shows the manifest as it was before the last upload. */
+    readsLate: (times) =>
+      readsManifestAs(previous ? { status: 200, headers: { etag: previous.etag }, body: previous.body } : missing, times),
   }
 }
 
@@ -689,10 +707,10 @@ const upload = (itemId, text) => ({
   ciphertextBase64: Buffer.from(text).toString('base64'),
 })
 
-for (const createCondition of ['checks', 'refuses', 'ignores']) {
-  test(`sync-webdav: the first uploads of two computers both stay (server ${createCondition} If-None-Match)`, async () => {
+for (const conditions of ['checks', 'refuses', 'ignores']) {
+  test(`sync-webdav: the first uploads of two computers both stay (server ${conditions} conditions)`, async () => {
     for (const sameItem of [true, false]) {
-      const { a, b, onNextManifest } = twoDevices(createCondition)
+      const { a, b, onNextManifest } = twoDevices(conditions)
       let second
       // Both have read that nothing is there. The first upload lands, then the second one, and only
       // then does the first computer go on.
@@ -729,6 +747,16 @@ const contentOf = async (device) => {
   return item ? Buffer.from(item.ciphertextBase64, 'base64').toString() : null
 }
 const contents = (stored) => [...stored.keys()].filter((key) => !key.endsWith('manifest.json'))
+const list = async (device, sinceRevision = 0) =>
+  Object.fromEntries((await device.hook('sync.listItems', { sinceRevision })).items.map((item) => [item.itemId, item]))
+const names = async (device) => Object.keys(await list(device)).sort()
+const nextRevision = async (device) => (await device.hook('sync.getStatus', {})).nextRevision
+const change = (itemId, text, expectedEtag) => ({ ...upload(itemId, text), ifNoneMatch: undefined, expectedEtag })
+const removal = (itemId, expectedEtag) => ({ domain: 'settings', itemId, generation: 1, expectedEtag })
+const putBack = (stored, files) => {
+  stored.clear()
+  for (const [name, file] of files) stored.set(name, file)
+}
 
 test('sync-webdav: an item the manifest lists keeps its content, whatever became of the answer', async () => {
   const late = twoDevices('checks')
@@ -740,13 +768,16 @@ test('sync-webdav: an item the manifest lists keeps its content, whatever became
   await late.a.hook('sync.putItem', upload('theme', 'from a'))
   assert.equal(await contentOf(late.b), 'from a')
 
-  const lost = twoDevices('checks')
-  lost.onNextManifest(async (send) => {
-    await send()
-    return { status: 504, body: 'Gateway Timeout' }
-  })
-  await assert.rejects(lost.a.hook('sync.putItem', upload('theme', 'from a')), /504/)
-  assert.equal(await contentOf(lost.b), 'from a')
+  // An answer gets lost, and a gateway gives up on a server that goes on.
+  for (const status of [504, 408]) {
+    const lost = twoDevices('checks')
+    lost.onNextManifest(async (send) => {
+      await send()
+      return { status, body: 'Timeout' }
+    })
+    await assert.rejects(lost.a.hook('sync.putItem', upload('theme', 'from a')), new RegExp(status))
+    assert.equal(await contentOf(lost.b), 'from a')
+  }
 
   // A gateway sends it twice, so the second one is refused.
   const twice = twoDevices('checks')
@@ -764,6 +795,22 @@ test('sync-webdav: an item the manifest lists keeps its content, whatever became
   await assert.rejects(twice.a.hook('sync.putItem', upload('other', 'from a')), /500/)
   assert.equal(contents(twice.stored).length, 2)
 
+  // Another computer saves its copy over it, and the next try is refused. Who has read the manifest in
+  // between may still save it again.
+  const { a, b, stored, onNextManifest } = twoDevices('ignores')
+  let between
+  onNextManifest(async (send) => {
+    const answer = await send()
+    between = stored.get('manifest.json')
+    stored.delete('manifest.json')
+    await b.hook('sync.putItem', upload('other', 'from b'))
+    onNextManifest(async () => ({ status: 403, body: 'Forbidden' }))
+    return answer
+  })
+  await assert.rejects(a.hook('sync.putItem', upload('theme', 'from a')), /403/)
+  stored.set('manifest.json', between)
+  assert.equal(await contentOf(b), 'from a')
+
   // Refused, so nothing lists it and nothing is left behind.
   const refused = twoDevices('checks')
   refused.onNextManifest(async () => ({ status: 403, body: 'Forbidden' }))
@@ -772,18 +819,21 @@ test('sync-webdav: an item the manifest lists keeps its content, whatever became
 })
 
 test('sync-webdav: reading an old copy after a write is no conflict', async () => {
-  const { a, b, readsLate } = twoDevices('ignores')
-  readsLate(7)
-  let last = 0
-  for (const itemId of ['one', 'two', 'three']) {
-    const put = await a.hook('sync.putItem', upload(itemId, itemId))
-    assert.equal(put.ok, true)
-    last = put.revision
+  for (const conditions of ['ignores', 'refuses']) {
+    const { a, b, readsLate } = twoDevices(conditions)
+    for (const itemId of ['one', 'two']) await a.hook('sync.putItem', upload(itemId, 'v1'))
+    readsLate(Infinity)
+    let last = 0
+    for (const itemId of ['three', 'four', 'five']) {
+      const put = await a.hook('sync.putItem', upload(itemId, 'v1'))
+      assert.equal(put.ok, true)
+      last = put.revision
+    }
+    // Nor does it look like a vault that was reset, which would go back behind what the app has seen.
+    assert.equal(await nextRevision(a), last + 1)
+    readsLate(0)
+    assert.deepEqual(await names(b), ['five', 'four', 'one', 'three', 'two'])
   }
-  // Nor does it look like a vault that was reset, which would go back behind what the app has seen.
-  assert.equal((await a.hook('sync.getStatus', {})).nextRevision, last + 1)
-  const { items } = await b.hook('sync.listItems', { sinceRevision: 0 })
-  assert.deepEqual(items.map((item) => item.itemId), ['one', 'two', 'three'])
 })
 
 test('sync-webdav: reads the manifest again when uploading the content took long', async () => {
@@ -794,14 +844,100 @@ test('sync-webdav: reads the manifest again when uploading the content took long
     return send()
   })
   await a.hook('sync.putItem', upload('theme', 'from a'))
-  const { items } = await b.hook('sync.listItems', { sinceRevision: 0 })
-  assert.deepEqual(items.map((item) => item.itemId), ['other', 'theme'])
+  assert.deepEqual(await names(b), ['other', 'theme'])
+})
+
+test('sync-webdav: an upload gets through although another computer is faster several times', async () => {
+  const { a, b, onNextManifest } = twoDevices('checks')
+  let left = 4
+  const isFaster = async (send) => {
+    await b.hook('sync.putItem', upload(`b${left}`, 'v1'))
+    if (--left > 0) onNextManifest(isFaster)
+    return send()
+  }
+  onNextManifest(isFaster)
+  assert.equal((await a.hook('sync.putItem', upload('mine', 'v1'))).ok, true)
+  assert.deepEqual(await names(b), ['b1', 'b2', 'b3', 'b4', 'mine'])
+})
+
+test('sync-webdav: a manifest that is missing while it is replaced does not count as an empty vault', async () => {
+  const { a, b, stored, onNextManifest } = twoDevices('ignores')
+  await a.hook('sync.putItem', upload('one', 'v1'))
+  const { etag } = await a.hook('sync.putItem', upload('two', 'v1'))
+  assert.equal(await nextRevision(b), 3)
+  const finds = async () => {
+    for (const [hook, request] of [
+      ['sync.getStatus', {}],
+      ['sync.getItem', { domain: 'settings', itemId: 'one' }],
+      ['sync.putItem', upload('theirs', 'v1')],
+      ['sync.deleteItem', removal('two', etag)],
+    ]) {
+      await assert.rejects(b.hook(hook, request), /manifest is missing; please sync again/)
+    }
+  }
+  for (const itemId of ['three', 'four']) {
+    onNextManifest(async (send) => {
+      const file = stored.get('manifest.json')
+      stored.delete('manifest.json')
+      await finds()
+      stored.set('manifest.json', file)
+      return send()
+    })
+    await a.hook('sync.putItem', upload(itemId, 'v1'))
+    await b.hook('sync.getStatus', {})
+    await b.advance(61_000)
+  }
+  assert.equal((await b.hook('sync.putItem', upload('theirs', 'v1'))).ok, true)
+  assert.deepEqual(await names(a), ['four', 'one', 'theirs', 'three', 'two'])
+})
+
+test('sync-webdav: a vault that was emptied, put back or reset still looks like it', async () => {
+  const { a, b, load, stored } = twoDevices('checks')
+  for (let round = 0; round < 2; round++) {
+    await a.hook('sync.putItem', upload('one', 'v1'))
+    stored.clear()
+    await assert.rejects(nextRevision(a), /manifest is missing/)
+    await a.advance(61_000)
+    // The app has seen later revisions, so it asks before it uploads everything again.
+    assert.equal(await nextRevision(a), 1)
+    assert.equal(stored.size, 0)
+  }
+
+  // Somebody puts a backup back, to have the item again.
+  await a.hook('sync.putItem', upload('one', 'v1'))
+  const { etag } = await a.hook('sync.putItem', upload('two', 'v1'))
+  const backup = [...stored]
+  await a.hook('sync.deleteItem', removal('two', etag))
+  await a.advance(61_000)
+  assert.equal(await nextRevision(a), 4)
+  putBack(stored, backup)
+  assert.equal(await nextRevision(a), 3)
+  assert.equal((await list(a)).two.deleted, false)
+
+  // Another computer fills it again before this one syncs.
+  const three = await a.hook('sync.putItem', upload('three', 'v1'))
+  await a.hook('sync.putItem', upload('four', 'v1'))
+  await a.hook('sync.deleteItem', removal('three', three.etag))
+  await a.advance(61_000)
+  stored.clear()
+  await load().hook('sync.putItem', upload('other', 'v1'))
+  assert.equal(await nextRevision(a), 2)
+
+  await a.hook('sync.putItem', upload('old', 'v1'))
+  const { generation } = await a.hook('sync.resetVault', {})
+  await a.hook('sync.putItem', { ...upload('new', 'v1'), generation })
+  assert.deepEqual(await names(b), ['new'])
+
+  // The settings lead to another place now, where nothing is yet.
+  stored.clear()
+  await a.emit('settings.changed', {})
+  assert.equal(await nextRevision(a), 1)
 })
 
 test('sync-webdav: an item whose content is gone is named, and can be uploaded again', async () => {
   const { a, b, stored } = twoDevices('checks')
   const put = await a.hook('sync.putItem', upload('theme', 'v1'))
-  for (const key of contents(stored)) stored.delete(key)
+  for (const name of contents(stored)) stored.delete(name)
   // It may only not be there yet.
   await assert.rejects(contentOf(b), /no content for settings\/theme yet/)
   assert.equal((await b.hook('sync.putItem', upload('theme', 'v2'))).ok, false)
@@ -809,116 +945,273 @@ test('sync-webdav: an item whose content is gone is named, and can be uploaded a
   // The app cannot open this. Given nothing, it would pass over the item and call the sync complete.
   const item = await b.hook('sync.getItem', { domain: 'settings', itemId: 'theme' })
   assert.deepEqual([item.etag, item.ciphertextBase64], [put.etag, 'AAAA'])
-  assert.equal((await b.hook('sync.putItem', upload('theme', 'v2'))).ok, true)
-  assert.equal(await contentOf(a), 'v2')
-  for (const key of contents(stored)) stored.delete(key)
+  const large = 'x'.repeat(150_000)
+  assert.equal((await b.hook('sync.putItem', upload('theme', large))).ok, true)
+  assert.equal(await contentOf(a), large)
+  // One of its parts is enough.
+  stored.delete(contents(stored).find((name) => name.includes('chunk')))
   await b.advance(61_000)
-  const about = { domain: 'settings', itemId: 'theme', generation: 1, expectedEtag: put.etag }
-  assert.equal((await b.hook('sync.deleteItem', about)).ok, true)
+  assert.equal((await b.hook('sync.deleteItem', removal('theme', put.etag))).ok, true)
 })
 
-const list = async (device, sinceRevision = 0) =>
-  Object.fromEntries((await device.hook('sync.listItems', { sinceRevision })).items.map((item) => [item.itemId, item]))
-const removal = (itemId, expectedEtag) => ({ domain: 'settings', itemId, generation: 1, expectedEtag })
+test('sync-webdav: reads the new version of an item that is replaced meanwhile', async () => {
+  const { a, b, onItemReads } = twoDevices('checks')
+  const { etag } = await a.hook('sync.putItem', upload('theme', 'v1'))
+  await b.advance(61_000)
+  onItemReads(async () => {
+    onItemReads(null)
+    await a.hook('sync.putItem', change('theme', 'v2', etag))
+  })
+  assert.equal(await contentOf(b), 'v2')
+})
 
 test('sync-webdav: lists again what a slower write of another computer dropped', async () => {
-  const { a, b, stored } = twoDevices('checks')
+  const { a, b, stored, readsLate } = twoDevices('ignores')
   await a.hook('sync.putItem', upload('kept', 'kept'))
   const { etag } = await a.hook('sync.putItem', upload('removed', 'removed'))
   // The other computer reads this copy, and saves it with its own change after two of the first one.
   const copy = stored.get('manifest.json')
   const mine = await a.hook('sync.putItem', upload('mine', 'from a'))
-  await a.hook('sync.deleteItem', removal('removed', etag))
-  const { latestRevision } = await a.hook('sync.listItems', { sinceRevision: 0 })
+  const { revision } = await a.hook('sync.deleteItem', removal('removed', etag))
   stored.set('manifest.json', copy)
   const theirs = await b.hook('sync.putItem', upload('theirs', 'from b'))
   assert.equal(theirs.revision, mine.revision)
 
   // To the first computer nothing went back, which would look like a reset.
-  const status = await a.hook('sync.getStatus', {})
-  assert.ok(status.nextRevision > latestRevision)
-  await a.advance(61_000)
-  await a.hook('sync.getStatus', {})
+  assert.ok((await nextRevision(a)) > revision)
   const items = await list(b)
   assert.deepEqual(Object.keys(items).sort(), ['kept', 'mine', 'removed', 'theirs'])
   assert.deepEqual([items.mine.deleted, items.removed.deleted], [false, true])
   // It has read up to the revision that both used, so it gets the other item under a new one.
-  assert.equal((await list(a, latestRevision)).theirs.etag, theirs.etag)
+  assert.equal((await list(a, revision)).theirs.etag, theirs.etag)
   const mended = stored.get('manifest.json')
   await a.advance(61_000)
   await a.hook('sync.getStatus', {})
   assert.equal(stored.get('manifest.json'), mended)
+
+  // Only a minute later it is clear that the server does not just show an older copy.
+  await a.hook('sync.putItem', upload('last', 'from a'))
+  const last = await a.hook('sync.deleteItem', removal('mine', mine.etag))
+  stored.set('manifest.json', mended)
+  assert.ok((await nextRevision(a)) > last.revision)
+  assert.equal(stored.get('manifest.json'), mended)
+  await a.advance(61_000)
+  const next = await nextRevision(a)
+  const now = await list(b)
+  assert.deepEqual(Object.keys(now).sort(), ['kept', 'last', 'mine', 'removed', 'theirs'])
+  assert.deepEqual([now.last.deleted, now.mine.deleted], [false, true])
+  readsLate(1)
+  assert.equal(await nextRevision(a), next)
 })
 
-test('sync-webdav: a vault that was emptied or put back still looks like it', async () => {
-  const { a, load, stored } = twoDevices('checks')
-  for (const itemId of ['one', 'two']) await a.hook('sync.putItem', upload(itemId, 'v1'))
-  const backup = [...stored]
-  for (const itemId of ['three', 'four', 'five']) await a.hook('sync.putItem', upload(itemId, 'v1'))
-  await a.advance(61_000)
-  stored.clear()
-  for (const [key, file] of backup) stored.set(key, file)
-  // The app has seen five revisions, so it asks before it goes on.
-  assert.equal((await a.hook('sync.getStatus', {})).nextRevision, 3)
-  for (const itemId of ['three', 'four', 'five']) await a.hook('sync.putItem', upload(itemId, 'v2'))
-  await a.advance(61_000)
-  stored.clear()
-  await load().hook('sync.putItem', upload('other', 'v1'))
-  assert.equal((await a.hook('sync.getStatus', {})).nextRevision, 2)
+test('sync-webdav: a computer that had read more than a slower write left does not take it for a reset', async () => {
+  const { a, b, load, stored } = twoDevices('ignores')
+  await a.hook('sync.putItem', upload('kept', 'kept'))
+  const copy = stored.get('manifest.json')
+  for (const itemId of ['one', 'two', 'three']) await a.hook('sync.putItem', upload(itemId, itemId))
+  const c = load()
+  const { latestRevision } = await c.hook('sync.listItems', { sinceRevision: 0 })
+  stored.set('manifest.json', copy)
+  const theirs = await b.hook('sync.putItem', upload('theirs', 'from b'))
+  assert.ok((await nextRevision(c)) > latestRevision)
+  assert.equal((await list(c, latestRevision)).theirs.etag, theirs.etag)
+})
+
+test('sync-webdav: two computers that fill an empty vault at once see all of it', async () => {
+  const checks = twoDevices('checks')
+  checks.onNextManifest(async (send) => {
+    await checks.a.hook('sync.putItem', upload('mine', 'from a'))
+    return send()
+  })
+  await checks.b.hook('sync.putItem', upload('theirs', 'from b'))
+  assert.deepEqual(await names(checks.b), ['mine', 'theirs'])
+
+  const { a, b, stored } = twoDevices('ignores')
+  await a.hook('sync.putItem', upload('mine', 'from a'))
+  const { latestRevision } = await a.hook('sync.listItems', { sinceRevision: 0 })
+  // The other one had read that there is no manifest.
+  stored.delete('manifest.json')
+  await b.hook('sync.putItem', upload('theirs', 'from b'))
+  await a.hook('sync.getStatus', {})
+  assert.deepEqual(Object.keys(await list(a, latestRevision)).sort(), ['mine', 'theirs'])
 })
 
 test('sync-webdav: a sync finds what the manifest has lost', async () => {
+  const large = 'x'.repeat(150_000)
   for (const canList of [true, false]) {
-    const { a, b, load, stored, refusesToList } = twoDevices('checks')
-    const refusals = canList ? null : refusesToList()
+    const { a, b, load, stored, lists } = twoDevices('checks')
+    lists.isRefused = !canList
     const v1 = {}
     for (const itemId of ['changed', 'gone', 'older', 'removed']) v1[itemId] = await a.hook('sync.putItem', upload(itemId, 'v1'))
     const contentOfV1 = (itemId) => [...stored].filter(([, { body }]) => JSON.parse(body).etag === v1[itemId].etag)
     const left = [...contentOfV1('older'), ...contentOfV1('removed')]
     for (const [key] of contentOfV1('gone')) stored.delete(key)
-    const older = await a.hook('sync.putItem', { ...upload('older', 'v2'), ifNoneMatch: undefined, expectedEtag: v1.older.etag })
+    const older = await a.hook('sync.putItem', change('older', 'v2', v1.older.etag))
     for (const [key, { body }] of [...stored]) if (JSON.parse(body).etag === older.etag) stored.delete(key)
     await a.hook('sync.deleteItem', removal('removed', v1.removed.etag))
     for (const [key, file] of left) stored.set(key, file)
-    // Both of these are dropped by a slower write.
+    // Both of these are dropped by a slower write, which uses the revision of the first one again.
     const copy = stored.get('manifest.json')
-    const changed = await b.hook('sync.putItem', { ...upload('changed', 'v2'), ifNoneMatch: undefined, expectedEtag: v1.changed.etag })
-    const added = await b.hook('sync.putItem', upload('added', 'v1'))
+    const changed = await b.hook('sync.putItem', change('changed', 'v2', v1.changed.etag))
+    const added = await b.hook('sync.putItem', upload('added', large))
     stored.set('manifest.json', copy)
+    const theirs = await load().hook('sync.putItem', upload('theirs', large))
+    assert.equal(theirs.revision, changed.revision)
+    const dropped = stored.get('manifest.json')
 
     const c = load()
     const before = await list(c)
     await c.hook('sync.getStatus', {})
-    assert.equal(stored.get('manifest.json'), copy, 'somebody may still be writing')
+    assert.equal(stored.get('manifest.json'), dropped, 'somebody may still be writing')
     await c.advance(61_000)
     const status = await c.hook('sync.getStatus', {})
-    assert.equal(status.itemCount, canList ? 4 : 3)
-    if (refusals) {
-      assert.equal(stored.get('manifest.json'), copy)
+    assert.equal(status.itemCount, canList ? 5 : 4)
+    if (!canList) {
+      assert.equal(stored.get('manifest.json'), dropped)
       await c.hook('sync.getStatus', {})
-      assert.equal(refusals.count, 1, 'nothing has changed since')
+      assert.equal(lists.count, 1, 'nothing has changed since')
       continue
     }
     const items = await list(c)
     const read = async (itemId) => (await c.hook('sync.getItem', { domain: 'settings', itemId })).ciphertextBase64
     assert.deepEqual([items.changed.etag, items.added.etag], [changed.etag, added.etag])
     assert.equal(await read('changed'), upload('', 'v2').ciphertextBase64)
-    assert.equal(await read('added'), upload('', 'v1').ciphertextBase64)
+    assert.equal(await read('added'), upload('', large).ciphertextBase64)
     // Of these nothing is left, or only an older version. Every computer gets to see and name them.
     for (const itemId of ['gone', 'older']) {
       assert.equal(items[itemId].etag, before[itemId].etag)
-      assert.ok(items[itemId].revision >= status.nextRevision - 4 && items[itemId].revision > before[itemId].revision)
       assert.equal(await read(itemId), 'AAAA')
     }
     assert.equal(items.removed.deleted, true)
+    // Who has read what was dropped gets all of it, also what had the same revision.
+    assert.deepEqual(Object.keys(await list(c, added.revision)).sort(), ['added', 'changed', 'gone', 'older', 'theirs'])
     // Once is enough.
     await c.advance(61_000)
     await c.hook('sync.putItem', upload('another', 'v1'))
     await c.advance(61_000)
-    await c.hook('sync.getStatus', {})
+    for (let round = 0; round < 2; round++) await c.hook('sync.getStatus', {})
+    assert.equal(lists.count, 2)
     const later = await list(c)
     for (const itemId of Object.keys(items)) assert.deepEqual(later[itemId], items[itemId])
+    // What comes in several parts goes with all of them.
+    assert.ok(contents(stored).some((name) => name.includes('chunk')))
+    for (const { itemId, etag } of [added, theirs].map(({ etag }, i) => ({ itemId: ['added', 'theirs'][i], etag }))) {
+      await c.hook('sync.putItem', change(itemId, 'v2', etag))
+    }
+    assert.ok(!contents(stored).some((name) => name.includes('chunk')))
   }
+})
+
+test('sync-webdav: a search lists only what belongs into the vault, and does not hold up the sync', async () => {
+  const { a, load, stored, onNextManifest, onItemReads } = twoDevices('checks')
+  // An upload that is not listed yet: its computer may still find that somebody else has changed the item.
+  await a.hook('sync.putItem', upload('kept', 'v1'))
+  const b = load()
+  await b.advance(61_000)
+  onNextManifest(async (send) => {
+    await b.hook('sync.getStatus', {})
+    assert.deepEqual(await names(b), ['kept'])
+    return send()
+  })
+  await a.advance(61_000)
+  await a.hook('sync.putItem', upload('late', 'v1'))
+
+  // Files of a vault from before a reset, of an item that was deleted long ago, and half a file.
+  const [[key, { body }]] = [...stored].filter(([, file]) => JSON.parse(file.body).itemId === 'late')
+  const old = JSON.parse(body)
+  const digest = (text) => createHash('sha256').update(text).digest('hex')
+  const tagOf = (etag) => digest(etag).slice(0, 16)
+  const leave = (itemId, etag, updatedAt, text) => {
+    const name = key.replace(digest('settings\0late'), digest('settings\0' + itemId)).replace(tagOf(old.etag), tagOf(etag))
+    stored.set(name, { etag: '"left"', body: text ?? JSON.stringify({ ...old, itemId, etag, updatedAt }) })
+  }
+  leave('reset', old.etag.replace('-1-', '-7-'), old.updatedAt)
+  leave('expired', old.etag.replace(/-2-/, '-1-'), old.updatedAt - 91 * 24 * 60 * 60 * 1000)
+  leave('half', '"half"', 0, '{"v":1,"domain":"sett')
+  // Another computer had uploaded a version under the same revision as the one that is lost.
+  stored.delete(key)
+  const other = old.etag.replace(/.{4}"$/, 'twin"')
+  leave('late', other, old.updatedAt)
+  // Of two versions the later one counts, whichever is found first.
+  const versions = {}
+  for (const itemId of ['x1', 'x2', 'x3', 'x4']) {
+    const pair = (n) => [1, 2].map((revision) => old.etag.replace(/-2-.*/, `-${revision}-${n}"`))
+    let n = 0
+    while (tagOf(pair(n)[0]) < tagOf(pair(n)[1]) !== (itemId < 'x3')) n++
+    versions[itemId] = pair(n)
+    for (const etag of [...versions[itemId]].sort((one, two) => (tagOf(one) < tagOf(two) ? -1 : 1))) leave(itemId, etag, old.updatedAt)
+  }
+  let reads = 0
+  const count = () => void reads++
+  const c = load()
+  await c.advance(200_000)
+  // On a slow server the search goes on in the next sync.
+  onItemReads(async (device) => {
+    count()
+    await device.advance(2_600)
+  })
+  await c.hook('sync.getStatus', {})
+  assert.ok(reads < 10, `${reads} reads in one sync`)
+  onItemReads(count)
+  for (let round = 0; round < 2; round++) {
+    await c.advance(61_000)
+    await c.hook('sync.getStatus', {})
+  }
+  const items = await list(c)
+  assert.deepEqual(Object.keys(items).sort(), ['kept', 'late', 'x1', 'x2', 'x3', 'x4'])
+  for (const [itemId, [, etag]] of Object.entries(versions)) assert.equal(items[itemId].etag, etag)
+  assert.equal(items.late.etag, other)
+  // What does not belong there is not read again.
+  await c.hook('sync.putItem', upload('another', 'v1'))
+  await c.advance(61_000)
+  reads = 0
+  await c.hook('sync.getStatus', {})
+  assert.equal(reads, 0)
+})
+
+test('sync-webdav: a list that leaves files out does not mean that they are gone', async () => {
+  const { a, load, stored, lists, onItemReads } = twoDevices('checks')
+  for (const itemId of ['one', 'two']) await a.hook('sync.putItem', upload(itemId, 'v1'))
+  lists.hidden = contents(stored)
+  const saved = stored.get('manifest.json')
+  let reads = 0
+  onItemReads(() => void reads++)
+  const c = load()
+  await c.advance(61_000)
+  await c.hook('sync.getStatus', {})
+  assert.equal(reads, 2)
+  assert.equal(stored.get('manifest.json'), saved)
+  await a.advance(1_000)
+  await a.hook('sync.putItem', upload('three', 'v1'))
+  await c.advance(62_000)
+  await c.hook('sync.getStatus', {})
+  assert.deepEqual([lists.count, reads], [2, 2])
+})
+
+test('sync-webdav: a sync goes on when the manifest cannot be put right', async () => {
+  const { a, b, stored, onNextManifest } = twoDevices('checks')
+  await a.hook('sync.putItem', upload('kept', 'kept'))
+  const copy = stored.get('manifest.json')
+  await a.hook('sync.putItem', upload('mine', 'from a'))
+  stored.set('manifest.json', copy)
+  await b.hook('sync.putItem', upload('theirs', 'from b'))
+  onNextManifest(async () => ({ status: 507, body: 'Insufficient Storage' }))
+  assert.equal((await a.hook('sync.getStatus', {})).itemCount, 2)
+  await a.hook('sync.getStatus', {})
+  assert.deepEqual(await names(b), ['kept', 'mine', 'theirs'])
+})
+
+test('sync-webdav: a sync puts the manifest right although finding what is lost takes long', async () => {
+  const { a, load, stored, onItemReads } = twoDevices('checks')
+  await a.hook('sync.putItem', upload('kept', 'v1'))
+  const copy = stored.get('manifest.json')
+  await a.hook('sync.putItem', upload('lost', 'v1'))
+  stored.set('manifest.json', copy)
+  const c = load()
+  await c.advance(61_000)
+  onItemReads((device) => device.advance(6_000))
+  assert.equal((await c.hook('sync.getStatus', {})).itemCount, 2)
+  assert.deepEqual(await names(a), ['kept', 'lost'])
 })
 
 test('sync-webdav: refuses to create over a live item and names why it did not delete', async () => {
@@ -941,4 +1234,28 @@ test('sync-webdav: refuses to create over a live item and names why it did not d
   assert.equal((await a.hook('sync.deleteItem', { ...about, expectedEtag: put.etag })).ok, true)
   // Deleted, so it may be created again.
   assert.equal((await a.hook('sync.putItem', upload('theme', 'v3'))).ok, true)
+})
+
+test('sync-webdav: a server that lists slowly does not hold up the sync', async () => {
+  const { a, lists } = twoDevices('checks')
+  await a.hook('sync.putItem', upload('theme', 'v1'))
+  await a.advance(61_000)
+  await a.hook('sync.getStatus', {})
+  assert.deepEqual([lists.count, lists.timeoutMs], [1, 10_000])
+})
+
+test('sync-webdav: creates the folder again when somebody has deleted it', async () => {
+  const dav = createMockWebDav({ existingDirs: ['/dav'] })
+  const device = loadPlugin('sync-webdav', {
+    settings: { url: 'https://dav.example.com/dav/', username: dav.credentials.username, authMode: 'basic' },
+    secrets: { password: dav.credentials.password },
+    fetch: dav.fetch,
+  })
+  await device.hook('sync.putItem', upload('theme', 'v1'))
+  dav.files.clear()
+  dav.dirs.delete('/dav/yuyu-sync')
+  await assert.rejects(nextRevision(device), /manifest is missing/)
+  await device.advance(61_000)
+  assert.equal(await nextRevision(device), 1)
+  assert.equal((await device.hook('sync.putItem', upload('theme', 'v1'))).ok, true)
 })

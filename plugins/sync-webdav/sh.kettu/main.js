@@ -70,18 +70,18 @@ let writeQueue = Promise.resolve()
 /** @type {boolean | null} */
 let conditionalPutSupported = null
 
-/** Whether the server refuses to create the manifest over another (null = unknown). @type {boolean | null} */
-let conditionalCreateSupported = null
-
 /** @type {string | null} */
 let ensuredBaseUrl = null
 
 /**
- * What this computer has listed lately, and the versions that replaced. Where the server compares
- * nothing, another computer that had read the manifest before can save its copy over it.
+ * What this computer has listed lately. Where the server compares nothing, another computer that had
+ * read the manifest before can save its copy over it.
  * @type {Map<string, Listing>}
  */
 const recent = new Map()
+
+/** ETags of the versions that this computer has replaced. @type {Set<string>} */
+const superseded = new Set()
 
 /**
  * Which version had which revision, in all copies of the manifest that were read or saved here. Where
@@ -89,13 +89,22 @@ const recent = new Map()
  * @type {Map<number, string>}
  */
 const noted = new Map()
-let notedGeneration = 0
+
+/** Since when a manifest that was there before is missing, or 0. */
+let missingSince = 0
 
 /** When the copy of the manifest was saved that was last searched for lost items. */
 let searchedAt = 0
 
 /** Item files that need no second look, by the tag in their name. @type {Set<string>} */
 const checkedTags = new Set()
+
+/** Forgets what is known of the vault, as when it is another one now. */
+function forgetVault() {
+  ensuredBaseUrl = null
+  recent.clear()
+  noted.clear()
+}
 
 /** @type {{ ok: boolean; at: number; summary: string; detail?: string } | null} */
 let lastCheckResult = null
@@ -653,7 +662,7 @@ function approxDecodedBytes(b64) {
 /**
  * @typedef {{ etagTag: string; chunkCount: number }} ChunkRef
  * @typedef {{ item: SyncBackendListItem; chunkRef: ChunkRef | null }} Version
- * @typedef {{ version: Version; replaced: string[]; generation: number; at: number }} Listing
+ * @typedef {{ version: Version; at: number }} Listing
  */
 
 /**
@@ -819,22 +828,17 @@ function pruneExpiredTombstones(manifest, now) {
  * @param {VaultManifest} manifest
  * @returns {boolean} Whether there was nothing new in it.
  */
-function noteRevisions({ generation, items }) {
+function noteRevisions({ items }) {
   const listed = [...items.values()]
-  let isKnown = generation === notedGeneration
-  // A vault that somebody has reset, or emptied and filled again, shares nothing with the one before.
-  if (!isKnown || (listed.length > 0 && !listed.some(({ revision, etag }) => noted.get(revision) === etag))) {
+  /** @param {SyncBackendListItem} item */
+  const isNoted = ({ revision, etag }) => noted.get(revision) === etag
+  // A vault that was reset, or emptied and filled again, shares nothing with the one before.
+  if (!listed.some(isNoted)) {
     noted.clear()
-    notedGeneration = generation
-    for (const own of recent.values()) {
-      if (own.generation === generation) noted.set(own.version.item.revision, own.version.item.etag)
-    }
+    for (const { version: { item } } of recent.values()) noted.set(item.revision, item.etag)
   }
-  for (const { revision, etag } of listed) {
-    if (noted.get(revision) === etag) continue
-    isKnown = false
-    if (!noted.has(revision)) noted.set(revision, etag)
-  }
+  const isKnown = listed.every(isNoted)
+  for (const { revision, etag } of listed) if (!noted.has(revision)) noted.set(revision, etag)
   return isKnown
 }
 
@@ -847,8 +851,17 @@ async function loadManifest(cfg) {
   const res = await davRequest(cfg, 'GET', manifestFileName())
   if (res.status !== 200 && res.status !== 404) throw davHttpError('GET manifest', res)
   const exists = res.status === 200
+  if (exists) {
+    missingSince = 0
+  } else if (noted.size > 0) {
+    // Some servers miss a file while it is replaced. Only when it stays away, somebody has emptied
+    // the folder. The app then sees that it starts over, and asks before it uploads everything again.
+    missingSince = missingSince || Date.now()
+    if (!isSettled(missingSince)) throw new Error('The WebDAV sync manifest is missing; please sync again in a minute.')
+    forgetVault()
+  }
   const manifest = exists ? decodeManifest(res.body) : emptyManifest()
-  const isKnown = !exists || noteRevisions(manifest)
+  const isKnown = noteRevisions(manifest)
   const httpEtag = (exists && res.headers['etag']) || null
   return { manifest, exists, httpEtag, isKnown, readAt: Date.now() }
 }
@@ -885,15 +898,13 @@ async function saveManifest(cfg, { manifest, exists, httpEtag, readAt }) {
   if (useIfMatch && httpEtag) {
     headers['if-match'] = httpEtag
   }
-  const useIfNoneMatch = !exists && conditionalCreateSupported !== false
-  if (useIfNoneMatch) headers['if-none-match'] = '*'
+  if (!exists) headers['if-none-match'] = '*'
 
   let res = await davRequest(cfg, 'PUT', manifestFileName(), { headers, body: encoded })
   if (useIfMatch && res.status >= 200 && res.status < 300) conditionalPutSupported = true
   // Fallback for lightweight WebDAV servers that reject conditional headers on PUT.
-  if ((useIfMatch || useIfNoneMatch) && (res.status === 501 || res.status === 400 || res.status === 405)) {
+  if ((useIfMatch || !exists) && (res.status === 501 || res.status === 400 || res.status === 405)) {
     if (useIfMatch) conditionalPutSupported = false
-    else conditionalCreateSupported = false
     res = await davRequest(cfg, 'PUT', manifestFileName(), {
       headers: { 'content-type': 'application/json; charset=utf-8' },
       body: encoded,
@@ -949,27 +960,17 @@ async function commitManifest(cfg, loaded, item) {
 }
 
 /**
- * Lists a version of an item in the manifest.
- * @param {VaultManifest} manifest
- * @param {Version} version
- */
-function setListed(manifest, { item, chunkRef }) {
-  const key = compositeId(item.domain, item.itemId)
-  manifest.items.set(key, item)
-  if (chunkRef) manifest.chunks.set(key, chunkRef)
-  else manifest.chunks.delete(key)
-  skipRevision(manifest, item.revision)
-}
-
-/**
  * Lists a version of an item under the next revision, for which other computers fetch it.
  * @param {VaultManifest} manifest
  * @param {Version} version
  * @returns {Version}
  */
 function listNext(manifest, { item, chunkRef }) {
-  const next = { item: { ...item, revision: manifest.nextRevision }, chunkRef }
-  setListed(manifest, next)
+  const key = compositeId(item.domain, item.itemId)
+  const next = { item: { ...item, revision: manifest.nextRevision++ }, chunkRef }
+  manifest.items.set(key, next.item)
+  if (chunkRef) manifest.chunks.set(key, chunkRef)
+  else manifest.chunks.delete(key)
   return next
 }
 
@@ -1000,90 +1001,54 @@ function isSettled(at) {
 
 /**
  * Remembers what this computer has listed, and what that replaced.
+ * @param {Version} version
+ * @param {SyncBackendListItem | undefined} existing
+ */
+function remember(version, existing) {
+  recent.set(compositeId(version.item.domain, version.item.itemId), { version, at: Date.now() })
+  if (existing) superseded.add(existing.etag)
+}
+
+/**
+ * Lists a version again, after all revisions that were ever given: other computers only look for
+ * later ones than they have read.
  * @param {VaultManifest} manifest
  * @param {Version} version
- * @param {SyncBackendListItem | undefined} replaced
+ * @returns {Version}
  */
-function remember(manifest, version, replaced) {
-  const key = compositeId(version.item.domain, version.item.itemId)
-  const before = recent.get(key)
-  recent.set(key, {
-    version,
-    replaced: [
-      ...(before ? [...before.replaced, before.version.item.etag] : []),
-      ...(replaced ? [replaced.etag] : []),
-    ],
-    generation: manifest.generation,
-    at: Date.now(),
-  })
+function relist(manifest, version) {
+  skipRevision(manifest, Math.max(...noted.keys()))
+  return listNext(manifest, version)
 }
 
 /**
- * What this computer has listed and the manifest is without: it has a version from before, or none.
- * Any other version is a newer one of another computer.
- * @param {VaultManifest} manifest
- * @returns {Array<[string, Listing]>}
- */
-function findDropped(manifest) {
-  return [...recent].filter(([key, { version, replaced, generation }]) => {
-    if (generation !== manifest.generation) return false
-    const listed = manifest.items.get(key)
-    if (!listed) return !version.item.deleted
-    return listed.etag !== version.item.etag && replaced.includes(listed.etag)
-  })
-}
-
-/**
- * The manifest as this computer knows it: with what it has just listed, also where the server still
- * shows an older copy. To the app, one that goes back behind that would look like a reset.
- * @param {VaultManifest} manifest
- * @returns {VaultManifest}
- */
-function withRecent(manifest) {
-  for (const { version: { item }, generation, at } of recent.values()) {
-    if (generation === manifest.generation && !isSettled(at)) skipRevision(manifest, item.revision)
-  }
-  for (const [, { version, at }] of findDropped(manifest)) {
-    if (!isSettled(at)) setListed(manifest, version)
-  }
-  return manifest
-}
-
-/**
- * Gives an item a new revision if another version had its revision before, in a copy that somebody's
- * slower write has replaced since. Who has read that copy would pass over the item.
- * @param {VaultManifest} manifest
- * @returns {boolean} Whether the manifest was changed.
- */
-function renumberTaken(manifest) {
-  const taken = [...manifest.items].filter(([, { revision, etag }]) => (noted.get(revision) || etag) !== etag)
-  if (taken.length > 0) skipRevision(manifest, Math.max(...noted.keys()))
-  for (const [key, item] of taken) listNext(manifest, { item, chunkRef: manifest.chunks.get(key) || null })
-  return taken.length > 0
-}
-
-/**
- * Lists again what a slower write of another computer dropped from the manifest.
+ * Puts right what a slower write of another computer did to the manifest. An item gets a new revision
+ * if another version had its one before, since who has read that copy would pass over the item. And
+ * what was dropped of this computer's is listed again.
  * @param {WebDavConfig} cfg
  * @param {VaultManifest} manifest
- * @returns {Promise<boolean>} Whether the manifest was changed.
+ * @param {boolean} isSaving Whether the manifest is saved in any case.
+ * @returns {Promise<boolean>} Whether it was changed.
  */
-async function relistDropped(cfg, manifest) {
-  let isChanged = false
-  for (const [key, own] of findDropped(manifest)) {
+async function mendManifest(cfg, manifest, isSaving) {
+  const taken = [...manifest.items].filter(([, { revision, etag }]) => noted.get(revision) !== etag)
+  for (const [key, item] of taken) relist(manifest, { item, chunkRef: manifest.chunks.get(key) || null })
+  let isChanged = taken.length > 0
+  for (const [key, own] of recent) {
     const { item } = own.version
-    // By now the content may be gone as well, as when somebody has emptied the folder.
-    if (isSettled(own.at) && !item.deleted && !(await hasContent(cfg, item))) {
+    const listed = manifest.items.get(key)
+    // Any other version is a newer one of another computer.
+    const isDropped = listed ? superseded.has(listed.etag) : !item.deleted
+    const isOverdue = isSettled(own.at)
+    // Until then it may only not be visible yet. After that its content may be gone as well, as when
+    // somebody has emptied the folder.
+    if (isDropped && (isOverdue ? item.deleted || (await hasContent(cfg, item)) : isSaving || isChanged)) {
+      own.version = relist(manifest, own.version)
+      own.at = Date.now()
+      isChanged = true
+    } else if (isOverdue) {
       recent.delete(key)
-      continue
     }
-    skipRevision(manifest, item.revision)
-    own.version = listNext(manifest, own.version)
-    own.at = Date.now()
-    isChanged = true
-  }
-  for (const [key, { at }] of recent) {
-    if (isSettled(at)) recent.delete(key)
   }
   return isChanged
 }
@@ -1322,11 +1287,6 @@ async function isContentGone(cfg, item) {
 // ---------------------------------------------------------------------------
 
 /**
- * A version to list, in place of the one with the ETag `instead` (null = the item is not listed).
- * @typedef {{ version: Version; instead: string | null; generation: number }} Repair
- */
-
-/**
  * Lists the item files in the sync folder: their names, by the tag and the item hash in them.
  * @param {WebDavConfig} cfg
  * @returns {Promise<Map<string, Map<string, string>>>}
@@ -1370,7 +1330,7 @@ async function readVersion(cfg, fileName, tag, generation) {
   }
   const etag = envelope && typeof envelope.etag === 'string' ? envelope.etag : ''
   const uploaded = parseItemEtag(etag)
-  if (!uploaded || uploaded.generation !== generation || etagToTag(etag) !== tag) return null
+  if (!uploaded || uploaded.generation !== generation) return null
   return {
     item: {
       domain: String(envelope.domain),
@@ -1389,150 +1349,110 @@ async function readVersion(cfg, fileName, tag, generation) {
 }
 
 /**
- * Whether one version was uploaded after another. Computers that wrote at once used the same revision.
- * @param {SyncBackendListItem} a
- * @param {SyncBackendListItem} b
- * @returns {boolean}
- */
-function isNewer(a, b) {
-  return a.revision === b.revision ? a.updatedAt > b.updatedAt : a.revision > b.revision
-}
-
-/**
- * Finds the newest version that is left of an item, which is not listed or has lost its content.
+ * Finds the newest version that is left of an item, which is not listed or has lost its content. It
+ * is listed again like one that a slower write has dropped.
  * @param {WebDavConfig} cfg
  * @param {number} generation
- * @param {Version | null} listed
+ * @param {SyncBackendListItem | undefined} listed
  * @param {Map<string, string>} files Names by tag.
- * @returns {Promise<Repair | null>}
  */
-async function findRepair(cfg, generation, listed, files) {
-  const lost = listed ? parseItemEtag(listed.item.etag) : null
-  if (listed) {
-    if (!lost) return null
-    const tag = etagToTag(listed.item.etag)
-    if (checkedTags.has(tag) || !isSettled(listed.item.updatedAt)) return null
-    // The list of files may be an older one, so this asks for the content itself.
-    if (await hasContent(cfg, listed.item)) {
-      checkedTags.add(tag)
-      return null
-    }
+async function findLostItem(cfg, generation, listed, files) {
+  // The list of files may be an older one, or cut short, so this asks for the content itself.
+  if (listed && (await hasContent(cfg, listed))) {
+    checkedTags.add(etagToTag(listed.etag))
+    return
   }
+  const lost = listed ? parseItemEtag(listed.etag) : null
   /** @type {Version | null} */
   let newest = null
   for (const [tag, fileName] of files) {
     if (checkedTags.has(tag)) continue
     const version = await readVersion(cfg, fileName, tag, generation)
     // It may be about to be listed.
-    if (version && !isSettled(version.item.updatedAt)) return null
+    if (version && !isSettled(version.item.updatedAt)) return
     // What was deleted longer ago is not listed as deleted any more, and an older version than the
     // one that was lost would replace newer content on other computers.
     const isUseful =
       version !== null &&
       (lost
         ? version.item.revision >= lost.revision
-        : Date.now() - version.item.updatedAt < TOMBSTONE_TTL_MS) &&
-      (!version.chunkRef || (await hasContent(cfg, version.item)))
+        : Date.now() - version.item.updatedAt < TOMBSTONE_TTL_MS)
     if (!isUseful) checkedTags.add(tag)
-    else if (!newest || isNewer(version.item, newest.item)) newest = version
+    else if (!newest || version.item.revision > newest.item.revision) newest = version
   }
   if (newest) {
-    // Its revision may have been used again since.
-    noted.set(newest.item.revision, newest.item.etag)
-    return { version: newest, instead: listed ? listed.item.etag : null, generation }
+    const { item } = newest
+    recent.set(compositeId(item.domain, item.itemId), { version: newest, at: 0 })
+    if (listed) superseded.add(listed.etag)
+    // Another version may have got its revision since.
+    noted.set(item.revision, item.etag)
+  } else if (listed && lost && listed.revision === lost.revision) {
+    // Nothing is left. Computers that passed over it before get to see it under a new revision.
+    noted.set(listed.revision, '')
   }
-  if (!listed || !lost) return null
-  if (listed.item.revision === lost.revision) {
-    // Nothing is left of it. Computers that passed over it before get to see it under a new revision.
-    return { version: listed, instead: listed.item.etag, generation }
-  }
-  checkedTags.add(etagToTag(listed.item.etag))
-  return null
 }
 
 /**
  * Looks for items whose content is gone, and for versions that were uploaded but are not listed, as
  * after two computers wrote at once on a server that compares nothing.
  * @param {WebDavConfig} cfg
- * @param {LoadedManifest} loaded
- * @returns {Promise<Repair[]>}
+ * @param {VaultManifest} manifest
  */
-async function findRepairs(cfg, { manifest, exists }) {
+async function findLostItems(cfg, manifest) {
   // There is something to find only after somebody wrote, and once all are done with it.
-  if (!exists || manifest.updatedAt === searchedAt || !isSettled(manifest.updatedAt)) return []
+  if (manifest.updatedAt === searchedAt || !isSettled(manifest.updatedAt)) return
   const startedAt = Date.now()
-  searchedAt = manifest.updatedAt
   /** @type {Map<string, Map<string, string>>} */
   let files
   try {
     files = await listItemFiles(cfg)
   } catch (err) {
     console.warn('Failed to list the WebDAV sync folder:', err)
-    return []
+    searchedAt = manifest.updatedAt
+    return
   }
-  /** @type {Map<string, Version | null>} */
+  /** @type {Map<string, SyncBackendListItem>} */
   const listed = new Map()
-  for (const [key, { domain, itemId }] of manifest.items) {
-    const hash = itemHash(domain, itemId)
-    listed.set(hash, liveVersion(manifest, key))
+  for (const item of manifest.items.values()) {
+    const hash = itemHash(item.domain, item.itemId)
+    listed.set(hash, item)
     if (!files.has(hash)) files.set(hash, new Map())
   }
-  /** @type {Repair[]} */
-  const repairs = []
   for (const [hash, versions] of files) {
-    const version = listed.get(hash)
+    const item = listed.get(hash)
+    const tag = item ? etagToTag(item.etag) : ''
     // Beside a deletion, or a version with its content, all others are old ones.
-    if (version === null || (version && versions.has(etagToTag(version.item.etag)))) continue
-    if (Date.now() - startedAt > SEARCH_BUDGET_MS) {
-      // The next sync goes on with the rest.
-      searchedAt = 0
-      break
-    }
-    const repair = await findRepair(cfg, manifest.generation, version || null, versions)
-    if (repair) repairs.push(repair)
+    if (item && (item.deleted || versions.has(tag) || checkedTags.has(tag))) continue
+    // The next sync goes on with the rest.
+    if (Date.now() - startedAt > SEARCH_BUDGET_MS) return
+    await findLostItem(cfg, manifest.generation, item, versions)
   }
-  return repairs
+  searchedAt = manifest.updatedAt
 }
 
 /**
- * Reads the manifest for a sync that begins, and lists again what it has lost.
+ * Reads the manifest for a sync that begins, and puts it right.
  * @param {WebDavConfig} cfg
  * @returns {Promise<VaultManifest>}
  */
 async function loadMendedManifest(cfg) {
   let loaded = await loadManifest(cfg)
   try {
-    const repairs = await findRepairs(cfg, loaded)
-    if (repairs.length > 0) loaded = await loadManifest(cfg)
+    await findLostItems(cfg, loaded.manifest)
     for (let attempt = 0; attempt < MAX_MANIFEST_RETRIES; attempt++) {
-      const { manifest } = loaded
-      const isRenumbered = renumberTaken(manifest)
-      // What was listed within the last minute may only not be visible yet.
-      const isOverdue = findDropped(manifest).some(([, { at }]) => isSettled(at))
-      const isRelisted =
-        (isRenumbered || isOverdue || repairs.length > 0) && (await relistDropped(cfg, manifest))
-      let isChanged = isRenumbered || isRelisted
-      for (const { version: { item } } of repairs) skipRevision(manifest, item.revision)
-      for (const { version, instead, generation } of repairs) {
-        const listed = manifest.items.get(compositeId(version.item.domain, version.item.itemId))
-        if (generation !== manifest.generation || (listed ? listed.etag : null) !== instead) continue
-        remember(manifest, listNext(manifest, version), listed)
-        isChanged = true
-      }
-      if (!isChanged) break
-      manifest.updatedAt = Date.now()
-      const answer = await saveManifest(cfg, loaded)
-      if (answer instanceof Error) throw answer
-      if (answer === 'stored') break
+      if (!(await mendManifest(cfg, loaded.manifest, attempt > 0))) break
+      loaded.manifest.updatedAt = Date.now()
+      if ((await saveManifest(cfg, loaded)) === 'stored') break
       loaded = await loadManifest(cfg)
     }
   } catch (err) {
     // The sync goes on with what is there.
     console.warn('Failed to mend the WebDAV sync manifest:', err)
-    searchedAt = 0
     loaded = await loadManifest(cfg)
   }
-  return withRecent(loaded.manifest)
+  // What was just listed may not be visible yet. Going back behind it would look like a reset.
+  for (const { version: { item } } of recent.values()) skipRevision(loaded.manifest, item.revision)
+  return loaded.manifest
 }
 
 /**
@@ -1581,7 +1501,7 @@ async function handleGetStatus() {
  */
 async function handleListItems(req) {
   const cfg = await readConfig()
-  const manifest = withRecent((await loadManifest(cfg)).manifest)
+  const { manifest } = await loadManifest(cfg)
   const since = Number.isSafeInteger(req.sinceRevision) && req.sinceRevision > 0 ? req.sinceRevision : 0
   const limit =
     Number.isSafeInteger(req.limit) && req.limit && req.limit > 0
@@ -1621,7 +1541,7 @@ async function handleGetItem(req) {
   const key = compositeId(req.domain, req.itemId)
   let missing = ''
   for (;;) {
-    const manifest = withRecent((await loadManifest(cfg)).manifest)
+    const { manifest } = await loadManifest(cfg)
     const meta = manifest.items.get(key)
     if (!meta) return null
     if (meta.deleted) {
@@ -1717,8 +1637,7 @@ async function handlePutItem(req) {
             '); refresh vault status before syncing.',
         )
       }
-      renumberTaken(manifest)
-      await relistDropped(cfg, manifest)
+      await mendManifest(cfg, manifest, true)
       const existing = manifest.items.get(key)
       const replaced = liveVersion(manifest, key)
 
@@ -1763,7 +1682,7 @@ async function handlePutItem(req) {
       const result = await commitManifest(cfg, loaded, listed.item)
       if (result.outcome === 'saved') {
         const { item } = result
-        remember(manifest, { ...listed, item }, existing)
+        remember({ ...listed, item }, existing)
         await deleteReplaced(cfg, replaced)
         return { ok: true, revision: item.revision, etag: item.etag, sizeBytes, updatedAt: item.updatedAt }
       }
@@ -1803,8 +1722,7 @@ async function handleDeleteItem(req) {
           currentGeneration: manifest.generation,
         }
       }
-      renumberTaken(manifest)
-      await relistDropped(cfg, manifest)
+      await mendManifest(cfg, manifest, true)
       const existing = manifest.items.get(key)
       const replaced = liveVersion(manifest, key)
 
@@ -1845,7 +1763,7 @@ async function handleDeleteItem(req) {
 
       const result = await commitManifest(cfg, loaded, deletion.item)
       if (result.outcome === 'saved') {
-        remember(manifest, deletion, existing)
+        remember(deletion, existing)
         await deleteReplaced(cfg, replaced)
         return { ok: true, revision, etag: deletion.item.etag, tombstoneExpiresAt }
       }
@@ -1891,6 +1809,7 @@ async function handleResetVault() {
       chunks: new Map(),
     }
 
+    forgetVault()
     // Save the bumped manifest first so a cleanup timeout never leaves the old generation half-deleted.
     const answer = await saveManifest(cfg, { manifest: fresh, exists: true, httpEtag: null, readAt: updatedAt })
     if (answer !== 'stored') {
@@ -2140,11 +2059,6 @@ kettu.on('view.action', async ({ view, action, locale }) => {
 
 kettu.on('settings.changed', () => {
   conditionalPutSupported = null
-  conditionalCreateSupported = null
-  ensuredBaseUrl = null
-  recent.clear()
-  notedGeneration = 0
-  searchedAt = 0
-  checkedTags.clear()
+  forgetVault()
   lastCheckResult = null
 })
