@@ -19,7 +19,7 @@ snapshot: 088049013182a5525f7ea881b2af5e5aeefb4b84bfa84db6d2d9c596ff11e1c7
 - Claude's mark is gone from the greeting: `assets/claude-icon.svg`, the rule that drew it and the flex row that held it.
 - The name says "(unofficial)", and the description ends with a line that says the same. The description no longer names Kettu, the usage panel or the readings beside the stash control: Yuyu Code 0.2.9 keeps those readings in the tray, where the rules that move them do not apply.
 - `author` in `theme.json` is the publisher's name. It was "Kettu community", which is not who made it.
-- Three colors are easier to read in Yuyu Code 0.2.9. `text-disabled` is darker in light (`#928B8D`, was `#BDB6B4`) and lighter in dark (`#837D7F`, was `#5F5A5C`), because the app also writes counts, shortcuts and the label of the folded list of recent sessions in it. In dark, `attention-dot` (was `#F0A487`) and `send` (was `#E89579`) are `#D97757`, the value `attention-dot` has in light, so that the white on them shows.
+- Four colors are easier to read in Yuyu Code 0.2.9. `text-disabled` is darker in light (`#928B8D`, was `#BDB6B4`) and lighter in dark (`#837D7F`, was `#5F5A5C`), because the app also writes counts, shortcuts and the label of the folded list of recent sessions in it. In dark, `attention-dot` (was `#F0A487`), `send` and `switch-on` (both were `#E89579`) are `#D97757`, the value `attention-dot` has in light, so that the white on them shows: the count in a badge, the arrow of the side chat's send button, the check in a checkbox.
 - `theme.json` has a `notice` with the license and copyright holder, because a theme package cannot hold a license file.
 
 # Review
