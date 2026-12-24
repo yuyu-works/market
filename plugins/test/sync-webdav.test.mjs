@@ -643,7 +643,7 @@ function twoDevices(createCondition) {
   const store = createMockWebDav({ createCondition })
   const acts = { manifest: null, item: null }
   const reads = { left: 0, answer: null }
-  let isListable = true
+  let refusals = null
   const load = () =>
     loadPlugin('sync-webdav', {
       settings: { url: 'https://dav.example.com/dav/', username: store.credentials.username, authMode: 'basic' },
@@ -654,7 +654,10 @@ function twoDevices(createCondition) {
           reads.left--
           return reads.answer
         }
-        if (!isListable && req.method === 'PROPFIND') return { status: 403, body: '' }
+        if (refusals && req.method === 'PROPFIND') {
+          refusals.count++
+          return { status: 403, body: '' }
+        }
         const refused = createCondition === 'refuses' && req.headers['if-none-match'] !== undefined
         const kind = isManifest ? 'manifest' : 'item'
         const act = acts[kind]
@@ -672,7 +675,7 @@ function twoDevices(createCondition) {
     onNextItem: (act) => void (acts.item = act),
     readsManifestAs: (answer, times) => void Object.assign(reads, { left: times, answer }),
     readsLate: (times) => void Object.assign(reads, { left: times, answer: { status: 404, body: 'Not Found' } }),
-    refusesToList: () => void (isListable = false),
+    refusesToList: () => (refusals = { count: 0 }),
   }
 }
 
@@ -770,10 +773,15 @@ test('sync-webdav: an item the manifest lists keeps its content, whatever became
 
 test('sync-webdav: reading an old copy after a write is no conflict', async () => {
   const { a, b, readsLate } = twoDevices('ignores')
-  readsLate(6)
+  readsLate(7)
+  let last = 0
   for (const itemId of ['one', 'two', 'three']) {
-    assert.equal((await a.hook('sync.putItem', upload(itemId, itemId))).ok, true)
+    const put = await a.hook('sync.putItem', upload(itemId, itemId))
+    assert.equal(put.ok, true)
+    last = put.revision
   }
+  // Nor does it look like a vault that was reset, which would go back behind what the app has seen.
+  assert.equal((await a.hook('sync.getStatus', {})).nextRevision, last + 1)
   const { items } = await b.hook('sync.listItems', { sinceRevision: 0 })
   assert.deepEqual(items.map((item) => item.itemId), ['one', 'two', 'three'])
 })
@@ -842,10 +850,27 @@ test('sync-webdav: lists again what a slower write of another computer dropped',
   assert.equal(stored.get('manifest.json'), mended)
 })
 
+test('sync-webdav: a vault that was emptied or put back still looks like it', async () => {
+  const { a, load, stored } = twoDevices('checks')
+  for (const itemId of ['one', 'two']) await a.hook('sync.putItem', upload(itemId, 'v1'))
+  const backup = [...stored]
+  for (const itemId of ['three', 'four', 'five']) await a.hook('sync.putItem', upload(itemId, 'v1'))
+  await a.advance(61_000)
+  stored.clear()
+  for (const [key, file] of backup) stored.set(key, file)
+  // The app has seen five revisions, so it asks before it goes on.
+  assert.equal((await a.hook('sync.getStatus', {})).nextRevision, 3)
+  for (const itemId of ['three', 'four', 'five']) await a.hook('sync.putItem', upload(itemId, 'v2'))
+  await a.advance(61_000)
+  stored.clear()
+  await load().hook('sync.putItem', upload('other', 'v1'))
+  assert.equal((await a.hook('sync.getStatus', {})).nextRevision, 2)
+})
+
 test('sync-webdav: a sync finds what the manifest has lost', async () => {
   for (const canList of [true, false]) {
     const { a, b, load, stored, refusesToList } = twoDevices('checks')
-    if (!canList) refusesToList()
+    const refusals = canList ? null : refusesToList()
     const v1 = {}
     for (const itemId of ['changed', 'gone', 'older', 'removed']) v1[itemId] = await a.hook('sync.putItem', upload(itemId, 'v1'))
     const contentOfV1 = (itemId) => [...stored].filter(([, { body }]) => JSON.parse(body).etag === v1[itemId].etag)
@@ -868,8 +893,10 @@ test('sync-webdav: a sync finds what the manifest has lost', async () => {
     await c.advance(61_000)
     const status = await c.hook('sync.getStatus', {})
     assert.equal(status.itemCount, canList ? 4 : 3)
-    if (!canList) {
+    if (refusals) {
       assert.equal(stored.get('manifest.json'), copy)
+      await c.hook('sync.getStatus', {})
+      assert.equal(refusals.count, 1, 'nothing has changed since')
       continue
     }
     const items = await list(c)

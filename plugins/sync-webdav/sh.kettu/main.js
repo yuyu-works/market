@@ -90,7 +90,6 @@ const recent = new Map()
  */
 const noted = new Map()
 let notedGeneration = 0
-let highestRevision = 0
 
 /** When the copy of the manifest was saved that was last searched for lost items. */
 let searchedAt = 0
@@ -821,17 +820,20 @@ function pruneExpiredTombstones(manifest, now) {
  * @returns {boolean} Whether there was nothing new in it.
  */
 function noteRevisions({ generation, items }) {
-  if (generation !== notedGeneration) {
+  const listed = [...items.values()]
+  let isKnown = generation === notedGeneration
+  // A vault that somebody has reset, or emptied and filled again, shares nothing with the one before.
+  if (!isKnown || (listed.length > 0 && !listed.some(({ revision, etag }) => noted.get(revision) === etag))) {
     noted.clear()
     notedGeneration = generation
-    highestRevision = 0
+    for (const own of recent.values()) {
+      if (own.generation === generation) noted.set(own.version.item.revision, own.version.item.etag)
+    }
   }
-  let isKnown = true
-  for (const { revision, etag } of items.values()) {
+  for (const { revision, etag } of listed) {
     if (noted.get(revision) === etag) continue
     isKnown = false
     if (!noted.has(revision)) noted.set(revision, etag)
-    highestRevision = Math.max(highestRevision, revision)
   }
   return isKnown
 }
@@ -847,8 +849,6 @@ async function loadManifest(cfg) {
   const exists = res.status === 200
   const manifest = exists ? decodeManifest(res.body) : emptyManifest()
   const isKnown = !exists || noteRevisions(manifest)
-  // The app takes a manifest that goes back behind what it has seen for one that was reset.
-  if (exists) manifest.nextRevision = Math.max(manifest.nextRevision, highestRevision + 1)
   const httpEtag = (exists && res.headers['etag']) || null
   return { manifest, exists, httpEtag, isKnown, readAt: Date.now() }
 }
@@ -958,7 +958,7 @@ function setListed(manifest, { item, chunkRef }) {
   manifest.items.set(key, item)
   if (chunkRef) manifest.chunks.set(key, chunkRef)
   else manifest.chunks.delete(key)
-  manifest.nextRevision = Math.max(manifest.nextRevision, item.revision + 1)
+  skipRevision(manifest, item.revision)
 }
 
 /**
@@ -982,6 +982,15 @@ function listNext(manifest, { item, chunkRef }) {
 function liveVersion(manifest, key) {
   const item = manifest.items.get(key)
   return item && !item.deleted ? { item, chunkRef: manifest.chunks.get(key) || null } : null
+}
+
+/**
+ * Goes on counting after a revision that is not in this copy of the manifest, but was given.
+ * @param {VaultManifest} manifest
+ * @param {number} revision
+ */
+function skipRevision(manifest, revision) {
+  manifest.nextRevision = Math.max(manifest.nextRevision, revision + 1)
 }
 
 /** @param {number} at @returns {boolean} */
@@ -1026,11 +1035,14 @@ function findDropped(manifest) {
 
 /**
  * The manifest as this computer knows it: with what it has just listed, also where the server still
- * shows an older copy.
+ * shows an older copy. To the app, one that goes back behind that would look like a reset.
  * @param {VaultManifest} manifest
  * @returns {VaultManifest}
  */
 function withRecent(manifest) {
+  for (const { version: { item }, generation, at } of recent.values()) {
+    if (generation === manifest.generation && !isSettled(at)) skipRevision(manifest, item.revision)
+  }
   for (const [, { version, at }] of findDropped(manifest)) {
     if (!isSettled(at)) setListed(manifest, version)
   }
@@ -1045,6 +1057,7 @@ function withRecent(manifest) {
  */
 function renumberTaken(manifest) {
   const taken = [...manifest.items].filter(([, { revision, etag }]) => (noted.get(revision) || etag) !== etag)
+  if (taken.length > 0) skipRevision(manifest, Math.max(...noted.keys()))
   for (const [key, item] of taken) listNext(manifest, { item, chunkRef: manifest.chunks.get(key) || null })
   return taken.length > 0
 }
@@ -1064,6 +1077,7 @@ async function relistDropped(cfg, manifest) {
       recent.delete(key)
       continue
     }
+    skipRevision(manifest, item.revision)
     own.version = listNext(manifest, own.version)
     own.at = Date.now()
     isChanged = true
@@ -1425,7 +1439,6 @@ async function findRepair(cfg, generation, listed, files) {
   if (newest) {
     // Its revision may have been used again since.
     noted.set(newest.item.revision, newest.item.etag)
-    highestRevision = Math.max(highestRevision, newest.item.revision)
     return { version: newest, instead: listed ? listed.item.etag : null, generation }
   }
   if (!listed || !lost) return null
@@ -1499,6 +1512,7 @@ async function loadMendedManifest(cfg) {
       const isRelisted =
         (isRenumbered || isOverdue || repairs.length > 0) && (await relistDropped(cfg, manifest))
       let isChanged = isRenumbered || isRelisted
+      for (const { version: { item } } of repairs) skipRevision(manifest, item.revision)
       for (const { version, instead, generation } of repairs) {
         const listed = manifest.items.get(compositeId(version.item.domain, version.item.itemId))
         if (generation !== manifest.generation || (listed ? listed.etag : null) !== instead) continue
