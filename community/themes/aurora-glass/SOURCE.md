@@ -15,6 +15,7 @@ snapshot: c9014d910607662edac19c3e66909d16f89dbb03711133a51070dd5ab3f16817
 
 # Changes
 
+- The Chinese description of the edge refraction option is shorter.
 - `theme.json` has a `notice` with the license and copyright holder, because a theme package cannot hold a license file.
 - Left out: the two READMEs, `.kettu/listing.json` and the three pictures in `assets/screenshots/`, which only the Kettu Marketplace shows. The theme itself uses none of them.
 

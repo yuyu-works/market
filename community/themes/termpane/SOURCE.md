@@ -16,6 +16,7 @@ snapshot: 2071b6e1df6fc10d7fd81cf73ceefa0dfbd119fb478d1e13432dee083d7c46b2
 # Changes
 
 - The two preview pictures are gone: Kettu's name is in them.
+- The falling characters are called "code rain" in the description and the options.
 - `theme.json` has a `notice` with the license and copyright holder, because a theme package cannot hold a license file.
 - Left out: the two READMEs, `.kettu/listing.json` and `assets/icon.png`, a second copy of the app icon, which only the Kettu Marketplace shows.
 

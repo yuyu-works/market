@@ -716,7 +716,7 @@
         "en": "Liquid edge refraction"
       },
       "description": {
-        "zh-CN": "为悬浮输入框、弹出菜单、Toast 与分段切换条启用精细光学边缘折射（仿 Apple Liquid Glass）。关闭可降低 GPU 开销。",
+        "zh-CN": "为悬浮输入框、弹出菜单、Toast 与分段切换条启用精细光学边缘折射。关闭可降低 GPU 开销。",
         "en": "Enable refined SVG optical edge refraction on composer, popovers, toasts and tab pills. Turn off to reduce GPU usage."
       },
       "default": true,

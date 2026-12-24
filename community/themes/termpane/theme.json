@@ -4,11 +4,11 @@
   "author": "AceCandy",
   "version": "1.0.0",
   "license": "MIT",
-  "description": "Phosphor CRT, Matrix rain & tiled panes — pure CLI focus.",
+  "description": "Phosphor CRT, code rain & tiled panes — pure CLI focus.",
   "locales": {
     "en": {
       "name": "TermPane",
-      "description": "Phosphor CRT, Matrix rain & tiled panes — pure CLI focus."
+      "description": "Phosphor CRT, code rain & tiled panes — pure CLI focus."
     },
     "zh-CN": {
       "name": "极客视界",
@@ -767,22 +767,22 @@
       },
       "description": {
         "zh-CN": "实时切换双层动态代码雨、静态代码雨或简洁终端网格。",
-        "en": "Switch between live Matrix rain, static rain and a clean CRT grid."
+        "en": "Switch between live code rain, static rain and a clean CRT grid."
       },
       "default": "matrix-live",
       "choices": [
         {
           "value": "matrix-live",
           "label": {
-            "zh-CN": "黑客帝国代码雨（动态）",
-            "en": "Matrix Rain (Live)"
+            "zh-CN": "代码雨（动态）",
+            "en": "Code Rain (Live)"
           }
         },
         {
           "value": "matrix-static",
           "label": {
-            "zh-CN": "黑客帝国代码雨（静态）",
-            "en": "Matrix Rain (Static)"
+            "zh-CN": "代码雨（静态）",
+            "en": "Code Rain (Static)"
           },
           "patch": {
             "dark": {
