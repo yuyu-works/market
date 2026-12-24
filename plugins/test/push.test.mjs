@@ -27,7 +27,7 @@ test('sends to Bark, on its own server too', async () => {
   const plugin = push({ answer: { code: 200 }, secrets: { barkKey: 'devkey' }, settings: { barkServer: 'https://bark.example.com/' } })
   await notify(plugin, 'bark')
   assert.equal(plugin.requests[0].url, 'https://bark.example.com/push')
-  assert.deepEqual(plugin.requests[0].body, { device_key: 'devkey', title: NOTICE.title, body: NOTICE.text, group: 'Kettu' })
+  assert.deepEqual(plugin.requests[0].body, { device_key: 'devkey', title: NOTICE.title, body: NOTICE.text, group: 'Yuyu Code' })
 })
 
 test('sends the whole answer of a routine, and cuts it where the service would refuse it', async () => {
@@ -41,7 +41,7 @@ test('sends the whole answer of a routine, and cuts it where the service would r
   const { content } = wecom.requests[0].body.markdown
   assert.equal(wecom.requests[0].url, 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=0123-abcd-4567')
   assert.ok(Buffer.byteLength(content) <= 4096, `${Buffer.byteLength(content)} bytes`)
-  assert.match(content, /请在 Kettu 里查看全文/)
+  assert.match(content, /请在鱼鱼 Code 里查看全文/)
   assert.ok(!content.includes('\uFFFD'))
 })
 
@@ -127,7 +127,7 @@ test('lists the services, and sends a test from the page', async () => {
   assert.deepEqual(rows.filter((row) => row.actions.length).map((row) => row.id), ['wecom'])
   const answer = await plugin.hook('view.action', { view: 'services', params: {}, locale: 'zh-CN', action: 'test', row: 'wecom' })
   assert.deepEqual(answer, { notice: '已发送' })
-  assert.match(plugin.requests[0].body.markdown.content, /Kettu 测试通知/)
+  assert.match(plugin.requests[0].body.markdown.content, /鱼鱼 Code 测试通知/)
   const missing = await plugin.hook('view.action', { view: 'services', params: {}, locale: 'en', action: 'test', row: 'bark' })
   assert.match(missing.error, /not set up/)
 })
@@ -146,4 +146,106 @@ test('says why a service refused a notice, and never shows a key', async () => {
   assert.equal(await why('webhook', page, { settings: { webhookUrl: 'https://example.com/hook' } }), 'Your own webhook answered 403')
   const wecom = { status: 200, body: { errcode: 93000, errmsg: 'invalid webhook url, hint: [1], from ip: 192.0.2.1' } }
   assert.equal(await why('wecom', wecom, { secrets: { wecomKey: '0123-abcd-4567' } }), 'WeCom refused it: invalid webhook url')
+})
+
+const KEYS = {
+  bark: { key: 'barkKey', url: 'barkServer', answer: { code: 200 } },
+  webhook: { key: 'webhookSecret', url: 'webhookUrl', answer: '' },
+}
+const withKey = (id, address, options = {}) => {
+  const { key, url, answer } = KEYS[id]
+  return push({ answer, secrets: { [key]: 'old-key-0123' }, settings: { [url]: address, webhookBearer: true }, ...options })
+}
+const services = async (plugin, id) => {
+  const { rows } = await plugin.hook('view.data', { view: 'services', params: {}, locale: 'en' })
+  const row = rows.find((each) => each.id === id)
+  return { badge: row.badges[0].text, actions: row.actions.map((each) => each.id) }
+}
+
+for (const [id, { key, url }] of Object.entries(KEYS)) {
+  test(`${id}: a key stays with the address it was first sent to`, async () => {
+    const plugin = withKey(id, 'https://old.example.com/x')
+    await notify(plugin, id)
+    // The same server, written another way or at another path.
+    plugin.setSetting(url, 'HTTPS://Old.Example.com:443/y')
+    await notify(plugin, id)
+    assert.equal(plugin.requests.length, 2)
+    assert.deepEqual(await services(plugin, id), { badge: 'Set up', actions: ['test'] })
+
+    for (const other of ['https://new.example.com/x', 'https://old.example.com:8443/x', 'http://old.example.com.lan/x']) {
+      plugin.setSetting(url, other)
+      await assert.rejects(plugin.hook('channel.notice', { channel: id, ...NOTICE }), /The address changed, so the old key was not sent/)
+      assert.deepEqual(await services(plugin, id), { badge: 'Address changed', actions: ['useKey', 'test'] })
+    }
+    assert.equal(plugin.requests.length, 2, 'nothing went to another address')
+
+    const answer = await plugin.hook('view.action', { view: 'services', params: {}, locale: 'en', action: 'useKey', row: id })
+    assert.deepEqual(answer, { notice: 'The key will now be sent to http://old.example.com.lan.' })
+    await notify(plugin, id)
+    assert.equal(plugin.requests.length, 3)
+  })
+
+  test(`${id}: a new key is for the address set now, also one saved while a notice is sent`, async () => {
+    const plugin = withKey(id, 'https://old.example.com')
+    await notify(plugin, id)
+    plugin.setSetting(url, 'https://new.example.com')
+    plugin.setSecret(key, 'new-key-4567')
+    await plugin.emit('settings.changed', { key, secret: true, value: null })
+    await notify(plugin, id)
+    assert.match(JSON.stringify([plugin.requests[1].body, plugin.requests[1].headers]), /new-key-4567/)
+
+    // Saved right after the record was read: the record still speaks of the old key, so nothing goes out.
+    const racing = withKey(id, 'https://old.example.com')
+    await notify(racing, id)
+    racing.setSetting(url, 'https://new.example.com')
+    const { get } = racing.storage
+    racing.storage.get = function (name) {
+      racing.storage.get = get
+      const known = get.call(this, name)
+      racing.setSecret(key, 'new-key-4567')
+      racing.storage.delete(name)
+      return known
+    }
+    await assert.rejects(racing.hook('channel.notice', { channel: id, ...NOTICE }), /The address changed/)
+    assert.equal(racing.requests.length, 1)
+  })
+
+  test(`${id}: a key never goes out over public http, and the local network is no public one`, async () => {
+    for (const host of ['push.example.com', '8.8.8.8', '010.0.0.1', '134744072', '0x8080808', '[2001:4860::1]', '172.32.0.1']) {
+      const plugin = withKey(id, `http://${host}/x`)
+      await assert.rejects(plugin.hook('channel.notice', { channel: id, ...NOTICE }), /Public http is not encrypted/, host)
+      const { error } = await plugin.hook('view.action', { view: 'services', params: {}, locale: 'en', action: 'useKey', row: id })
+      assert.match(error, /Public http is not encrypted/)
+      assert.equal(plugin.requests.length, 0)
+      assert.equal(plugin.storage.size, 0)
+    }
+    for (const host of ['localhost:8080', '127.0.0.1', '192.168.1.4:3000', '10.0.0.1', '100.64.0.1', '[::1]:80', '[fd00::1]', 'nas', 'nas.local']) {
+      const plugin = withKey(id, `http://${host}/x`)
+      await notify(plugin, id)
+      assert.equal(plugin.requests.length, 1, host)
+    }
+    for (const address of ['https://a.example.com\\@b.example.com/x', 'https://user@b.example.com/x', 'https://{{kind}}.example.com/x']) {
+      const plugin = withKey(id, address)
+      await assert.rejects(plugin.hook('channel.notice', { channel: id, ...NOTICE }), /does not look right/, address)
+      assert.equal(plugin.requests.length, 0)
+    }
+  })
+}
+
+test('webhook: without a secret, any address the user enters gets the notice', async () => {
+  const plugin = push({ settings: { webhookUrl: 'http://hooks.example.com/a' } })
+  await notify(plugin, 'webhook')
+  plugin.setSetting('webhookUrl', 'https://other.example.com/b')
+  await notify(plugin, 'webhook')
+  assert.deepEqual(plugin.requests.map((request) => request.url), ['http://hooks.example.com/a', 'https://other.example.com/b'])
+  assert.equal(plugin.storage.size, 0)
+})
+
+test('the words about a moved key follow the language', async () => {
+  const plugin = withKey('bark', 'https://old.example.com', { locale: 'zh-CN' })
+  await notify(plugin, 'bark')
+  plugin.setSetting('barkServer', 'https://new.example.com')
+  await assert.rejects(plugin.hook('channel.notice', { channel: 'bark', ...NOTICE }), /地址换了，没有发送原来的密钥/)
+  const { rows } = await plugin.hook('view.data', { view: 'services', params: {}, locale: 'zh-CN' })
+  assert.equal(rows.find((row) => row.id === 'bark').actions[0].label, '把密钥用于当前地址')
 })

@@ -14,8 +14,8 @@
  */
 
 const CUT = {
-  en: '\n\n(cut, open Kettu to read the rest)',
-  'zh-CN': '\n\n（内容过长，请在 Kettu 里查看全文）',
+  en: '\n\n(cut, open Yuyu Code to read the rest)',
+  'zh-CN': '\n\n（内容过长，请在鱼鱼 Code 里查看全文）',
 }
 
 /** @param {any} error */
@@ -24,6 +24,103 @@ const message = (error) => String(error?.message ?? error)
 const secret = async (key) => ((await kettu.call('settings.secret', key)) ?? '').trim()
 /** @param {string} key */
 const setting = async (key) => String((await kettu.call('settings.get', key)) ?? '').trim()
+
+/** The keys that go to an address the user enters, by service. @type {Record<string, { key: string, address: () => Promise<string> }>} */
+const OWN_ADDRESS = {
+  bark: {
+    key: 'barkKey',
+    address: async () => (await setting('barkServer')).replace(/\/+$/, '') || 'https://api.day.app',
+  },
+  webhook: { key: 'webhookSecret', address: () => setting('webhookUrl') },
+}
+
+/** Where the origin a key was first sent to is kept. @param {string} key */
+const sentTo = (key) => `sentTo:${key}`
+
+/** An address's origin, written one way, or null when its host is not plain to read. @param {string} url */
+function originOf(url) {
+  const match = /^(https?):\/\/([a-z0-9._-]+|\[[0-9a-f:.]+\])(:\d+)?(?:[/?#]|$)/i.exec(url)
+  if (!match) return null
+  const scheme = match[1].toLowerCase()
+  const port = match[3] === undefined || match[3] === (scheme === 'https' ? ':443' : ':80') ? '' : match[3]
+  return `${scheme}://${match[2].toLowerCase()}${port}`
+}
+
+/**
+ * Whether an origin is http to a host outside this computer and the private networks, going by its
+ * text alone: a script cannot ask DNS. A host the client's URL parser would read as another one,
+ * such as `010.0.0.1` or `134744072`, counts as public.
+ * @param {string} origin
+ */
+function isPublicHttp(origin) {
+  if (!origin.startsWith('http://')) return false
+  const host = origin.slice('http://'.length)
+  const v6 = /^\[([0-9a-f:.]+)\](?::\d*)?$/.exec(host)
+  if (v6) return !/^(?:[0:]*:0{0,3}1$|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/.test(v6[1])
+  const name = host.replace(/:\d*$/, '')
+  if (!/^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/.test(name)) return true
+  const labels = name.split('.')
+  if (/^(?:\d+|0x[0-9a-f]*)$/.test(labels[labels.length - 1])) {
+    if (labels.length !== 4 || !labels.every((label) => /^(?:0|[1-9]\d{0,2})$/.test(label))) return true
+    const [a, b] = labels.map(Number)
+    return !(
+      a === 127 ||
+      a === 10 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254) ||
+      (a === 100 && b >= 64 && b <= 127)
+    )
+  }
+  return labels.length > 1 && !/\.(?:local|lan|internal|home\.arpa|localhost)$/.test(name)
+}
+
+const isChinese = async () => (await kettu.call('app.locale')) === 'zh-CN'
+
+/** Why a key may not go to an address at all, or null. @param {string | null} origin @param {boolean} zh */
+function unsafe(origin, zh) {
+  if (!origin) return zh ? '设置里的地址看起来不对。' : 'The address in the settings does not look right.'
+  if (!isPublicHttp(origin)) return null
+  return zh
+    ? '公网 http 不加密，没有发送密钥，请改用 https。'
+    : 'Public http is not encrypted, so the key was not sent. Use https instead.'
+}
+
+/**
+ * The key of a service at an address the user enters, or '' when there is none. The first origin a
+ * key goes to is kept, and written before the request, so a changed address never gets the key of
+ * the one before it.
+ * @param {string} id
+ */
+async function keyFor(id) {
+  const { key: name, address } = OWN_ADDRESS[id]
+  // Before the key: saving a new one clears this record, so read the other way round, an old key
+  // could pass as one that was never sent.
+  const known = await kettu.call('storage.get', sentTo(name))
+  const key = await secret(name)
+  if (!key) return ''
+  const zh = await isChinese()
+  const origin = originOf(await address())
+  const problem = unsafe(origin, zh)
+  if (problem) throw new Error(problem)
+  if (known === null) await kettu.call('storage.set', sentTo(name), origin)
+  else if (known !== origin) {
+    throw new Error(
+      zh
+        ? '地址换了，没有发送原来的密钥。请重新填密钥，或在「推送服务」里点「把密钥用于当前地址」。'
+        : 'The address changed, so the old key was not sent. Enter it again, or use “Use the key for this address” under Services.',
+    )
+  }
+  return key
+}
+
+/** Whether a service's key was sent to another address than the one set now. @param {string} id */
+async function moved(id) {
+  const own = OWN_ADDRESS[id]
+  if (!own || !(await secret(own.key))) return false
+  const known = await kettu.call('storage.get', sentTo(own.key))
+  return known !== null && known !== originOf(await own.address())
+}
 
 /** @param {string} char */
 function bytesOf(char) {
@@ -142,16 +239,15 @@ const SERVICES = {
     ready: async () => (await secret('barkKey')) !== '',
     refused: coded('code', 200, 'message'),
     async request({ title, text }) {
-      const server = (await setting('barkServer')).replace(/\/+$/, '') || 'https://api.day.app'
       return {
-        url: `${server}/push`,
+        url: `${await OWN_ADDRESS.bark.address()}/push`,
         headers: JSON_TYPE,
         // Apple refuses a push of more than 4 KB in all.
         body: JSON.stringify({
-          device_key: await secret('barkKey'),
+          device_key: await keyFor('bark'),
           title: clip(title, 300),
           body: clip(text || title, 2500),
-          group: 'Kettu',
+          group: 'Yuyu Code',
         }),
       }
     },
@@ -235,7 +331,7 @@ const SERVICES = {
     name: { en: 'Your own webhook', 'zh-CN': '自定义 Webhook' },
     ready: async () => (await setting('webhookUrl')) !== '',
     async request(notice) {
-      const key = await secret('webhookSecret')
+      const key = await keyFor('webhook')
       const format = await setting('webhookFormat')
       const template = await setting('webhookBody')
       const values = { ...notice, secret: key }
@@ -264,9 +360,7 @@ const SERVICES = {
   },
 }
 
-async function cutNote() {
-  return (await kettu.call('app.locale')) === 'zh-CN' ? CUT['zh-CN'] : CUT.en
-}
+const cutNote = async () => ((await isChinese()) ? CUT['zh-CN'] : CUT.en)
 
 const wait = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(() => resolve(null), ms))
 
@@ -318,32 +412,52 @@ kettu.on('view.data', async ({ locale }) => {
   const rows = []
   for (const [id, service] of Object.entries(SERVICES)) {
     const ready = await service.ready()
+    const elsewhere = ready && (await moved(id))
     rows.push({
       id,
       title: zh ? service.name['zh-CN'] : service.name.en,
       icon: /** @type {const} */ ('bell'),
       badges: [
-        ready
-          ? { text: zh ? '已设置' : 'Set up', tone: /** @type {const} */ ('success') }
-          : { text: zh ? '未设置' : 'Not set up', tone: /** @type {const} */ ('neutral') },
+        elsewhere
+          ? { text: zh ? '地址换了' : 'Address changed', tone: /** @type {const} */ ('warning') }
+          : ready
+            ? { text: zh ? '已设置' : 'Set up', tone: /** @type {const} */ ('success') }
+            : { text: zh ? '未设置' : 'Not set up', tone: /** @type {const} */ ('neutral') },
       ],
-      actions: ready ? [{ id: 'test', label: zh ? '发送测试通知' : 'Send a test' }] : [],
+      actions: [
+        ...(elsewhere ? [{ id: 'useKey', label: zh ? '把密钥用于当前地址' : 'Use the key for this address' }] : []),
+        ...(ready ? [{ id: 'test', label: zh ? '发送测试通知' : 'Send a test' }] : []),
+      ],
     })
   }
   return { rows }
 })
 
 kettu.on('view.action', async ({ action, row, locale }) => {
-  if (action !== 'test' || !row) return { error: `No action ${action}` }
   const zh = locale === 'zh-CN'
+  if (action === 'useKey' && row && Object.hasOwn(OWN_ADDRESS, row)) {
+    const { key, address } = OWN_ADDRESS[row]
+    const origin = originOf(await address())
+    const problem = unsafe(origin, zh)
+    if (problem) return { error: problem }
+    await kettu.call('storage.set', sentTo(key), origin)
+    return { notice: zh ? `密钥以后会发给 ${origin}。` : `The key will now be sent to ${origin}.` }
+  }
+  if (action !== 'test' || !row) return { error: `No action ${action}` }
   try {
     await send(row, {
-      title: zh ? 'Kettu 测试通知' : 'Kettu test notice',
-      text: zh ? '看到这条，说明 Kettu 的通知能送到这里。' : 'If you read this, notices from Kettu reach you here.',
+      title: zh ? '鱼鱼 Code 测试通知' : 'Yuyu Code test notice',
+      text: zh ? '看到这条，说明鱼鱼 Code 的通知能送到这里。' : 'If you read this, notices from Yuyu Code reach you here.',
       kind: 'test',
     })
   } catch (error) {
     return { error: message(error) }
   }
   return { notice: zh ? '已发送' : 'Sent' }
+})
+
+// A new key is for the address set now. The script hears this only while it runs, so “Use the key
+// for this address” does the same by hand.
+kettu.on('settings.changed', async ({ key }) => {
+  if (Object.values(OWN_ADDRESS).some((own) => own.key === key)) await kettu.call('storage.delete', sentTo(key))
 })
