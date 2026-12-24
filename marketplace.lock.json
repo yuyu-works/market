@@ -440,29 +440,29 @@
     },
     "plugins/sync-s3": {
       "id": "pr3fkmf6w4",
-      "version": "1.0.3",
-      "files": "36c2252b9c079281cd7676e0165e2ee82ee2544c8c5ed4b56fe84e263f51070d",
+      "version": "1.0.2",
+      "files": "1b45345cc60c932929d87e148b0aee35dccde5edd55a47cbbe752af16792ffd4",
+      "updatedAt": "2026-12-17T15:48:05Z",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "sync-s3",
         "official": true,
-        "packageSha256": "dd5c2759808950e850f1239226ef8926970bff1c313896686c7e1c6197ef8c43",
-        "manifestSha256": "fd92d0c11a6dfe7f7a45f6af63aa3e272ff5e94921603a85fcd47e93f9462579"
-      },
-      "updatedAt": "2026-12-24T11:00:36Z"
+        "packageSha256": "00ddc838069a8f6b7692d6702399273eac3032b43c685769c210d072f03bcfa6",
+        "manifestSha256": "9e4c9708c6b01d7734973f736e60a8037612355cb643194c786555b7e1a53904"
+      }
     },
     "plugins/sync-webdav": {
       "id": "axnfzxyv6k",
-      "version": "1.0.3",
-      "files": "c9a033ccd208c60acc24ee7a21382e797d22912b05e9dfabfdd4cf1e998874a7",
+      "version": "1.0.2",
+      "files": "3afa9f818a3f4969914c8f5eb358e428a9cae886244b161106dd71b42ccb2b77",
+      "updatedAt": "2026-12-17T15:48:05Z",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "sync-webdav",
         "official": true,
-        "packageSha256": "b07bac188bf43810ee32ea2e0cd9fe7710c8790ddadb21ec754ea8ed88fe2461",
-        "manifestSha256": "e1a20cc1a993cfb2d73adf85619bb560ceee1d564a360ef9be0bfcf50f2a00dd"
-      },
-      "updatedAt": "2026-12-24T11:00:36Z"
+        "packageSha256": "4d60197cb85db2824023461c0aa6b63758316e732a0f65c5ba87113d597e1c97",
+        "manifestSha256": "cd77c23b196c9c9923692f213ac4904578f08f9c16296a2db5388cc61ea5f4b6"
+      }
     },
     "plugins/telegram-bot": {
       "id": "vyzfqb4qe5",

@@ -23,7 +23,7 @@
   "plugins/push": "1.0.0",
   "plugins/remote-desktop": "1.1.3",
   "plugins/sentry": "1.1.1",
-  "plugins/sync-s3": "1.0.1",
-  "plugins/sync-webdav": "1.0.1",
+  "plugins/sync-s3": "1.0.0",
+  "plugins/sync-webdav": "1.0.0",
   "plugins/telegram-bot": "1.2.0"
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sync-webdav",
-  "version": "1.0.3",
+  "version": "1.0.2",
   "description": "Zero-knowledge end-to-end encrypted Yuyu Code cloud sync storage backend for WebDAV services such as Jianguoyun, Nextcloud, Alist, and Synology NAS.",
   "author": {
     "name": "Kettu"
