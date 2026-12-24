@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "starter-pack",
+  "version": "1.0.0",
+  "name": "Starter Pack",
+  "description": "Minimal 1-character x 5-state Bot avatar pack template for creators.",
+  "locales": {
+    "zh-CN": {
+      "name": "入门示例包",
+      "description": "面向社区创作者的最小 1 角色 × 5 状态 Bot 头像包模板。"
+    }
+  },
+  "license": "MIT",
+  "avatars": [
+    {
+      "id": "buddy",
+      "name": {
+        "en": "Buddy",
+        "zh-CN": "小助手"
+      },
+      "mode": "tinted",
+      "defaultPalette": "indigo",
+      "states": {
+        "idle": "assets/buddy-idle.svg",
+        "working": "assets/buddy-working.svg",
+        "needs": "assets/buddy-needs.svg",
+        "paused": "assets/buddy-paused.svg",
+        "done": "assets/buddy-done.svg"
+      }
+    }
+  ]
+}

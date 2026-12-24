@@ -10,7 +10,7 @@ import path from 'node:path'
 const API = '/api/v1/marketplace'
 const LISTING_ID = /^[a-z2-7]{10}$/
 const CURSOR = /^[A-Za-z0-9+/=_-]{1,256}$/
-const KINDS = new Set(['skill', 'workflow', 'mcp-server', 'agent-plugin', 'theme'])
+const KINDS = new Set(['skill', 'workflow', 'mcp-server', 'agent-plugin', 'theme', 'avatar-pack'])
 const SORTS = new Set(['popular', 'recent', 'official'])
 const ICON_EXTENSIONS = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' }
 const MAX_QUERY = 200
@@ -54,6 +54,10 @@ export function createMarketHandler(dir, options = {}) {
     if (route === '/directory') {
       if (method !== 'GET') return notAllowed()
       return directory(url.searchParams)
+    }
+    if (route === '/featured') {
+      if (method !== 'GET') return notAllowed()
+      return answer(200, { items: [] })
     }
     if (route === '/listings/standings') {
       if (method !== 'POST') return notAllowed()
@@ -149,7 +153,9 @@ export function createMarketHandler(dir, options = {}) {
     const found = listings
       .filter(
         (listing) =>
-          (kind === '' || listing.kind === kind) &&
+          // Clients before 0.2.7 fail on a page with a kind they do not know, so avatar packs are
+          // only found by their kind.
+          (kind === '' ? listing.kind !== 'avatar-pack' : listing.kind === kind) &&
           (category === '' || listing.category === category) &&
           (publisher === '' || listing.handle === publisher) &&
           (tier === '' || listing.runtimeTier === Number(tier)) &&
@@ -158,7 +164,11 @@ export function createMarketHandler(dir, options = {}) {
       .sort(ORDERS[sort])
     const items = found.slice(offset, offset + pageSize)
     const end = offset + items.length
-    return answer(200, { items, next: end < found.length ? `${end}-${scope}` : null })
+    return answer(200, {
+      items,
+      next: end < found.length ? `${end}-${scope}` : null,
+      ...(kind === 'avatar-pack' ? { total: found.length } : {}),
+    })
   }
 
   function standingsOf(sent) {

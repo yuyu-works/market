@@ -1,6 +1,6 @@
 # The Marketplace data package
 
-`scripts/pack.mjs` packs this repository's sandboxed plugins, skills, workflows and themes into a read-only data package, from which the account service answers Yuyu Code's Marketplace requests. This document describes the package's format and every endpoint the service has to implement. `scripts/lib/market-handler.mjs` is the reference implementation, and `scripts/check-server.mjs` checks a running service with the client's own code, see "Check an implementation".
+`scripts/pack.mjs` packs this repository's sandboxed plugins, skills, workflows, themes and Bot avatar packs into a read-only data package, from which the account service answers Yuyu Code's Marketplace requests. This document describes the package's format and every endpoint the service has to implement. `scripts/lib/market-handler.mjs` is the reference implementation, and `scripts/check-server.mjs` checks a running service with the client's own code, see "Check an implementation".
 
 ## Make a package
 
@@ -16,11 +16,11 @@ node scripts/pack.mjs --lock    # updates marketplace.lock.json after items chan
 
 `--out <folder>` replaces `dist/`. The script does this, in order:
 
-1. Copies the files git tracks, or would track, to a temporary folder, and stops on a symbolic link. It does not pack while `plugins/`, `skills/`, `workflows/`, `themes/`, `community/`, `locales/`, `scripts/` or the lock file have uncommitted changes. `--allow-dirty` skips that check and records `dirty: true` in the manifest; such a package cannot be made again from a commit and should not go live.
-2. Finds the items. `plugins/<name>/` with a `plugin.json` is a sandboxed plugin (`agent-plugin`); one with a `native-plugin.json` is a native plugin and is not packed. `skills/<name>/` with a `SKILL.md` is a skill (`skill`). `workflows/<name>/` with a `workflow.yaml` is a workflow (`workflow`). `themes/themes/<name>.json` is a theme (`theme`), put in a folder of its own as `theme.json`, which is the package the client makes when it publishes a theme; `themes/packages/<name>/` is a theme package as it is. `community/<kind>/<name>/` is a community item, with a `LICENSE` and a `SOURCE.md`. `SOURCE.md` is not packed; the author, license and source in it go in the listing, see "Community items" in the README. Plugins, skills and workflows keep their own `LICENSE` or get a copy of the one in the folder above. A theme package may only hold `theme.json`, `theme.css` and `assets/`, so themes get none.
+1. Copies the files git tracks, or would track, to a temporary folder, and stops on a symbolic link. It does not pack while `plugins/`, `skills/`, `workflows/`, `themes/`, `avatar-packs/`, `community/`, `locales/`, `scripts/` or the lock file have uncommitted changes. `--allow-dirty` skips that check and records `dirty: true` in the manifest; such a package cannot be made again from a commit and should not go live.
+2. Finds the items. `plugins/<name>/` with a `plugin.json` is a sandboxed plugin (`agent-plugin`); one with a `native-plugin.json` is a native plugin and is not packed. `skills/<name>/` with a `SKILL.md` is a skill (`skill`). `workflows/<name>/` with a `workflow.yaml` is a workflow (`workflow`). `themes/themes/<name>.json` is a theme (`theme`), put in a folder of its own as `theme.json`, which is the package the client makes when it publishes a theme; `themes/packages/<name>/` is a theme package as it is. `avatar-packs/packs/<name>/` with an `avatars.json` is a Bot avatar pack (`avatar-pack`); nothing else under `avatar-packs/` is packed. `community/<kind>/<name>/` is a community item, with a `LICENSE` and a `SOURCE.md`. `SOURCE.md` is not packed; the author, license and source in it go in the listing, see "Community items" in the README. Plugins, skills, workflows and avatar packs keep their own `LICENSE` or get a copy of the one in `plugins/`, `skills/`, `workflows/` or `avatar-packs/`. A theme package may only hold `theme.json`, `theme.css` and `assets/`, so themes get none.
 3. Checks each item with the client's publish check (`checkFolder` in `src/agent-host/marketplace/publish-check.ts`). The app version is the one in the client's `package.json`, against which a plugin's `extensions["sh.kettu"].kettu` range is checked; `--app-version <version>` packs for another.
 4. Compares the items with `marketplace.lock.json`, see "The lock file".
-5. Writes the package, then reads it back with the client's API client (`src/main/market-api.ts`) through the reference implementation. Every listing has to parse to exactly what was written. Every filter of the directory is paged to the end. Every file's size and SHA-256 have to match. Plugins are read with the plugin reader, skills with `skillInfo`, workflows with the workflow parser and themes with the theme validator, and icons have to show. The agent host's Marketplace service (`src/agent-host/marketplace/community.ts`) also goes through the directory, the workflow catalog and every listing, signed out and through the read-only calls of `src/main/yuyu/market.ts`, and downloads and installs every plugin, skill and workflow. Skills go into a temporary folder with the client's `MarketSkillsService` and are removed after the check; the user's own skills are not touched.
+5. Writes the package, then reads it back with the client's API client (`src/main/market-api.ts`) through the reference implementation. Every listing has to parse to exactly what was written. Every filter of the directory is paged to the end. Every file's size and SHA-256 have to match. Plugins are read with the plugin reader, skills with `skillInfo`, workflows with the workflow parser, themes with the theme validator and avatar packs with the avatar pack validator, and icons and the previews of avatar packs have to show. The agent host's Marketplace service (`src/agent-host/marketplace/community.ts`) also goes through the directory, the workflow catalog and every listing, signed out and through the read-only calls of `src/main/yuyu/market.ts`, and downloads and installs every plugin, skill, workflow and avatar pack. Skills and avatar packs go into a temporary folder, with the client's `MarketSkillsService` and `AvatarPackStore`, and are removed after the check; the user's own are not touched.
 6. Packs `marketplace.tar` (POSIX ustar, not compressed) and writes its SHA-256.
 
 Any problem stops the script with exit code 1 and one line for each, naming the item, the file and the reason (the client's own words for the publish check).
@@ -63,7 +63,7 @@ What is not packed:
 - A listing id never changes once written: it is how the client knows what it installed. The id of a new item comes from its path: the first 50 bits of `sha256("yuyu-works/market:<path>")`, five bits a character from `abcdefghijklmnopqrstuvwxyz234567`. If an id in `listings` or `retired` is the same, `#1`, `#2` and so on is added to the path. Every computer gets the same id.
 - `files` is the SHA-256 of the version's list of files, `{"files":[...]}`, serialized with a line end. The client looks at the version number for updates. File bytes are immutable. The signed review may change even when the file list stays the same.
 - A normal pack only takes what `listings` has. After adding, removing or bringing back an item, or changing its files or version, run `--lock` first. Both modes check that no path or id is in both groups.
-- A new item takes the version its `plugin.json` or theme file says. Skills, workflows and themes that say none start at `1.0.0` and get the next patch version when their files change. An item that says its version has to raise it first when its files change (see "Versions" in the README), or `--lock` stops. New items, and those whose version changed, get the time `--lock` ran as `updatedAt` (UTC, to the second).
+- A new item takes the version its `plugin.json`, `avatars.json` or theme file says. Skills, workflows and themes that say none start at `1.0.0` and get the next patch version when their files change. An item that says its version has to raise it first when its files change (see "Versions" in the README), or `--lock` stops. New items, and those whose version changed, get the time `--lock` ran as `updatedAt` (UTC, to the second).
 - Removing an item or adding it to `HELD` and running `--lock` moves its entry to `retired`, and no listing or version file is written for it. When the same path comes back, `--lock` moves the entry back with the same id. With the same files it keeps its version and time; with other files it goes on from the highest version it had. A version cannot go down, and files cannot change under the same version. A path stays with its item: give a new item a new one.
 - Put the lock file in the same pull request as the items. `YUYU_CODE_DIR=<client folder> node --test scripts/pack.test.mjs` tests removing and bringing back, in a temporary folder.
 
@@ -161,9 +161,9 @@ The service takes two kinds of item. Official: its path is not under `community/
 | `handle` | string | Publisher. Ours is `yuyu-works`; a community item has the `handle` in its `SOURCE.md`, never an official name such as `yuyu-works` or `kettu-labs` |
 | `slug` | string | Made from the name (the client's `toHandle`), unique in the package |
 | `name` | string | Name shown, in English, at most 80 characters |
-| `kind` | string | `agent-plugin`, `skill`, `workflow` or `theme` |
+| `kind` | string | `agent-plugin`, `skill`, `workflow`, `theme` or `avatar-pack` |
 | `description` | string | One line, at most 120 characters; a longer one ends at its first sentence or a word |
-| `about` | string, optional | Plugins, skills and themes: the full description when it does not fit one line. Workflows: `README.md`. At most 4000 characters |
+| `about` | string, optional | Plugins, skills and themes: the full description when it does not fit one line. Workflows: `README.md`. Avatar packs: `README.md` without its title and Markdown marks. At most 4000 characters |
 | `category` | string, optional | A plugin's category: `bots`, `notifications`, `development` or `productivity` today |
 | `tags` | string[], optional | A plugin's `extensions["sh.kettu"].tags` |
 | `locales` | object, optional | `{title, description, about}` by language (`en`, `zh-CN` and so on), under the same rules; what is missing is left out |
@@ -174,17 +174,50 @@ The service takes two kinds of item. Official: its path is not under `community/
 | `versions` | string[] | Versions that can be downloaded; a package only has the current one |
 | `icon` | object or null | Plugins only: `{"url": "/api/v1/marketplace/icons/<sha256>.png", "sha256": "...", "type": "image/png"}` |
 | `theme` | object, optional | Themes only: `{modes, preview, parts, contrast, css}`, from which the theme card is drawn without downloading the package |
-| `adds` | `{label, items}[]`, optional | What installing it adds. Skills: `skills`, with the name in `SKILL.md`. Workflows: `steps`, `waits`, `servers`, `skills`. Plugins: `skills`, `servers`, `commands`, `roles`, `workflows`, `themes`, `templates`, and `script` (the permissions its script asks for) when there is one |
+| `avatarPack` | object, optional | Avatar packs only, see "Avatar packs" |
+| `adds` | `{label, items}[]`, optional | What installing it adds. Skills: `skills`, with the name in `SKILL.md`. Avatar packs: `avatars`, with their names. Workflows: `steps`, `waits`, `servers`, `skills`. Plugins: `skills`, `servers`, `commands`, `roles`, `workflows`, `themes`, `templates`, and `script` (the permissions its script asks for) when there is one |
 | `installs` | integer | 0 in the package; the service may put its own count here (see "Counting") |
 | `updatedAt` | string | ISO 8601 UTC, from the lock file |
 
 The English name and description of skills and themes are read by the client's publish check. The Chinese ones come from `locales/zh-CN.json`, by the item's path, and go in the listing's `locales`; that file is not part of what is downloaded, so changing it changes no version. Delete an item's translation with the item. Workflows have their translations in their own `locales`.
 
-A plugin's title and one-line description come from its `plugin.json` in every language. Its entry in `locales/zh-CN.json` has only `about`, the longer Chinese text of its page, which is added to the plugin's own `zh-CN`. The pack stops when a plugin has a long English text and no Chinese one.
+A plugin's title and one-line description come from its `plugin.json` in every language. Its entry in `locales/zh-CN.json` has only `about`, the longer Chinese text of its page, which is added to the plugin's own `zh-CN`. The pack stops when a plugin has a long English text and no Chinese one. Avatar packs work the same way, with `avatars.json`.
 
 The pack makes the one-line `description` itself, from the whole text: up to 120 characters stay as they are, and a longer text gives its first sentence, or is cut at a word, with the whole in `about`. The client's publish check cuts new lines at 50 characters since Yuyu Code 0.2.7; the pack does not follow it, because that would rewrite the listings already published.
 
-The client ignores fields it does not know. A package with skills is still format 1, so check that the service takes the kind `skill` before loading one. A skill's `icon` is `null`, and it has no `runtimeTier`.
+The client ignores fields it does not know. A package with skills or avatar packs is still format 1, so check that the service takes the kinds `skill` and `avatar-pack` before loading one. Neither has an `icon` (it is `null`) or a `runtimeTier`.
+
+### Avatar packs
+
+An avatar pack is `avatars.json`, a README, a `LICENSE` and images under `assets/`, with the rules of [avatar-packs/SPEC.md](../avatar-packs/SPEC.md): SVG, PNG or WebP only, no scripts, no links out, at most 150 files and 5 MiB. The client checks them again before it installs one, and so should a service that takes packs from users. `avatarPack` is what its card shows before that:
+
+```json
+{
+  "count": 12,
+  "states": ["idle", "working", "needs", "paused", "done"],
+  "modes": ["tinted"],
+  "sample": [
+    {
+      "id": "fox",
+      "name": "Fox",
+      "mode": "tinted",
+      "palette": "fox",
+      "states": {
+        "idle": {
+          "url": "/api/v1/marketplace/listings/<id>/versions/<version>/files/assets/fox-idle.svg",
+          "type": "image/svg+xml",
+          "sha256": "..."
+        }
+      }
+    }
+  ]
+}
+```
+
+- `count` is the number of avatars. `states` and `modes` are those any avatar has, in the order the specification lists them.
+- `sample` has the first four avatars with every state they have. `palette` is the avatar's `defaultPalette` and left out without one.
+- `url` is the image's own file endpoint in this version. The client fetches it before the pack is installed and compares its SHA-256.
+- CC BY asks to name the author, the source and the license wherever the work is shown. The pack stops when `about` leaves one of them out in any language, going by the pack's `LICENSE`.
 
 ## Endpoints
 
@@ -194,7 +227,7 @@ Rules for all of them:
 
 - JSON answers have `content-type: application/json; charset=utf-8`. Every error is `{"error": "<code>", "message": "<text for people>"}`: the client decides by `error` and may show `message` to the user. It takes a 404 without `error` as `not_found`.
 - **Never redirect.** The client sends every request with `redirect: 'error'`, so any 3xx, also one that adds a slash or goes from http to https, reads as "cannot connect".
-- The public endpoints (directory, listing, standings, version, file, icon) need no sign-in. A signed-in client also sends `Authorization: Bearer <token>`; public endpoints ignore it and must not answer 401 when it has expired.
+- The public endpoints (directory, featured, listing, standings, version, file, icon) need no sign-in. A signed-in client also sends `Authorization: Bearer <token>`; public endpoints ignore it and must not answer 401 when it has expired.
 - Only counting and reporting need a sign-in. Without a valid token they answer 401 `{"error":"unauthorized"}`.
 - An unknown path answers 404 `not_found`; a known path with the wrong method answers 405 `{"error":"method_not_allowed"}`.
 - The package is read-only. Publishing (`/publisher`, `/mine`, uploading a version, changing or deleting a listing) is not part of what this document describes.
@@ -206,7 +239,7 @@ Every query parameter is optional, and an empty string counts as not given:
 | Parameter | Values | If invalid |
 | --- | --- | --- |
 | `q` | Search text, at most 200 characters after trimming | 400 `invalid` |
-| `kind` | `skill`, `workflow`, `mcp-server`, `agent-plugin`, `theme` | 400 `invalid` |
+| `kind` | `skill`, `workflow`, `mcp-server`, `agent-plugin`, `theme`, `avatar-pack` | 400 `invalid` |
 | `category` | At most 64 characters | 400 `invalid` |
 | `publisher` | At most 64 characters | 400 `invalid` |
 | `sort` | `popular` (default), `recent`, `official` | 400 `invalid` |
@@ -215,10 +248,10 @@ Every query parameter is optional, and an empty string counts as not given:
 
 Filters; a listing has to pass every one given:
 
-- `kind`: the same as `listing.kind`. `mcp-server` is valid, but no item is one today, so it finds nothing.
+- `kind`: the same as `listing.kind`. `mcp-server` is valid, but no item is one today, so it finds nothing. Without `kind`, avatar packs are left out: Yuyu Code before 0.2.7 does not know them and fails to read a whole page that has one.
 - `category`: exactly `listing.category`, with case. A listing without a category does not match.
 - `publisher`: the same as `listing.handle` once lowercased.
-- `runtimeTier`: the same number as `listing.runtimeTier`. A listing without it (skills, workflows, themes) does not match.
+- `runtimeTier`: the same number as `listing.runtimeTier`. A listing without it (skills, workflows, themes, avatar packs) does not match.
 - `q`: trimmed and lowercased, it matches as one piece of text found anywhere in any of these, lowercased too: `name`, `description`, `handle`, `slug`, each of `tags`, and each language's `title` and `description`. It is not split into words.
 
 #### Sorting
@@ -233,10 +266,14 @@ Each order is complete, so the result is always the same:
 #### Pages
 
 - A page has 24 items. Any fixed number from 1 to 100 works: the client only looks at `next`.
-- The answer is `{"items": [listing, ...], "next": "<cursor>"}`, with `next` `null` on the last page. With no result, `items` is `[]` and `next` is `null`.
+- The answer is `{"items": [listing, ...], "next": "<cursor>"}`, with `next` `null` on the last page. With no result, `items` is `[]` and `next` is `null`. With `kind=avatar-pack` it also has `total`, the number of listings found on all pages.
 - A cursor means nothing to the client. It may only have `[A-Za-z0-9+/=_-]` and 1 to 256 characters, which the client checks. The reference implementation uses `<offset>-<12 hexadecimal digits>`: the first 12 of `sha256(<source commit> + "\0" + <query>)`, where the query is `q` (trimmed, lowercased), `kind`, `category`, `publisher` (lowercased), `sort` (`popular` when not given) and `runtimeTier`, joined by `\0`.
 - A cursor has to belong to the request's other parameters and the package that is loaded. If it does not, or cannot be read, the answer is 400 `{"error":"invalid_cursor"}`. The client then keeps what it already shows, and reads from the first page again when the user refreshes.
 - The client drops an id it has seen when it joins pages. Reading the workflow catalog, it reports an error when a `next` repeats.
+
+### GET /featured
+
+200 `{"items": []}`: nobody picks listings yet. The client asks for it whenever the Marketplace opens.
 
 ### GET /listings/{id}
 

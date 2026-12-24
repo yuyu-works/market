@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Packs the read-only Marketplace data package the account service serves to Yuyu Code: the sandbox
-// plugins, skills, workflows and themes in this repository, checked with the client's own publish
-// rules, as the answers of every Marketplace endpoint. docs/data-package.md describes the package
-// and the endpoints.
+// plugins, skills, workflows, themes and Bot avatar packs in this repository, checked with the
+// client's own publish rules, as the answers of every Marketplace endpoint. docs/data-package.md
+// describes the package and the endpoints.
 //
 //   node scripts/pack.mjs [--client <yuyu-code checkout>] [--out <folder>] [--app-version <v>]
 //   node scripts/pack.mjs --lock [--client <yuyu-code checkout>]
@@ -13,9 +13,10 @@
 // <out>/marketplace.tar and <out>/marketplace.tar.sha256; <out> defaults to dist/.
 //
 // marketplace.lock.json holds each listing's id, version, files and date. A pack only packs what
-// the lock says; --lock records changes in it: a new item gets an id, a changed skill or workflow the next
-// patch version, and a changed plugin or theme must have raised its own version first. A removed
-// or held listing keeps its id and last version in the lock, even across repeated removals.
+// the lock says; --lock records changes in it: a new item gets an id, a changed skill or workflow
+// the next patch version, and a changed plugin, theme or avatar pack must have raised its own
+// version first. A removed or held listing keeps its id and last version in the lock, even across
+// repeated removals.
 
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -49,9 +50,13 @@ const FORMAT_VERSION = 1
 const REPOSITORY = 'yuyu-works/market'
 const PUBLISHER = 'yuyu-works'
 const LOCK_FILE = 'marketplace.lock.json'
-const SOURCES = ['plugins', 'skills', 'workflows', 'themes', 'community', 'locales']
-const ICON_BASE = '/api/v1/marketplace/icons'
+const SOURCES = ['plugins', 'skills', 'workflows', 'themes', 'avatar-packs', 'community', 'locales']
+const API = '/api/v1/marketplace'
+const ICON_BASE = `${API}/icons`
 const ICON_EXTENSIONS = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' }
+/** The kinds with names and lines of their own in each language, and the file that has them. */
+const MANIFESTS = { 'agent-plugin': 'plugin.json', 'avatar-pack': 'avatars.json' }
+const AVATAR_SAMPLES = 4
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 
 /** Items that pass the checks but stay out of the package, with why. */
@@ -108,6 +113,7 @@ const [
   marketPublish,
   themes,
   themePackage,
+  avatarPacks,
   pluginIcons,
   pluginPackage,
   workflowFormat,
@@ -120,6 +126,7 @@ const [
   client.load('src/shared/market-publish.ts'),
   client.load('src/shared/themes.ts'),
   client.load('src/shared/theme-package.ts'),
+  client.load('src/shared/avatar-packs.ts'),
   client.load('src/agent-host/plugins/icon.ts'),
   client.load('src/agent-host/plugins/package.ts'),
   client.load('src/agent-host/workflow/format.ts'),
@@ -157,24 +164,27 @@ process.on('exit', () => rmSync(stage, { recursive: true, force: true }))
 stageSources(stage)
 stop()
 const { items, skipped } = findItems(stage)
-// SKILL.md and theme.json have no listing translation fields, and a plugin's manifest has none for
-// its long text. Keep these translations outside the installed files, keyed by the same stable
-// paths as the lock, so that adding one is no new version.
+// SKILL.md and theme.json have no listing translation fields, and the manifest of a plugin or an
+// avatar pack has none for its long text. Keep these translations outside the installed files,
+// keyed by the same stable paths as the lock, so that adding one is no new version.
 const translations = path.join(stage, 'locales', 'zh-CN.json')
 const chinese = existsSync(translations) ? JSON.parse(readFileSync(translations, 'utf8')) : {}
 for (const [key, entry] of Object.entries(chinese)) {
   const item = items.find((candidate) => candidate.key === key)
-  if (!item || !['agent-plugin', 'skill', 'theme'].includes(item.kind)) {
-    fail(key, 'no matching item for its Chinese translation: a plugin, skill or theme')
+  if (!item || !['agent-plugin', 'skill', 'theme', 'avatar-pack'].includes(item.kind)) {
+    fail(key, 'no matching item for its Chinese translation: a plugin, skill, theme or avatar pack')
     continue
   }
-  if (item.kind === 'agent-plugin') {
+  if (MANIFESTS[item.kind]) {
     if (
       Object.keys(entry ?? {}).join() !== 'about' ||
       !textOf(entry.about) ||
       entry.about.length > marketPublish.LISTING_ABOUT_CHARS
     ) {
-      fail(key, 'expected only a Chinese about within the listing limits; its title and description are in plugin.json')
+      fail(
+        key,
+        `expected only a Chinese about within the listing limits; its title and description are in ${MANIFESTS[item.kind]}`,
+      )
     }
     continue
   }
@@ -298,8 +308,8 @@ function isLink(file) {
 }
 
 /**
- * Only theme files need repackaging as theme.json. Plugins, workflows and skills carry
- * their own LICENSE or inherit the one in their parent directory.
+ * Only theme files need repackaging as theme.json. Plugins, workflows, skills and avatar packs
+ * carry their own LICENSE or inherit the one in the directory they come from.
  */
 function findItems(root) {
   const items = []
@@ -348,6 +358,17 @@ function findItems(root) {
   for (const name of folders(themePackages)) {
     const dir = path.join(themePackages, name)
     if (existsSync(path.join(dir, 'theme.json'))) items.push({ key: `themes/packages/${name}`, kind: 'theme', dir })
+  }
+  const avatars = path.join(root, 'avatar-packs')
+  for (const name of folders(path.join(avatars, 'packs'))) {
+    const dir = path.join(avatars, 'packs', name)
+    if (existsSync(path.join(dir, 'avatars.json'))) {
+      items.push({
+        key: `avatar-packs/packs/${name}`,
+        kind: 'avatar-pack',
+        dir: withLicense(dir, path.join(avatars, 'LICENSE')),
+      })
+    }
   }
   // Items other people wrote, each with its own LICENSE and a SOURCE.md that names who and where.
   const community = path.join(root, 'community')
@@ -450,7 +471,8 @@ async function checkItem(item) {
     about: text.about,
     category: check.category,
     tags: check.tags,
-    locales: localesOf(withChinese(check.locales, chinese[item.key])),
+    // Since 0.2.9 the check leaves a plugin's longer texts out of its own locales.
+    locales: localesOf(withChinese(check.plugin?.locales ?? check.locales, chinese[item.key])),
     runtimeTier: check.kind === 'agent-plugin' ? runtimeTier(check.plugin) : undefined,
     authored: check.version,
     adds: check.adds,
@@ -487,6 +509,19 @@ async function checkItem(item) {
       console.warn(`${item.key}: no icon in the listing, so it shows the puzzle glyph: ${check.icon?.note}`)
     }
   }
+  if (check.kind === 'avatar-pack') {
+    const read = avatarPacks.validateAvatarPackFiles(
+      check.files.map(({ path: file, data }) => ({ path: file, bytes: new Uint8Array(data) })),
+    )
+    if (!read.ok) {
+      fail(item.key, `the avatar pack validator refuses it: ${JSON.stringify(read.problems)}`)
+      return null
+    }
+    entry.avatars = read
+    // Before 0.2.9 the check gives no locales for an avatar pack.
+    entry.locales = localesOf(withChinese(read.manifest.locales, chinese[item.key]))
+    checkCredit(entry, check.files.find((file) => file.path === 'LICENSE').data.toString('utf8'))
+  }
   let needsTranslation = check.kind === 'skill'
   if (check.kind === 'theme') {
     const read = themePackage.validateThemePackage(check.files.map(({ path: file, data }) => ({ path: file, data })))
@@ -501,7 +536,7 @@ async function checkItem(item) {
     fail(item.key, 'missing translation in locales/zh-CN.json')
   }
   if (
-    check.kind === 'agent-plugin' &&
+    MANIFESTS[check.kind] &&
     (entry.about || entry.locales?.en?.about) &&
     !entry.locales?.['zh-CN']?.about
   ) {
@@ -536,12 +571,71 @@ function describe(full) {
 
 /** The listing's one line and the rest. The check keeps the whole text as `about` when it cut it. */
 function listingText(check) {
+  if (check.kind === 'avatar-pack') {
+    // Its README says who made the artwork, and under what license.
+    const readme = check.files.find((file) => file.path === 'README.md')
+    return {
+      description: describe(check.about ?? check.description ?? '').description,
+      about: readme ? plainText(readme.data.toString('utf8')) : null,
+    }
+  }
   if (check.kind !== 'workflow') return describe(check.about ?? check.description ?? '')
   // A workflow's about is its README instead, so its whole description is only in its file.
   const source = check.files.find((file) => file.path === 'workflow.yaml').data.toString('utf8')
   const { workflow } = workflowFormat.parseWorkflow(source)
   const { description, about } = describe(workflow.description)
   return { description, about: check.about ?? about }
+}
+
+/** A README without its title and Markdown marks: the client shows a listing's text as it is. */
+function plainText(markdown) {
+  return markdown
+    .replace(/^# .*\n/, '')
+    .replace(/\[([^\]]+)\]\((https:[^)\s]+)\)/g, '$1 ($2)')
+    .replace(/\*\*|`/g, '')
+    .trim()
+}
+
+/**
+ * CC BY asks for the author, the source and the license wherever the work is shown, so each
+ * language's text has to name what the pack's LICENSE does.
+ */
+function checkCredit({ key, avatars, about, locales }, notice) {
+  const { license } = avatars.manifest
+  if (!license?.startsWith('CC-BY')) return
+  const credit = [
+    /^".+" by (.+?) \(https:/m.exec(notice)?.[1],
+    /^Source: (https:\S+)$/m.exec(notice)?.[1],
+    /^https:\/\/creativecommons\.org\/licenses\/\S+$/m.exec(notice)?.[0],
+  ]
+  if (credit.includes(undefined)) return fail(key, `its LICENSE names no author, source and ${license} address`)
+  const texts = Object.entries(locales ?? {}).map(([lang, entry]) => [lang, entry.about])
+  for (const [lang, text] of [['en', about], ...texts]) {
+    const missing = credit.filter((part) => !text?.includes(part)).join(', ')
+    if (missing) fail(key, `its ${lang} about leaves out what ${license} asks to name: ${missing}`)
+  }
+}
+
+/** What an avatar pack's card shows: its counts and its first avatars, with where each image is. */
+function avatarSummary({ avatars, files }, base) {
+  const { manifest, states, modes, mimeByPath } = avatars
+  const image = (file) => ({
+    url: `${base}/${file}`,
+    type: mimeByPath[file],
+    sha256: files.find((item) => item.path === file).sha256,
+  })
+  return {
+    count: manifest.avatars.length,
+    states,
+    modes,
+    sample: manifest.avatars.slice(0, AVATAR_SAMPLES).map((avatar) => ({
+      id: avatar.id,
+      name: avatar.name,
+      mode: avatar.mode,
+      ...(avatar.defaultPalette ? { palette: avatar.defaultPalette } : {}),
+      states: Object.fromEntries(Object.entries(avatar.states).map(([state, file]) => [state, image(file)])),
+    })),
+  }
 }
 
 /** Listing locales: a title, one line of description, and the rest. */
@@ -641,7 +735,7 @@ function reconcile(entries, lock) {
   for (const entry of [...entries].sort((a, b) => (a.key < b.key ? -1 : 1))) {
     const locked = history[entry.key]
     const plugin = entry.plugin ? { plugin: entry.plugin } : {}
-    const where = entry.kind === 'agent-plugin' ? 'plugin.json' : 'the theme file'
+    const where = MANIFESTS[entry.kind] ?? 'the theme file'
     if (entry.authored !== null && !validVersion(entry.authored)) {
       fail(entry.key, `cannot compare version ${entry.authored} in ${where}`)
       continue
@@ -768,6 +862,7 @@ function writePackage(dir, entries, lock, skipped) {
       versions: [version],
       icon: entry.icon,
       ...(entry.theme ? { theme: entry.theme } : {}),
+      ...(entry.avatars ? { avatarPack: avatarSummary(entry, `${API}/listings/${id}/versions/${version}/files`) } : {}),
       ...(entry.adds.length > 0 ? { adds: entry.adds } : {}),
       installs: 0,
       updatedAt,
