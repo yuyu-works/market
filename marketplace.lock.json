@@ -123,6 +123,12 @@
       "files": "bb3715c5ef7d6853d41f9a7cfa81d232542715c62e308fb9cfb30db19a88b727",
       "updatedAt": "2026-12-17T15:48:05Z"
     },
+    "community/themes/claude-desktop": {
+      "id": "24p4yhqbcp",
+      "version": "1.5.7",
+      "files": "da414c57ea38b7ad1553f033c9924efd57e68bf042aedbcd9f5a571dbf433ad0",
+      "updatedAt": "2026-12-24T12:36:52Z"
+    },
     "community/themes/claude-warm": {
       "id": "c2pq5ptj4q",
       "version": "1.0.0",
