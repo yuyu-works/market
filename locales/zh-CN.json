@@ -63,6 +63,10 @@
     "title": "Claude Warm（非官方）",
     "description": "受 Claude 启发的暖象牙与炭黑配色，赤陶色强调，界面紧凑。非官方主题，与 Anthropic 无关。"
   },
+  "community/themes/claude-desktop": {
+    "title": "Claude Desktop（非官方）",
+    "description": "受 Claude Desktop 启发的浅色和深色主题，紧凑的项目树、赤陶色强调和衬线正文。非官方主题，与 Anthropic 无关。"
+  },
   "community/themes/atelier": {
     "title": "工坊",
     "description": "纯黑机身与釉瓷白两套仪器质感，边缘光带、点阵停止键和柔和提示音，可换衬线正文。"

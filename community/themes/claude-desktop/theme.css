@@ -1,0 +1,625 @@
+/* Claude Desktop: the serif face for the sidebar brand and prose, sans for UI. */
+html:root[data-installed-theme] {
+  --greeting-face: "Source Serif 4 Variable", "Platform Chinese", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  /* Conversation prose and Markdown headings: serif Latin, sans Chinese. */
+  --theme-prose-face: "Source Serif 4 Variable", "Source Serif 4", "Platform Chinese", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  /* The serif face is auto-scaled by 1.1 in the app; keep Claude's 14px prose. */
+  --prose-scale: 1;
+  --claude-feedback: 100ms;
+  --claude-reveal: 180ms;
+}
+html:root[data-installed-theme][data-reduce-motion="always"] {
+  --claude-feedback: 0ms;
+  --claude-reveal: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root[data-installed-theme] {
+    --claude-feedback: 0ms;
+    --claude-reveal: 0ms;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* New conversation: Claude's quiet top-left greeting above a bottom-  */
+/* anchored composer, echoing the reference studio home.               */
+/* ------------------------------------------------------------------ */
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) {
+  width: min(720px, calc(100% - 48px));
+  min-height: 100%;
+  padding: 28px 0 20px;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+html:root[data-installed-theme] .ui-as-start__title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-primary);
+  text-align: left;
+  text-wrap: initial;
+}
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .ui-as-start__title {
+  /* The greeting stays at the top and the composer group at the bottom. */
+  margin-bottom: auto;
+  padding-bottom: 20px;
+}
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .ui-as-start__composer {
+  width: 100%;
+  max-width: none;
+  margin-top: 0;
+}
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .ui-as-start__composer > .ui-ccc {
+  width: 100%;
+}
+/* The pickup and notes share the composer's edges instead of the narrower
+   base column. */
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-pickup,
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-start__notes {
+  width: 100%;
+  max-width: 100%;
+}
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-pickup {
+  margin-inline: 0;
+}
+/* Pickup list: collapsed to its label by default; hovering or focusing it from
+   the keyboard reveals the session rows. A theme stylesheet cannot hold a click
+   toggle, so hover and focus-within are the open states. */
+/* Clip one wrapper instead of resizing and fading every row. The outer grid
+   still owns Kettu's separate data-hidden state during composition. */
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-pickup__body {
+  gap: calc(2px * var(--spacing-scale));
+  overflow: clip;
+  max-height: 24px;
+  interpolate-size: allow-keywords;
+  transition: max-height var(--claude-reveal) ease-out;
+}
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-pickup:not([data-hidden]):is(:hover, :focus-within) .kettu-pickup__body {
+  max-height: max-content;
+}
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-pickup__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 24px;
+  margin: 0;
+  padding: 0 10px;
+}
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-pickup__label::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-1px) rotate(45deg);
+  opacity: 0.7;
+  transition: transform var(--claude-reveal) ease-out;
+}
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-pickup:is(:hover, :focus-within) .kettu-pickup__label::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-pickup__row {
+  flex: none;
+  transition: background-color var(--claude-feedback) ease-out;
+}
+/* The artifacts variant keeps a header row with its own view-all button. */
+html:root[data-installed-theme] .ui-as-start[data-phase="start"]:not(:has(.kettu-wf-blueprint)) .kettu-pickup__head .kettu-pickup__label {
+  padding: 0;
+  height: 24px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Claude Desktop composer                                             */
+/*                                                                     */
+/* Kettu ships a gray tray with a white writing card on top. Claude   */
+/* uses one quiet card: a single hairline outline, a soft drop, the    */
+/* text at 14px, the controls on a bare row underneath, and a ghost    */
+/* send glyph. These rules keep every control and only change the      */
+/* surface the reader types into.                                      */
+/* ------------------------------------------------------------------ */
+html:root[data-installed-theme] {
+  --claude-composer-shadow: 0 4px 12px rgba(20, 20, 19, 0.04), 0 1px 3px rgba(20, 20, 19, 0.02);
+  --claude-composer-focus-shadow: 0 0 0 1px rgba(20, 20, 19, 0.065), 0 6px 18px rgba(20, 20, 19, 0.03), 0 2px 6px rgba(20, 20, 19, 0.015);
+}
+html:root[data-installed-theme][data-theme="dark"] {
+  --claude-composer-shadow: 0 4px 12px rgba(0, 0, 0, 0.30), 0 1px 3px rgba(0, 0, 0, 0.15);
+  --claude-composer-focus-shadow: 0 0 0 1px rgba(250, 249, 245, 0.09), 0 6px 24px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.11);
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc {
+  --ui-ccc-card: var(--composer-bg);
+  --ui-ccc-tray-hover: var(--bg-hover);
+  --ui-ccc-line: var(--border-default);
+  --ui-ccc-fill: var(--bg-subtle);
+  --ui-ccc-wash: var(--bg-hover);
+  --ui-ccc-hint: var(--text-placeholder);
+  --ui-ccc-icon: var(--text-tertiary);
+  --ui-ccc-strong: var(--text-primary);
+  --ui-ccc-ink: var(--text-primary);
+  --ui-ccc-text: var(--text-secondary);
+  --ui-ccc-muted: var(--text-tertiary);
+  --ui-ccc-faint: var(--text-disabled);
+  --ui-ccc-accent: var(--control-on);
+  --ui-ccc-solid: var(--text-primary);
+  --ui-ccc-on-solid: var(--bg-app);
+  --ui-ccc-focus: var(--focus);
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__body {
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  font-family: var(--font-sans);
+}
+
+/* Claude orders the composer as pills, field, controls. Kettu draws one
+   write layer around the field and the control row, so the card is painted
+   on the field alone and the write layer carries nothing; the tools row
+   then reads as the page under the card. Only the field keeps a border, a
+   focus ring and a radius, and the draft layer tracks the new padding. */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__write {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__field {
+  background: var(--composer-bg);
+  border: 0.5px solid var(--border-default);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: var(--claude-composer-shadow);
+  transition: border-color var(--claude-feedback) ease-out;
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__field:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: var(--claude-composer-focus-shadow);
+}
+
+/* Workflow editing keeps its ring, now in the theme's focus colour. */
+html:root[data-installed-theme] .kettu-composer[data-editing-workflow] .ui-ccc__field {
+  border-radius: 16px;
+  box-shadow: 0 0 0 1.5px var(--focus), var(--claude-composer-focus-shadow);
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__draft {
+  inset: 10px 12px;
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__message,
+html:root[data-installed-theme] .kettu-composer .ui-ccc__draft {
+  font-size: 14px;
+  line-height: 21px;
+  height: calc(var(--ui-ccc-lines, 2) * 21px);
+}
+
+/* The controls align with the text inside the card above them. */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__tools {
+  margin-top: 8px;
+  padding: 0 12px;
+}
+
+html:root[data-installed-theme] .kettu-composer :is(.ui-ccc__icon-btn, .ui-ccc__model, .ui-ccc__approval, .ui-ccc__row) {
+  border-radius: 7px;
+}
+
+/* Claude puts the workspace and mode pills above the field, so the tray
+   takes the first slot and the control row stays under the card. */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__foot {
+  order: -1;
+  height: auto;
+  min-height: 0;
+  padding: 0 0 8px;
+  background: transparent;
+}
+
+/* Below the width where the readings move beside the model they stay in the
+   tray, and the tray returns under the field so the readings never sit above
+   the input either. */
+@container (width < 560px) {
+  html:root[data-installed-theme] .kettu-composer .ui-ccc__foot {
+    order: 0;
+    padding: 4px 0 0;
+  }
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__foot:empty {
+  display: none;
+}
+
+/* Send: Claude's ghost mark, not a filled accent tile. It stays in place
+   when empty and only takes the ink colour once there is something to send. */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__tools .ui-ccc__group--end:not(.ui-ccc__group--voice) .ui-ccc__send.kettu-send:not([data-stop]) {
+  background: transparent !important;
+  color: var(--text-tertiary) !important;
+  border-radius: 7px;
+  box-shadow: none !important;
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__tools .ui-ccc__group--end:not(.ui-ccc__group--voice) .ui-ccc__send.kettu-send:not([data-stop]):not(:disabled) {
+  color: var(--text-primary) !important;
+}
+
+html:root[data-installed-theme] .kettu-composer .ui-ccc__tools .ui-ccc__group--end:not(.ui-ccc__group--voice) .ui-ccc__send.kettu-send:not([data-stop]):hover:not(:disabled) {
+  background: var(--bg-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Space the workspace controls, not the independent meters at the other end.
+   The tray already provides an inline-size container, including in split view. */
+html:root[data-installed-theme] .kettu-composer .ui-ccc__foot[data-custom] .kettu-tray {
+  padding-inline: 0;
+}
+html:root[data-installed-theme] .kettu-composer .kettu-tray > .kettu-tray__group:not(.kettu-tray__group--end) {
+  column-gap: clamp(6px, 2cqi, 10px);
+}
+html:root[data-installed-theme] .kettu-composer .kettu-tray:is([data-squeeze], [data-fold-5]) > .kettu-tray__group:not(.kettu-tray__group--end) {
+  column-gap: 6px;
+}
+html:root[data-installed-theme] .kettu-composer .ui-ccc__foot[data-custom] .kettu-tray :is(.kettu-tray-link--host, .kettu-tray-link--project, .kettu-tray-link--branch, .kettu-branch) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 clamp(6px, 2cqi, 10px);
+  gap: clamp(4px, 1.25cqi, 6px);
+  border: 0.5px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: background-color var(--claude-feedback) ease-out, border-color var(--claude-feedback) ease-out;
+}
+html:root[data-installed-theme] .kettu-composer .ui-ccc__foot[data-custom] .kettu-tray .kettu-tray-link--host {
+  padding: 0 7px;
+  min-width: 32px;
+  max-inline-size: min(32cqi, 220px);
+}
+html:root[data-installed-theme] .kettu-composer .kettu-tray .kettu-tray-link--project {
+  max-inline-size: 170px;
+}
+@container kettu-tray (width < 350px) {
+  html:root[data-installed-theme] .kettu-composer .kettu-tray:not(.kettu-tray--fold) .kettu-tray-link--project {
+    max-inline-size: 72px;
+  }
+}
+html:root[data-installed-theme] .kettu-composer .ui-ccc__foot[data-custom] .kettu-tray button:is(.kettu-tray-link--host, .kettu-tray-link--project, .kettu-tray-link--branch, .kettu-branch):enabled:is(:hover, :focus-visible, [aria-expanded="true"], [data-popup-open]) {
+  background: var(--sidebar-item-hover-bg);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* The context reading and the output speed belong next to the stash trigger
+   in the control row, not in the tray on the far left. Kettu renders both
+   meters inside the tray, so they are lifted out and anchored to the model
+   button, which gives up exactly their width; the width is tracked per state
+   so a fixed reservation never leaves an empty slot between the two. A folded
+   tray drops the percent label and the speed unit, so those widths fall back
+   to the native tray row instead of guessing. */
+html:root[data-installed-theme] .kettu-composer {
+  anchor-scope: --claude-model;
+}
+@supports (position-anchor: --a) and (anchor-scope: --a) {
+  /* Never let the model label squeeze the permissions control. */
+  html:root[data-installed-theme] .kettu-composer .ui-ccc__body:has(.kettu-tray-link--meter) .ui-ccc__tools > .ui-ccc__group {
+    flex-shrink: 0;
+  }
+  @container (min-width: 560px) {
+    html:root[data-installed-theme] .kettu-composer .ui-ccc__body:not([data-recording="true"]):not(:has(.kettu-tray--fold)):has(.ui-ccc__model, .kettu-model-picker .ui-mdpc__trigger):has(.kettu-tray__group--end > .kettu-tray-link--meter:not(.kettu-tray-link--cache)) {
+      --claude-meter: 64px;
+      --claude-speed: 0px;
+      &:has(.kettu-tray-quota) {
+        --claude-meter: 142px;
+      }
+      &:has(.kettu-tray-link--speed) {
+        --claude-speed: 88px;
+      }
+      & .ui-ccc__swap :is(.kettu-model-picker, .ui-ccc__model) {
+        margin-left: calc(var(--claude-meter) + var(--claude-speed));
+      }
+      & .ui-ccc__swap :is(.ui-ccc__model, .kettu-model-picker .ui-mdpc__trigger) {
+        anchor-name: --claude-model;
+      }
+      /* Only the readings go above the card; menus keep their own order. */
+      & .ui-ccc__foot[data-custom] .kettu-tray__group--end > .kettu-tray-link--meter:not(.kettu-tray-link--cache) {
+        position: absolute;
+        z-index: 3;
+        position-anchor: --claude-model;
+        right: anchor(left);
+        top: anchor(center);
+        translate: 0 -50%;
+        margin-right: 4px;
+        height: 24px;
+        padding: 0 5px;
+        border-radius: 6px;
+        font-size: 12px;
+        color: var(--text-tertiary);
+      }
+      /* The speed keeps to the left of the context reading, as in the tray. */
+      & .ui-ccc__foot[data-custom] .kettu-tray__group--end > .kettu-tray-link--speed.kettu-tray-link--meter {
+        margin-right: calc(var(--claude-meter) + 8px);
+      }
+    }
+  }
+}
+/* --- Sidebar: a flat rail with distinct navigation, projects and chats --- */
+html:root[data-installed-theme] .ui-as-side :is(.ui-as-side__workspace, .ui-as-side__search, .ui-as-user) {
+  transition: background-color var(--claude-feedback) ease-out;
+}
+/* The desktop nav already tracks the pointed row with a single fill.
+   Snap it to the hit target, including during wheel scrolling, rather than
+   tweening its position and dimensions over other titles. */
+html:root[data-installed-theme] .ui-as-side__nav > .kettu-glide-fill,
+html:root[data-installed-theme] .ui-as-side__nav .ui-as-side__item:not(.kettu-bot-row__item) {
+  transition: none;
+}
+html:root[data-installed-theme] .ui-as-side > .ui-as-side__head {
+  height: 40px;
+}
+html:root[data-installed-theme] .ui-as-side__workspace {
+  height: 34px;
+  gap: 7px;
+  padding: 0 6px 0 4px;
+  font-family: var(--greeting-face);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+html:root[data-installed-theme] .ui-as-side__workspace .ui-as-side__logo {
+  width: 20px;
+  height: 20px;
+}
+html:root[data-installed-theme] .ui-as-side__workspace .ui-as-side__logo svg {
+  width: 18px;
+  height: 18px;
+}
+/* The search box reads as the first navigation row. */
+html:root[data-installed-theme] .ui-as-side:not([data-rail]) > .ui-as-side__search {
+  height: 32px;
+  margin-top: 4px;
+  padding: 0 6px;
+  gap: 8px;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+html:root[data-installed-theme] .ui-as-side > .ui-as-side__search svg {
+  color: var(--text-primary);
+  opacity: 0.82;
+}
+html:root[data-installed-theme] .ui-as-side > .ui-as-side__search:hover {
+  background: var(--sidebar-item-hover-bg);
+  box-shadow: none;
+}
+html:root[data-installed-theme] .ui-as-side > .ui-as-side__search kbd {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+/* Primary navigation rows take the same ink as Claude's; lists stay quiet. */
+html:root[data-installed-theme] .ui-as-side:not([data-rail]) > .ui-as-side__nav > .ui-as-side__group:first-child > .ui-as-side__item {
+  height: 32px;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+html:root[data-installed-theme] .ui-as-side__nav > .ui-as-side__group:first-child > .ui-as-side__item svg {
+  color: var(--text-primary);
+  opacity: 0.82;
+}
+html:root[data-installed-theme] .kettu-side-list :is(.ui-as-side__label, .kettu-pg-head, .kettu-pg-head__count, .kettu-activity-row__context) {
+  font-size: 12px;
+}
+html:root[data-installed-theme] .kettu-side-list :is(.ui-as-side__label, .kettu-pg-head) {
+  color: var(--sidebar-group-fg);
+  font-weight: 500;
+  letter-spacing: normal;
+}
+html:root[data-installed-theme] .ui-as-side:not([data-rail]) .kettu-side-list :is(.kettu-projects-label, .kettu-pinned-head, .kettu-host-head) {
+  min-height: 26px;
+  margin-bottom: 4px;
+}
+html:root[data-installed-theme] .kettu-side-list .kettu-projects-tools {
+  gap: 4px;
+}
+/* Only project rows receive the folder treatment. Hosts, bots and custom
+   icons keep their identity. Preserve the native indents for nested chats. */
+html:root[data-installed-theme] .ui-as-side:not([data-rail]) .kettu-pg-project-slot + .kettu-pg-project-slot {
+  margin-top: 4px;
+}
+html:root[data-installed-theme] .ui-as-side:not([data-rail]) .kettu-side-list .ui-as-chat-folder:not(.kettu-host-row__item, .kettu-bot-row__item) {
+  height: 32px;
+  font-size: 13px;
+  line-height: 18px;
+}
+html:root[data-installed-theme] .kettu-side-list .ui-as-chat-folder:not(.kettu-host-row__item, .kettu-bot-row__item)[aria-expanded="true"] {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+html:root[data-installed-theme] .kettu-side-list .ui-as-chat-folder > .kettu-project-folder {
+  --project-folder-tab: var(--text-disabled);
+  --project-folder-body: var(--sidebar-group-fg);
+}
+html:root[data-installed-theme] .ui-as-chat-folder-row:has(+ .ui-as-chat-folder__chats [aria-current="page"]) .ui-as-chat-folder > .kettu-project-folder,
+html:root[data-installed-theme] .kettu-tray-link--project > .kettu-project-folder {
+  --project-folder-tab: var(--attention-dot);
+  --project-folder-body: var(--attention);
+}
+/* Keep space for the two actions even when no project status is present. */
+html:root[data-installed-theme] .ui-as-side:not([data-rail]) .ui-as-chat-folder:not(.kettu-host-row__item, .kettu-bot-row__item) > .kettu-row-end[data-empty] {
+  display: flex;
+}
+html:root[data-installed-theme] .ui-as-side:not([data-rail]) .ui-as-chat-folder-row:not(.kettu-host-row, .kettu-bot-row) > .ui-as-chat-row__tools {
+  top: 4px;
+}
+html:root[data-installed-theme] .kettu-side-list .ui-as-chat-folder:not(.kettu-host-row__item, .kettu-bot-row__item) .ui-as-chat-folder__arrow {
+  color: var(--sidebar-group-fg);
+  opacity: 0.7;
+}
+html:root[data-installed-theme] .kettu-side-list .ui-as-chat-row__link[data-sidebar-row] {
+  font-size: 13px;
+  line-height: 18px;
+}
+html:root[data-installed-theme] .kettu-side-list .ui-as-chat-row__link[aria-current="page"] {
+  background: var(--sidebar-item-active-bg);
+  color: var(--sidebar-item-active-fg);
+  font-weight: 500;
+}
+html:root[data-installed-theme] .kettu-side-list .kettu-row-end {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+html:root[data-installed-theme] .kettu-side-list .ui-as-chat-row__logo {
+  color: var(--sidebar-group-fg);
+}
+html:root[data-installed-theme] .ui-as-side__workspace,
+html:root[data-installed-theme] .ui-as-side__foot .ui-as-user {
+  border-radius: 8px;
+}
+/* The flat layout draws a hairline on the main area's left edge; Claude's
+   sidebar meets the canvas without a seam. */
+html:root[data-installed-theme] .ui-as-app > .ui-as-main {
+  border-left: 0;
+}
+/* --- Assistant output: serif prose, boxed tables, quiet quotes and code --- */
+html:root[data-installed-theme] .ks-answer .markdown :where(p) {
+  margin-bottom: 0.9em;
+}
+/* Keep the app's zero margins before lists, inside list items and at the end of quotes. */
+html:root[data-installed-theme] .ks-answer .markdown p:has(+ :is([data-streamdown=unordered-list], [data-streamdown=ordered-list])),
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=list-item] > p,
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=blockquote] > :last-child {
+  margin-bottom: 0;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=heading-2] {
+  margin: 1.1em 0 0.55em;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=heading-3] {
+  margin: 1.1em 0 0.45em;
+}
+/* Streamdown puts each top-level block in its own chunk, so the paragraph's
+   bottom margin and the heading's top margin add. Keep the visual gap Claude-like. */
+html:root[data-installed-theme] .ks-answer .markdown > .markdown-chunk + .markdown-chunk > :is([data-streamdown=heading-2], [data-streamdown=heading-3]):first-child {
+  margin-top: 10px;
+}
+html:root[data-installed-theme] .ks-answer .markdown > .markdown-chunk:first-child > :is([data-streamdown=heading-1], [data-streamdown=heading-2], [data-streamdown=heading-3]):first-child {
+  margin-top: 0;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=inline-code] {
+  border-radius: 5px;
+  padding: 0.08em 0.36em;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=unordered-list] > [data-streamdown=list-item]::before {
+  background: var(--text-tertiary);
+}
+/* Nested bullets stay hollow, as in the reference. */
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=list-item] [data-streamdown=unordered-list] > [data-streamdown=list-item]::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.2px var(--text-tertiary);
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=blockquote] {
+  background: var(--bg-subtle);
+  border-radius: 0 8px 8px 0;
+  box-shadow: inset 2px 0 0 #A9A2A5;
+  padding: 8px 16px;
+}
+html:root[data-installed-theme][data-theme="dark"] .ks-answer .markdown [data-streamdown=blockquote] {
+  box-shadow: inset 2px 0 0 #776F71;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-table-frame] {
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  width: 100%;
+}
+/* The action bar stays outside the bordered scroll area. */
+html:root[data-installed-theme] .ks-answer .markdown [data-table-scroll] {
+  padding: 0;
+  border: 0.5px solid var(--border-strong);
+  border-radius: 6px;
+  overflow-x: auto;
+}
+/* Kettu sets an inline pixel width on weighted tables. Fill the scroller
+   while letting the native column hints, padding and content share space. */
+html:root[data-installed-theme] .ks-answer .markdown [data-table-scroll] > [data-streamdown=table][data-weighted] {
+  width: 100% !important;
+  table-layout: auto;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-table-scroll] [data-col-kind=prose] {
+  min-width: 9em;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-table-scroll] :is([data-streamdown=table-header-cell], [data-streamdown=table-cell]) {
+  padding-inline: 10px;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=table-header] {
+  background: var(--bg-subtle);
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-table-scroll][data-sticky-first] [data-streamdown=table-header-cell]:first-child {
+  background: var(--bg-subtle);
+}
+/* Keep the pinned column the same width before and after scrolling. */
+html:root[data-installed-theme] .ks-answer .markdown [data-table-scroll][data-sticky-first] [data-streamdown=table] :is([data-streamdown=table-header-cell], [data-streamdown=table-cell]):first-child {
+  left: 0;
+  padding-right: 10px;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=table-header-cell] {
+  color: var(--text-primary);
+  font-size: max(12px, calc(var(--prose-size) - 2.5px));
+  font-weight: 500;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-table-scroll] :is([data-streamdown=table-header-cell], [data-streamdown=table-cell]):first-child {
+  padding-left: 16px;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-table-scroll] :is([data-streamdown=table-header-cell], [data-streamdown=table-cell]):last-child {
+  padding-right: 16px;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-table-scroll] [data-subrow-cell] {
+  padding-inline: 16px;
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=table-row]:not([data-subrow-main]) {
+  border-bottom: 0.5px solid var(--border-strong);
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=table-header] > [data-streamdown=table-row] {
+  border-bottom-color: #CFCFCF;
+}
+html:root[data-installed-theme][data-theme="dark"] .ks-answer .markdown [data-streamdown=table-header] > [data-streamdown=table-row] {
+  border-bottom-color: rgba(255, 255, 255, 0.30);
+}
+html:root[data-installed-theme] .ks-answer .markdown [data-streamdown=table-body] > [data-streamdown=table-row]:last-child {
+  border-bottom: 0;
+}
+html:root[data-installed-theme] .ks-answer .markdown .block-frame:not([data-compact]) [data-streamdown=code-block-body] {
+  padding-top: 6px;
+}
+
+/* --- Motion: quick, soft feedback; off when reduced motion is on --- */
+html:root[data-installed-theme] .ui-as-icon-btn,
+html:root[data-installed-theme] .ui-ccc__send.kettu-send {
+  transition: background-color var(--claude-feedback) ease-out, color var(--claude-feedback) ease-out, opacity var(--claude-feedback) ease-out;
+}
+/* The floating open-sidebar button keeps its slower fade and visibility delay. */
+html:root[data-installed-theme] .ui-as-side-open.ui-as-icon-btn {
+  transition: opacity var(--claude-reveal) ease-out var(--claude-feedback), visibility 0s, background-color var(--claude-feedback) ease-out, color var(--claude-feedback) ease-out;
+}
