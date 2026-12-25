@@ -990,6 +990,32 @@ test('sync-s3: a manifest that is missing while it is replaced does not count as
   assert.deepEqual(await names(a), ['four', 'one', 'theirs', 'three', 'two'])
 })
 
+test('sync-s3: a computer that is new to a vault waits for a manifest that is being replaced', async () => {
+  const { a, load, stored, lists, onNextManifest } = twoDevices('ignores')
+  // A first upload that does not get through leaves content without a manifest. The next sync goes on.
+  onNextManifest(async () => ({ status: 500, body: 'Internal Server Error' }))
+  await assert.rejects(a.hook('sync.putItem', upload('one', 'v1')), /500/)
+  assert.deepEqual([contents(stored).length, lists.count], [1, 0])
+  for (const device of [a, load()]) assert.equal(await nextRevision(device), 1)
+
+  for (const itemId of ['one', 'two']) await a.hook('sync.putItem', upload(itemId, 'v1'))
+  const manifest = stored.get('manifest.json')
+  stored.delete('manifest.json')
+  const c = load()
+  await assert.rejects(nextRevision(c), /manifest is missing; please sync again/)
+  stored.set('manifest.json', manifest)
+  assert.equal((await c.hook('sync.getStatus', {})).itemCount, 2)
+
+  // When it stays away, or the server does not list what there is, this is a new vault.
+  stored.delete('manifest.json')
+  const d = load()
+  await assert.rejects(nextRevision(d), /manifest is missing/)
+  await d.advance(61_000)
+  assert.equal(await nextRevision(d), 1)
+  lists.isRefused = true
+  assert.equal(await nextRevision(load()), 1)
+})
+
 test('sync-s3: a vault that was emptied, put back or reset still looks like it', async () => {
   const { a, b, load, stored } = twoDevices('checks')
   for (let round = 0; round < 2; round++) {

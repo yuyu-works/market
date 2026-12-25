@@ -848,17 +848,29 @@ function noteRevisions({ items }) {
 }
 
 /**
+ * Whether a missing manifest was there before: then several items have content, while a first upload
+ * that did not get through leaves only one. Where nothing can be listed, the vault counts as empty.
+ * @param {WebDavConfig} cfg
+ * @returns {Promise<boolean>}
+ */
+function hadManifest(cfg) {
+  return listItemFiles(cfg).then(({ size }) => size > 1, () => false)
+}
+
+/**
  * Fetches the current manifest file from WebDAV (returns empty manifest on 404).
  * @param {WebDavConfig} cfg
+ * @param {boolean} [isBeginning] Whether a sync begins, so that a computer which has never read the
+ *   manifest finds out whether it is only missing for now.
  * @returns {Promise<LoadedManifest>}
  */
-async function loadManifest(cfg) {
+async function loadManifest(cfg, isBeginning = false) {
   const res = await davRequest(cfg, 'GET', manifestFileName())
   if (res.status !== 200 && res.status !== 404) throw davHttpError('GET manifest', res)
   const exists = res.status === 200
   if (exists) {
     missingSince = 0
-  } else if (noted.size > 0) {
+  } else if (noted.size > 0 || (isBeginning && (await hadManifest(cfg)))) {
     // Some servers miss a file while it is replaced. Only when it stays away, somebody has emptied
     // the folder. The app then sees that it starts over, and asks before it uploads everything again.
     missingSince = missingSince || Date.now()
@@ -1441,7 +1453,7 @@ async function findLostItems(cfg, manifest) {
  * @returns {Promise<VaultManifest>}
  */
 async function loadMendedManifest(cfg) {
-  let loaded = await loadManifest(cfg)
+  let loaded = await loadManifest(cfg, true)
   try {
     await findLostItems(cfg, loaded.manifest)
     for (let attempt = 0; attempt < MAX_MANIFEST_RETRIES; attempt++) {
