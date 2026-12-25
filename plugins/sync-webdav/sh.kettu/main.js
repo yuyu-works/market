@@ -1775,8 +1775,11 @@ async function handleDeleteItem(req) {
 
       const result = await commitManifest(cfg, loaded, deletion.item)
       if (result.outcome === 'saved') {
-        remember(deletion, existing)
-        await deleteReplaced(cfg, replaced)
+        // An earlier version of the plugin may have dropped the item from the manifest. Its content goes
+        // as well, or the next search would list it again.
+        const dropped = existing || !req.expectedEtag ? undefined : { ...deletion.item, etag: req.expectedEtag }
+        remember(deletion, existing || dropped)
+        await deleteReplaced(cfg, replaced || (dropped ? { item: dropped, chunkRef: null } : null))
         return { ok: true, revision, etag: deletion.item.etag, tombstoneExpiresAt }
       }
       if (result.outcome === 'refused') throw result.error

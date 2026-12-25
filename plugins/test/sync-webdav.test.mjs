@@ -1029,6 +1029,34 @@ test('sync-webdav: lists again what a slower write of another computer dropped',
   assert.equal(await nextRevision(a), next)
 })
 
+test('sync-webdav: an item that is deleted while the manifest has lost it does not come back', async () => {
+  const { a, b, load, stored } = twoDevices('ignores')
+  // 1.0.2 takes a manifest that is just being replaced for an empty vault, and starts one of its own.
+  const startOver = () => {
+    const manifest = JSON.parse(stored.get('manifest.json').body)
+    stored.set('manifest.json', { etag: '"over"', body: JSON.stringify({ ...manifest, r: 1, i: {}, c: {} }) })
+  }
+  const { etag } = await a.hook('sync.putItem', upload('old', 'v1'))
+  const listing = stored.get('manifest.json')
+  startOver()
+  assert.equal((await b.hook('sync.deleteItem', removal('old', etag))).ok, true)
+  startOver()
+  for (let n = 0; n < 2; n++) {
+    await b.advance(61_000)
+    await b.hook('sync.getStatus', {})
+  }
+  const { items } = await b.hook('sync.listItems', { sinceRevision: 0 })
+  assert.deepEqual(items.filter((item) => !item.deleted), [])
+
+  // Nor when a slower write brings back a manifest that lists it.
+  const c = load()
+  assert.equal((await c.hook('sync.deleteItem', removal('old', etag))).ok, true)
+  stored.set('manifest.json', listing)
+  await c.hook('sync.putItem', upload('other', 'v1'))
+  const { old, other } = await list(c)
+  assert.deepEqual([old.deleted, other.deleted], [true, false])
+})
+
 test('sync-webdav: a computer that had read more than a slower write left does not take it for a reset', async () => {
   const { a, b, load, stored } = twoDevices('ignores')
   await a.hook('sync.putItem', upload('kept', 'kept'))
