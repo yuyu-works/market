@@ -64,77 +64,26 @@
   background-size: 48px 48px;
 }
 
-/* Hide the inner thread background inside a session sheet on desktop/web so header, thread,
-   and composer strip all share one continuous sheet grain layer with zero seam or color shift.
-   Keep it in the DOM (opacity: 0) so :has() stays synced with ink-backdrop and paper-dim. */
+/* Extend the native thread background across the whole session sheet (clipped by sheet's
+   overflow-clip) so header, thread, and composer strip share one seamless layer with zero
+   inline-style :has() recalc cost and exact native paper-dim / ink-backdrop sync. */
+[data-kettu-region='sheet'] .ks-session-stage,
+[data-kettu-region='sheet'] .ks-session-stage__body {
+  z-index: 0;
+}
+
+[data-kettu-region='sheet'] .ks-session > :first-child,
+[data-kettu-region='sheet'] .ks-composer-gutter {
+  position: relative;
+  z-index: 1;
+}
+
+[data-kettu-region='sheet'] [data-kettu-region='thread'] {
+  overflow: visible !important;
+}
+
 [data-kettu-region='sheet'] [data-theme-bg-region='thread'] {
-  opacity: 0 !important;
-}
-
-/* Carry the paper grain across the whole sheet only when thread backdrop is active and veil < 100%. */
-[data-kettu-region='sheet']:has([data-theme-bg-region='thread']):not(
-    :has([data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 1;'])
-  ):not(
-    :has([data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style$='opacity: 1'])
-  ) {
-  background-color: var(--bg-app);
-  background-image:
-    linear-gradient(
-      color-mix(in srgb, var(--bg-app) var(--ink-sheet-veil, 93%), transparent),
-      color-mix(in srgb, var(--bg-app) var(--ink-sheet-veil, 93%), transparent)
-    ),
-    url('assets/paper-grain-light.svg');
-  background-repeat: no-repeat, repeat;
-  background-size: auto, 48px 48px;
-  background-position: 0 0, top left;
-}
-
-:root[data-theme='dark']
-  [data-kettu-region='sheet']:has([data-theme-bg-region='thread']):not(
-    :has([data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 1;'])
-  ):not(
-    :has([data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style$='opacity: 1'])
-  ) {
-  background-image:
-    linear-gradient(
-      color-mix(in srgb, var(--bg-app) var(--ink-sheet-veil, 93%), transparent),
-      color-mix(in srgb, var(--bg-app) var(--ink-sheet-veil, 93%), transparent)
-    ),
-    url('assets/paper-grain-dark.svg');
-}
-
-/* Step the sheet veil along with the paper-dim slider (0.84..0.99). */
-[data-kettu-region='sheet']:has([data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.84']) {
-  --ink-sheet-veil: 92%;
-}
-[data-kettu-region='sheet']:has(
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.88'],
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.89'],
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.9;'],
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.90']
-  ) {
-  --ink-sheet-veil: 95%;
-}
-[data-kettu-region='sheet']:has(
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.91'],
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.92'],
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.93']
-  ) {
-  --ink-sheet-veil: 96.5%;
-}
-[data-kettu-region='sheet']:has(
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.94'],
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.95'],
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.96']
-  ) {
-  --ink-sheet-veil: 98%;
-}
-[data-kettu-region='sheet']:has(
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.97'],
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.98'],
-    [data-theme-bg-region='thread'] > .kettu-theme-bg__overlay[style*='opacity: 0.99']
-  ) {
-  --ink-sheet-veil: 99%;
+  inset: -80px 0 -100vh 0;
 }
 
 [data-kettu-slot='message-user-bubble'] {

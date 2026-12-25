@@ -1,0 +1,11 @@
+/* Workaround for Kettu 0.1.83: keep the code-block type bar background when --code-block-header-bg is reset to transparent */
+html:root[data-theme="light"] .block-frame-header {
+  background-color: #cfe3f4 !important;
+  border: var(--code-block-border-width) solid var(--code-block-border) !important;
+  border-radius: var(--code-block-radius) var(--code-block-radius) 0 0 !important;
+}
+html:root[data-theme="dark"] .block-frame-header {
+  background-color: #1e3550 !important;
+  border: var(--code-block-border-width) solid var(--code-block-border) !important;
+  border-radius: var(--code-block-radius) var(--code-block-radius) 0 0 !important;
+}

@@ -1,0 +1,69 @@
+/* ===== Neon glow extensions (dark mode) ===== */
+
+/* Composer: brighter halo while focused */
+:root:not([data-theme="light"]) .kettu-composer .ui-ccc__body:focus-within {
+  box-shadow: var(--composer-shadow), 0 0 0 1px #5cf7decc, 0 0 16px -6px #00d9bfff, inset 0 0 12px -8px #00d9bf66;
+}
+
+/* Primary actions: glow on hover */
+:root:not([data-theme="light"]) .kp-btn--solid:hover:not(:disabled),
+:root:not([data-theme="light"]) .ks-tray-btn--primary:hover:not(:disabled),
+:root:not([data-theme="light"]) .ks-genui-btn--primary:hover:not(:disabled),
+:root:not([data-theme="light"]) .ui-buttonc[data-variant="primary"]:hover:not(:disabled),
+:root:not([data-theme="light"]) .kettu-composer .ui-ccc__send.kettu-send:not(:disabled):not([data-stop]):hover {
+  box-shadow: 0 0 10px -4px #00d9bfff, 0 0 0 1px #5cf7de80;
+}
+
+/* Sidebar: current item glows */
+:root:not([data-theme="light"]) .ui-as.ui-as .ui-as-side__item[aria-current="page"] {
+  box-shadow: 0 0 10px -6px #00d9bfff, inset 0 0 8px -5px #00d9bf40;
+}
+
+/* Active tab: extra halo on top of the token shadow */
+:root:not([data-theme="light"]) .kp-stab[data-selected] {
+  box-shadow: var(--tab-active-shadow), 0 0 10px -6px #00d9bfe6, inset 0 0 8px -5px #00d9bf40;
+}
+
+/* Live and running dots */
+:root:not([data-theme="light"]) .kp-stab__dot[data-tone="live"],
+:root:not([data-theme="light"]) .kp-stab__badge[data-tone="live"],
+:root:not([data-theme="light"]) .command-run-state__dot {
+  box-shadow: 0 0 6px 0 #00d9bfff;
+}
+
+/* Ambient neon wash: very faint, click-through overlay */
+:root:not([data-theme="light"]) body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 45% at 12% 8%, #00d9bf14, transparent 70%),
+    radial-gradient(50% 40% at 92% 96%, #8b5cf61c, transparent 70%),
+    radial-gradient(40% 30% at 85% 8%, #b165c210, transparent 70%);
+  mix-blend-mode: screen;
+}
+
+/* ===== Light mode: keep it subtle ===== */
+:root[data-theme="light"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 45% at 12% 8%, #008c770f, transparent 70%),
+    radial-gradient(50% 40% at 92% 96%, #7f78d314, transparent 70%);
+}
+/* Workaround for Kettu 0.1.83: keep the code-block type bar background when --code-block-header-bg is reset to transparent */
+html:root[data-theme="light"] .block-frame-header {
+  background-color: #eef0ff !important;
+  border: var(--code-block-border-width) solid var(--code-block-border) !important;
+  border-radius: var(--code-block-radius) var(--code-block-radius) 0 0 !important;
+}
+html:root[data-theme="dark"] .block-frame-header {
+  background-color: #13132c !important;
+  border: var(--code-block-border-width) solid var(--code-block-border) !important;
+  border-radius: var(--code-block-radius) var(--code-block-radius) 0 0 !important;
+}

@@ -4,6 +4,7 @@ author: Kettu Hybrid Memory contributors
 license: MIT
 source: https://github.com/Rladmsrl/kettu-hybrid-memory/tree/v0.2.1/plugin
 version: 0.2.1
+listing: ffsduvlrti
 commit: 42b7e4baaccc7910fdca9a05272363e541f4dce3
 ---
 

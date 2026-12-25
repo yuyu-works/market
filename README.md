@@ -39,7 +39,7 @@ node scripts/serve.mjs          # 在 127.0.0.1 上提供数据包，用来试
 ```sh
 (cd plugins && node --test "test/*.test.mjs")
 YUYU_CODE_DIR=<客户端检出> node --experimental-transform-types --test scripts/pack.test.mjs scripts/plugin-index.test.mjs scripts/themes.test.mjs
-node --test scripts/release-native.test.mjs
+node --test scripts/release-native.test.mjs scripts/carried.test.mjs
 ```
 
 ## 修改条目
@@ -62,11 +62,34 @@ node --test scripts/release-native.test.mjs
 ### 社区条目
 
 - 只收许可证允许我们收录的条目。没有许可证、来源不清，或者用了别人的角色、音乐、商标的，不管写着什么许可证都不收。
-- 条目放在 `community/{plugins,skills,workflows,themes}/<name>/`。`LICENSE` 是许可证全文。`SOURCE.md` 开头写 `handle`、`author`、`license`（SPDX 名称）、`source`、`version` 和 `commit`，作者没有公开仓库的用 `snapshot` 代替 `commit`，接着写改了什么。插件还要写明读代码时看到了什么：它连接哪里、申请哪些权限、是否读取凭据、是否运行自己下载的代码。
+- 条目放在 `community/{plugins,skills,workflows,themes}/<name>/`。`LICENSE` 是许可证全文。`SOURCE.md` 开头写 `handle`、`author`、`license`（SPDX 名称）、`source`、`version` 和 `commit`，作者没有公开仓库的用 `snapshot` 代替 `commit`；`source` 是代码仓库的再加一行 `listing`，写它在 Kettu 市场的编号。接着写改了什么。插件还要写明读代码时看到了什么：它连接哪里、申请哪些权限、是否读取凭据、是否运行自己下载的代码。
 - 市场里以原作者为发布者，标为 `official: false`，说明末尾写上作者、许可证和来源。主题包里放不了许可证文件，许可证写在 `theme.json` 的 `notice` 里。
 - 只改在客户端里已经不适用的名称。条目名和作者保持原样。
 
 如果你是这里某个条目的作者，想更正或下架，提一个 issue，我们会处理。
+
+#### 跟着作者更新
+
+```sh
+node scripts/carried.mjs                                  # 列出落后的；给脚本用加 --json
+node scripts/carried.mjs update community/themes/neon     # 把一个主题更新到最新版
+```
+
+列表向 Kettu 市场的公开接口查每个条目的最新版本、许可证和要求的 Kettu 版本，不用登录。加上 `--kettu <版本>`，或者 `$YUYU_CODE_DIR` 指向一份客户端检出，还会标出哪些要更新的客户端。
+
+更新时，脚本下载我们现在的版本和新版，每个文件核对 SHA-256，旧版还要和 `snapshot` 对上；再把作者的改动和我们的合到一起，改写 `source`、`version` 和 `snapshot`。`--to <版本>` 指定别的版本，`--dry-run` 只试不写。遇到下面的情况，它什么都不写就停下：
+
+- 许可证、发布者或作者变了，或者条目、版本不在了。弄清楚之前，条目留在原来的版本。
+- 文件和它的 SHA-256 对不上，或者路径不安全。
+- 我们和作者改了同一行或同一个字段。
+- 我们去掉的图片又回来了（原名或换了名字），或者主题又用到了它。去掉过图片的主题，新加的图片也要先有人看过。
+- 主题要更新的客户端，或者带了脚本不认识的东西。
+
+看过文件以后，用 `--allow <路径>` 收下，或用 `--leave-out <路径>` 不带它；文件夹以 `/` 结尾。不带的文件，`theme.json` 里写着它的字段也会去掉。
+
+然后重读 `SOURCE.md` 的「Changes」和「Review」，不对的改掉，运行 `node scripts/pack.mjs --lock`，再到客户端里看一眼浅色和深色。
+
+插件会在用户的电脑上运行，脚本只列出来：先读新版的代码，再手动搬。来源是代码仓库的条目也只列出来。
 
 ## 版本
 

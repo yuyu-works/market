@@ -113,9 +113,9 @@
     },
     "community/themes/atelier": {
       "id": "kqmx46kwfh",
-      "version": "1.0.0",
-      "files": "9d484ea4535c5c9e7cdb2d09f807e9dd5d3f389eb2a8432eef422889b97cd15d",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "3.5.1",
+      "files": "75228eadc01540c9503dbb3114163ae7414557b07b66d66880e406d440795951",
+      "updatedAt": "2026-12-25T17:34:18Z"
     },
     "community/themes/aurora-glass": {
       "id": "r5axanj6fq",
@@ -125,9 +125,9 @@
     },
     "community/themes/bauhaus": {
       "id": "2d22smiyff",
-      "version": "2.0.0",
-      "files": "bb3715c5ef7d6853d41f9a7cfa81d232542715c62e308fb9cfb30db19a88b727",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "2.0.2",
+      "files": "f34c4bf8107a48f79258b93e03992aa20043853d8839008cc1f333a77b61f72f",
+      "updatedAt": "2026-12-25T17:34:18Z"
     },
     "community/themes/claude-desktop": {
       "id": "24p4yhqbcp",
@@ -161,27 +161,27 @@
     },
     "community/themes/ink-paper": {
       "id": "gvg2trupbk",
-      "version": "1.0.12",
-      "files": "b10bf2a5e36d2a9ae4e6330011054e375431de6e816ac5bb7d7254d09ed7a4df",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "1.0.13",
+      "files": "c0172ad2003784369443933c84522be442be9a4d83184a29a3c96483cfd72cb6",
+      "updatedAt": "2026-12-25T17:34:18Z"
     },
     "community/themes/iridescence": {
       "id": "ltcseofbtx",
-      "version": "1.0.5",
-      "files": "0d9349788f364623ce87cc08148db3f08d070cceadd769afa0a1ab6a16e94ef3",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "2.0.3",
+      "files": "eb0ab925145505a10cdbfc3f84b4cf8d839a661288d6ed121901844f77f06c0c",
+      "updatedAt": "2026-12-25T17:34:18Z"
     },
     "community/themes/leng-guang": {
       "id": "zyyn6cyu3g",
-      "version": "2.0.0",
-      "files": "403f10d843861937e093022f1a3f23fe19f130d133018d96052daaf26abd03bf",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "2.0.4",
+      "files": "ea413f288ee2bb4dc7cd9ce41c790731fbfeeb13f6a846f5299bf3f246e66445",
+      "updatedAt": "2026-12-25T17:34:18Z"
     },
     "community/themes/neon": {
       "id": "xzy4zftuyh",
-      "version": "2.0.0",
-      "files": "2a37ba49a56ebb3549533eee1f1d39bda0ba5d376034f0f344493d245257d662",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "2.0.3",
+      "files": "42b7aca6c9c5257a1f812837a72cbc83fe91fa2405e87d272b2868e5d68aa319",
+      "updatedAt": "2026-12-25T17:34:18Z"
     },
     "community/themes/neon-snow": {
       "id": "khzmqlh2ea",
@@ -191,33 +191,33 @@
     },
     "community/themes/shi-huang": {
       "id": "6l6sydjzud",
-      "version": "2.0.0",
-      "files": "c93b7a9e65db89dd5dc8148a4ec83d93f7609bf3c7c6645cdeb767074d56e194",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "2.0.2",
+      "files": "fd889f80da94ae8bc93b3fdcfe6b0cc14ef421ae7a481cc8c5a76ac2913fad6f",
+      "updatedAt": "2026-12-25T17:34:18Z"
     },
     "community/themes/shi-mo": {
       "id": "q73f57pq3m",
-      "version": "2.0.0",
-      "files": "accf0df15dfe0fa60ee249d300fa8af1f84b9629d07ef7d0f1620e28df6fbfca",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "2.0.2",
+      "files": "2a6b0ec9e64cbd88f32f84bd51322d7c7a39315bc30a43153d3375a8b565cdc0",
+      "updatedAt": "2026-12-25T17:34:18Z"
     },
     "community/themes/shi-qing": {
       "id": "jddupppuww",
-      "version": "2.0.0",
-      "files": "aeaaa05812a69a44925873e8fe28c9ae557e9dee496e6dfad974f08f098c1f93",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "2.0.2",
+      "files": "dbbc98de13e6fa4bbbad8ed3603fb3b061d399c0a53a35c7ff7d5b3cc16cb153",
+      "updatedAt": "2026-12-25T17:34:18Z"
     },
     "community/themes/shi-xia": {
       "id": "lmzghenyhg",
-      "version": "2.0.0",
-      "files": "8b3d77f420207519393e6a3d7372358b74bbc01cdc8d08dd758083e1104a36dc",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "2.0.2",
+      "files": "82e1daba5afba1aa7501852a25b4e005f7f073b9eb7b0413f1aa44d7540db13c",
+      "updatedAt": "2026-12-25T17:34:18Z"
     },
     "community/themes/tai-qing": {
       "id": "pemu6cmyzz",
-      "version": "2.0.0",
-      "files": "b3a61305f11fefd242e802494d702dc215043c328095855d3fc09456d359616a",
-      "updatedAt": "2026-12-17T15:48:05Z"
+      "version": "2.0.2",
+      "files": "f3c7053fdd55d5a6a5ae128f9e619840a30606da6f7a10ea3fa1d83378c0db78",
+      "updatedAt": "2026-12-25T17:34:18Z"
     },
     "community/themes/termpane": {
       "id": "qxt6ajhmea",
