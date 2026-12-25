@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sync-webdav",
   "version": "1.0.4",
-  "description": "Zero-knowledge end-to-end encrypted Yuyu Code cloud sync storage backend for WebDAV services such as Jianguoyun, Nextcloud, Alist, and Synology NAS.",
+  "description": "Keep Yuyu Code Cloud Sync in Jianguoyun, Nextcloud, Alist, Synology NAS, or any other WebDAV folder. The content of every item is encrypted on your computer before it is uploaded. The manifest that lists the items is not encrypted: it shows their names, such as project folder names and plugin IDs, with sizes and times.",
   "author": {
     "name": "Kettu"
   },
@@ -29,8 +29,8 @@
         "zh-CN": "WebDAV 云同步"
       },
       "description": {
-        "en": "Use Jianguoyun, Nextcloud, Alist, Synology NAS, or any WebDAV folder as a zero-knowledge encrypted storage backend for Yuyu Code Cloud Sync.",
-        "zh-CN": "将坚果云、Nextcloud、Alist、群晖 NAS 或任意 WebDAV 目录用作鱼鱼 Code 端到端加密云同步后端。"
+        "en": "Keep Yuyu Code Cloud Sync in Jianguoyun, Nextcloud, Alist, Synology NAS, or any other WebDAV folder. The content of every item is encrypted on your computer before it is uploaded. The manifest that lists the items is not encrypted: it shows their names, such as project folder names and plugin IDs, with sizes and times.",
+        "zh-CN": "用坚果云、Nextcloud、Alist、群晖 NAS 或任意 WebDAV 目录存放鱼鱼 Code 的云同步数据，内容端到端加密。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
@@ -127,8 +127,8 @@
           "zh-CN": "WebDAV 存储"
         },
         "description": {
-          "en": "Zero-knowledge E2EE sync storage on Jianguoyun, Nextcloud, Alist, Synology NAS, or any WebDAV server.",
-          "zh-CN": "基于坚果云、Nextcloud、Alist、群晖 NAS 等 WebDAV 服务的零知识端到端加密同步后端。"
+          "en": "Sync storage on Jianguoyun, Nextcloud, Alist, Synology NAS, or any WebDAV server. Content is end-to-end encrypted; item names, sizes and times are not.",
+          "zh-CN": "同步数据存在坚果云、Nextcloud、Alist、群晖 NAS 等 WebDAV 服务里。内容端到端加密；各项的名字、大小和时间不加密。"
         }
       },
       "views": [

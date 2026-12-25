@@ -2001,7 +2001,7 @@ async function renderStatusView(hintLocale) {
         '| Alist / OpenList | `http://127.0.0.1:5244/dav/` | 需开启 WebDAV 写入权限 |',
         '| 群晖 NAS | `https://nas.example.com:5006/` | 需启用 WebDAV Server |',
         '',
-        '测试通过后，前往 **设置 › 云与同步** 选择 **WebDAV 存储** 即可启用。',
+        '测试通过后，前往 **设置 › 云同步** 选择 **WebDAV 存储** 即可启用。',
       ].join('\n')
     : [
         '### Provider setup reference',
@@ -2013,14 +2013,14 @@ async function renderStatusView(hintLocale) {
         '| Alist / OpenList | `http://127.0.0.1:5244/dav/` | Enable WebDAV write permission |',
         '| Synology NAS | `https://nas.example.com:5006/` | Enable WebDAV Server package |',
         '',
-        'After testing succeeds, open **Settings > Cloud & Sync** and choose **WebDAV Storage**.',
+        'After testing succeeds, open **Settings > Cloud sync** and choose **WebDAV Storage**.',
       ].join('\n')
 
   return {
     title: zh ? 'WebDAV 云同步' : 'WebDAV Cloud Sync',
     subtitle: zh
-      ? '零知识端到端加密存储后端（自动创建同步目录）'
-      : 'Zero-knowledge E2EE storage backend (auto-creates sync folder)',
+      ? '内容端到端加密的存储后端（自动创建同步目录）'
+      : 'Storage backend with end-to-end encrypted content (auto-creates sync folder)',
     icon: 'database',
     badges,
     fields,

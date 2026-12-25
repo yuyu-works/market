@@ -343,7 +343,7 @@ test('sync-webdav: empty folder uses URL directly, Bearer auth, MKCOL fallback, 
   const view = await plugin.hook('view.data', { view: 'status', params: {}, locale: 'zh-CN' })
   assert.equal(view.title, 'WebDAV 云同步')
   assert.equal(view.badges[0].tone, 'success')
-  assert.ok(view.body.includes('云与同步'))
+  assert.ok(view.body.includes('设置 › 云同步'))
 
   await plugin.hook('sync.putItem', {
     domain: 'settings',
