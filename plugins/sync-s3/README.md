@@ -7,7 +7,7 @@ Large object support:
 Payloads larger than 180 KB are transparently chunked on write and reassembled on read so encrypted items up to Yuyu Code's 2 MiB limit sync reliably within the 256 KiB sandbox fetch cap.
 
 Several computers at once:
-Your computers may sync at the same moment. Where the service does not compare versions, one of them can replace what another has just saved; a later sync lists it again once a minute has passed. If a sync reports a conflict or a missing manifest, sync again. An item whose content is gone is named under Settings > Cloud sync, which says how to upload it again. Update the plugin on all your computers: earlier versions do not list their own changes again.
+Your computers may sync at the same moment. Where the service does not compare versions, one of them can replace what another has just saved; a later sync lists it again once a minute has passed. If a sync reports a conflict or a missing manifest, sync again. If new content is not visible to a computer yet, its sync stops with a message and goes on by itself later. An item whose content is still missing an hour after its upload is named under Settings > Cloud sync, which says how to upload it again. Update the plugin on all your computers: earlier versions do not list their own changes again. If you reach the storage through a gateway such as Alist, connect all your computers to the same one: a gateway keeps its list of files for a while, so a computer with one of its own sees late what the others have uploaded.
 
 Quick setup:
 1. Enter your S3 Endpoint URL, Bucket, Region, Access Key ID, and Secret Access Key.
