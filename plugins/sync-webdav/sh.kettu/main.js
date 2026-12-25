@@ -23,7 +23,7 @@
 // (Jianguoyun, Nextcloud, OwnCloud, Alist / OpenList, Synology NAS, etc.).
 // Uses a flat versioned file layout inside the configured WebDAV directory so it runs
 // strictly on GET / PUT / DELETE / MKCOL (with fallback) within Kettu's QuickJS Wasm
-// sandbox without requiring PROPFIND.
+// sandbox without requiring PROPFIND. Where that works, it finds what a manifest has lost.
 
 'use strict'
 
@@ -34,10 +34,29 @@ const TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000
 const CHUNK_CHAR_SIZE = 180000
 const MAX_CHUNKS = 24
 const MAX_MANIFEST_BYTES = 248000
-const MAX_MANIFEST_RETRIES = 3
+const MAX_MANIFEST_RETRIES = 5
 const DEFAULT_FETCH_TIMEOUT_MS = 25000
 const DELETE_CONCURRENCY = 4
 const ETAG_TAG_RE = /^[0-9a-f]{16}$/
+/**
+ * How long saving the manifest may be under way, or not be visible to others. The app waits 30 s for an
+ * answer, so after a minute nobody saves a copy of it any more that was read before.
+ */
+const SETTLE_MS = 60 * 1000
+/**
+ * How long other computers may not see content that was just uploaded. A gateway such as Alist keeps
+ * its list of a folder for half an hour, so a computer that has one of its own sees new files late.
+ */
+const MAX_UNSEEN_MS = 60 * 60 * 1000
+/** A copy of the manifest that was read longer ago than this is read again before it is changed. */
+const MAX_COPY_AGE_MS = 5 * 1000
+/** How long a sync may look for lost items before it begins. */
+const SEARCH_BUDGET_MS = 10 * 1000
+/**
+ * Stands in for content that is gone. The app cannot open it, so it names the item under Settings and
+ * says how to upload it again. Given no content, it would pass over the item and report success.
+ */
+const UNREADABLE_BASE64 = 'AAAA'
 const UNSAFE_HEADER_RE = /[\r\n\u0000-\u001f\u007f]/
 
 /** @param {string} value @returns {boolean} */
@@ -58,6 +77,39 @@ let conditionalPutSupported = null
 
 /** @type {string | null} */
 let ensuredBaseUrl = null
+
+/**
+ * What this computer has listed lately. Where the server compares nothing, another computer that had
+ * read the manifest before can save its copy over it.
+ * @type {Map<string, Listing>}
+ */
+const recent = new Map()
+
+/** ETags of the versions that this computer has replaced. @type {Set<string>} */
+const superseded = new Set()
+
+/**
+ * Which version had which revision, in all copies of the manifest that were read or saved here. Where
+ * the server compares nothing, two computers can go on from the same copy and use the same ones.
+ * @type {Map<number, string>}
+ */
+const noted = new Map()
+
+/** Since when a manifest that was there before is missing, or 0. */
+let missingSince = 0
+
+/** When the copy of the manifest was saved that was last searched for lost items. */
+let searchedAt = 0
+
+/** Item files that need no second look, by the tag in their name. @type {Set<string>} */
+const checkedTags = new Set()
+
+/** Forgets what is known of the vault, as when it is another one now. */
+function forgetVault() {
+  ensuredBaseUrl = null
+  recent.clear()
+  noted.clear()
+}
 
 /** @type {{ ok: boolean; at: number; summary: string; detail?: string } | null} */
 let lastCheckResult = null
@@ -569,6 +621,17 @@ function etagToTag(etag) {
   return sha256Hex(etag).slice(0, 16)
 }
 
+/**
+ * The generation and revision an item was uploaded with, which its ETag keeps. Listed again, it has
+ * a later revision.
+ * @param {string} etag
+ * @returns {{ generation: number; revision: number } | null}
+ */
+function parseItemEtag(etag) {
+  const match = /^"dav-(\d+)-(\d+)-/.exec(etag)
+  return match ? { generation: Number(match[1]), revision: Number(match[2]) } : null
+}
+
 /** @returns {string} */
 function manifestFileName() {
   return 'manifest.json'
@@ -603,6 +666,8 @@ function approxDecodedBytes(b64) {
 
 /**
  * @typedef {{ etagTag: string; chunkCount: number }} ChunkRef
+ * @typedef {{ item: SyncBackendListItem; chunkRef: ChunkRef | null }} Version
+ * @typedef {{ version: Version; at: number }} Listing
  */
 
 /**
@@ -753,35 +818,86 @@ function pruneExpiredTombstones(manifest, now) {
 }
 
 /**
+ * A manifest as it was read. It is known when an older copy, or the same one, was read or saved before.
+ * @typedef {{
+ *   manifest: VaultManifest
+ *   exists: boolean
+ *   httpEtag: string | null
+ *   isKnown: boolean
+ *   readAt: number
+ * }} LoadedManifest
+ */
+
+/**
+ * Notes which version has which revision in a copy of the manifest.
+ * @param {VaultManifest} manifest
+ * @returns {boolean} Whether there was nothing new in it.
+ */
+function noteRevisions({ items }) {
+  const listed = [...items.values()]
+  /** @param {SyncBackendListItem} item */
+  const isNoted = ({ revision, etag }) => noted.get(revision) === etag
+  // A vault that was reset, or emptied and filled again, shares nothing with the one before.
+  if (!listed.some(isNoted)) {
+    noted.clear()
+    for (const { version: { item } } of recent.values()) noted.set(item.revision, item.etag)
+  }
+  const isKnown = listed.every(isNoted)
+  for (const { revision, etag } of listed) if (!noted.has(revision)) noted.set(revision, etag)
+  return isKnown
+}
+
+/**
+ * Whether a missing manifest was there before: then several items have content, while a first upload
+ * that did not get through leaves only one. Where nothing can be listed, the vault counts as empty.
+ * @param {WebDavConfig} cfg
+ * @returns {Promise<boolean>}
+ */
+function hadManifest(cfg) {
+  return listItemFiles(cfg).then(({ size }) => size > 1, () => false)
+}
+
+/**
  * Fetches the current manifest file from WebDAV (returns empty manifest on 404).
  * @param {WebDavConfig} cfg
- * @returns {Promise<{ manifest: VaultManifest; exists: boolean; httpEtag: string | null }>}
+ * @param {boolean} [isBeginning] Whether a sync begins, so that a computer which has never read the
+ *   manifest finds out whether it is only missing for now.
+ * @returns {Promise<LoadedManifest>}
  */
-async function loadManifest(cfg) {
+async function loadManifest(cfg, isBeginning = false) {
   const res = await davRequest(cfg, 'GET', manifestFileName())
-  if (res.status === 200) {
-    const httpEtag = res.headers['etag'] || null
-    return { manifest: decodeManifest(res.body), exists: true, httpEtag }
+  if (res.status !== 200 && res.status !== 404) throw davHttpError('GET manifest', res)
+  const exists = res.status === 200
+  if (exists) {
+    missingSince = 0
+  } else if (noted.size > 0 || (isBeginning && (await hadManifest(cfg)))) {
+    // Some servers miss a file while it is replaced. Only when it stays away, somebody has emptied
+    // the folder. The app then sees that it starts over, and asks before it uploads everything again.
+    missingSince = missingSince || Date.now()
+    if (!isSettled(missingSince)) throw new Error('The WebDAV sync manifest is missing; please sync again in a minute.')
+    forgetVault()
   }
-  if (res.status === 404) {
-    return { manifest: emptyManifest(), exists: false, httpEtag: null }
-  }
-  throw davHttpError('GET manifest', res)
+  const manifest = exists ? decodeManifest(res.body) : emptyManifest()
+  const isKnown = noteRevisions(manifest)
+  const httpEtag = (exists && res.headers['etag']) || null
+  return { manifest, exists, httpEtag, isKnown, readAt: Date.now() }
 }
 
 /**
  * Saves manifest to WebDAV with If-Match optimistic concurrency when supported.
- * Returns false on 412 Precondition Failed so caller reloads & retries.
+ * Returns 'outdated' on 412 Precondition Failed so caller reloads & retries, and an error when the
+ * server refused it for another reason. Either way it stored nothing. After an error that is thrown it
+ * may have: an answer can get lost, and a gateway give up on a server that goes on.
  * @param {WebDavConfig} cfg
- * @param {VaultManifest} manifest
- * @param {string | null} expectedHttpEtag
- * @returns {Promise<boolean>}
+ * @param {Pick<LoadedManifest, 'manifest' | 'exists' | 'httpEtag' | 'readAt'>} loaded
+ * @returns {Promise<'stored' | 'outdated' | Error>}
  */
-async function saveManifest(cfg, manifest, expectedHttpEtag) {
+async function saveManifest(cfg, { manifest, exists, httpEtag, readAt }) {
+  if (Date.now() - readAt > MAX_COPY_AGE_MS) return 'outdated'
   pruneExpiredTombstones(manifest, Date.now())
   const encoded = encodeManifest(manifest)
   if (utf8ToBytes(encoded).length > MAX_MANIFEST_BYTES) {
-    throw new Error(
+    return new Error(
       'WebDAV sync manifest exceeds the 256 KiB network fetch limit. Consider resetting unused domains.',
     )
   }
@@ -791,34 +907,167 @@ async function saveManifest(cfg, manifest, expectedHttpEtag) {
   /** @type {Record<string, string>} */
   const headers = { 'content-type': 'application/json; charset=utf-8' }
   const canSendIfMatch =
-    typeof expectedHttpEtag === 'string' &&
-    expectedHttpEtag.trim() !== '' &&
-    !isWeakHttpEtag(expectedHttpEtag) &&
-    !hasUnsafeHeaderChars(expectedHttpEtag)
+    typeof httpEtag === 'string' &&
+    httpEtag.trim() !== '' &&
+    !isWeakHttpEtag(httpEtag) &&
+    !hasUnsafeHeaderChars(httpEtag)
   const useIfMatch = canSendIfMatch && conditionalPutSupported !== false
-  if (useIfMatch && expectedHttpEtag) {
-    headers['if-match'] = expectedHttpEtag
+  if (useIfMatch && httpEtag) {
+    headers['if-match'] = httpEtag
   }
+  if (!exists) headers['if-none-match'] = '*'
 
-  const res = await davRequest(cfg, 'PUT', manifestFileName(), { headers, body: encoded })
-  if (res.status >= 200 && res.status < 300) {
-    if (useIfMatch) conditionalPutSupported = true
-    return true
-  }
-  if (res.status === 412) {
-    return false
-  }
-  // Fallback for lightweight WebDAV servers that reject conditional If-Match on PUT.
-  if (useIfMatch && (res.status === 501 || res.status === 400 || res.status === 405)) {
-    conditionalPutSupported = false
-    const retry = await davRequest(cfg, 'PUT', manifestFileName(), {
+  let res = await davRequest(cfg, 'PUT', manifestFileName(), { headers, body: encoded })
+  if (useIfMatch && res.status >= 200 && res.status < 300) conditionalPutSupported = true
+  // Fallback for lightweight WebDAV servers that reject conditional headers on PUT.
+  if ((useIfMatch || !exists) && (res.status === 501 || res.status === 400 || res.status === 405)) {
+    if (useIfMatch) conditionalPutSupported = false
+    res = await davRequest(cfg, 'PUT', manifestFileName(), {
       headers: { 'content-type': 'application/json; charset=utf-8' },
       body: encoded,
     })
-    if (retry.status >= 200 && retry.status < 300) return true
-    throw davHttpError('PUT manifest', retry)
   }
-  throw davHttpError('PUT manifest', res)
+  if (res.status >= 200 && res.status < 300) {
+    noteRevisions(manifest)
+    return 'stored'
+  }
+  if (res.status === 412) return 'outdated'
+  const err = davHttpError('PUT manifest', res)
+  if (res.status >= 400 && res.status < 500 && res.status !== 408) return err
+  throw err
+}
+
+/**
+ * How saving a new version of an item went. 'outdated' (nothing was stored) and 'replaced' (another
+ * computer saved its copy over it) come with the manifest that is there now, to start over from.
+ * @typedef {{ outcome: 'saved'; item: SyncBackendListItem }
+ *   | { outcome: 'refused'; error: Error }
+ *   | { outcome: 'outdated' | 'replaced'; current: LoadedManifest }} CommitResult
+ */
+
+/**
+ * Saves the manifest with a new version of an item. Unless the server compared it with the one that
+ * was read, the manifest is read again, to see whether that version is in it.
+ * @param {WebDavConfig} cfg
+ * @param {LoadedManifest} loaded
+ * @param {SyncBackendListItem} item
+ * @returns {Promise<CommitResult>}
+ */
+async function commitManifest(cfg, loaded, item) {
+  const { exists, httpEtag } = loaded
+  const answer = await saveManifest(cfg, loaded)
+  if (answer instanceof Error) return { outcome: 'refused', error: answer }
+  const isStored = answer === 'stored'
+  const isComparable = exists && httpEtag !== null && httpEtag.trim() !== '' && !isWeakHttpEtag(httpEtag)
+  if (isStored && isComparable && conditionalPutSupported === true) return { outcome: 'saved', item }
+  /** @type {LoadedManifest} */
+  let current
+  try {
+    current = await loadManifest(cfg)
+  } catch (err) {
+    if (!isStored) throw err
+    return { outcome: 'saved', item }
+  }
+  // Also after a 412: a gateway may have sent the same write twice.
+  const listed = current.manifest.items.get(compositeId(item.domain, item.itemId))
+  if (listed && listed.etag === item.etag) return { outcome: 'saved', item: listed }
+  // An older copy that the server still shows says nothing about this write.
+  if (isStored && current.isKnown) return { outcome: 'saved', item }
+  return { outcome: isStored ? 'replaced' : 'outdated', current }
+}
+
+/**
+ * Lists a version of an item under the next revision, for which other computers fetch it.
+ * @param {VaultManifest} manifest
+ * @param {Version} version
+ * @returns {Version}
+ */
+function listNext(manifest, { item, chunkRef }) {
+  const key = compositeId(item.domain, item.itemId)
+  const next = { item: { ...item, revision: manifest.nextRevision++ }, chunkRef }
+  manifest.items.set(key, next.item)
+  if (chunkRef) manifest.chunks.set(key, chunkRef)
+  else manifest.chunks.delete(key)
+  return next
+}
+
+/**
+ * The version of an item that the manifest lists, unless it was deleted.
+ * @param {VaultManifest} manifest
+ * @param {string} key
+ * @returns {Version | null}
+ */
+function liveVersion(manifest, key) {
+  const item = manifest.items.get(key)
+  return item && !item.deleted ? { item, chunkRef: manifest.chunks.get(key) || null } : null
+}
+
+/**
+ * Goes on counting after a revision that is not in this copy of the manifest, but was given.
+ * @param {VaultManifest} manifest
+ * @param {number} revision
+ */
+function skipRevision(manifest, revision) {
+  manifest.nextRevision = Math.max(manifest.nextRevision, revision + 1)
+}
+
+/** @param {number} at @param {number} [ms] @returns {boolean} */
+function isSettled(at, ms = SETTLE_MS) {
+  return Date.now() - at >= ms
+}
+
+/**
+ * Remembers what this computer has listed, and what that replaced.
+ * @param {Version} version
+ * @param {SyncBackendListItem | undefined} existing
+ */
+function remember(version, existing) {
+  recent.set(compositeId(version.item.domain, version.item.itemId), { version, at: Date.now() })
+  if (existing) superseded.add(existing.etag)
+}
+
+/**
+ * Lists a version again, after all revisions that were ever given: other computers only look for
+ * later ones than they have read.
+ * @param {VaultManifest} manifest
+ * @param {Version} version
+ * @returns {Version}
+ */
+function relist(manifest, version) {
+  skipRevision(manifest, Math.max(...noted.keys()))
+  return listNext(manifest, version)
+}
+
+/**
+ * Puts right what a slower write of another computer did to the manifest. An item gets a new revision
+ * if another version had its one before, since who has read that copy would pass over the item. And
+ * what was dropped of this computer's is listed again.
+ * @param {WebDavConfig} cfg
+ * @param {VaultManifest} manifest
+ * @param {boolean} isSaving Whether the manifest is saved in any case.
+ * @returns {Promise<boolean>} Whether it was changed.
+ */
+async function mendManifest(cfg, manifest, isSaving) {
+  const taken = [...manifest.items].filter(([, { revision, etag }]) => noted.get(revision) !== etag)
+  for (const [key, item] of taken) relist(manifest, { item, chunkRef: manifest.chunks.get(key) || null })
+  let isChanged = taken.length > 0
+  for (const [key, own] of recent) {
+    const { item } = own.version
+    const listed = manifest.items.get(key)
+    // Any other version is a newer one of another computer.
+    const isDropped = listed ? superseded.has(listed.etag) : !item.deleted
+    const isOverdue = isSettled(own.at)
+    // Until then it may only not be visible yet. After that its content may be gone as well, as when
+    // somebody has emptied the folder.
+    if (isDropped && (isOverdue ? item.deleted || (await hasContent(cfg, item)) : isSaving || isChanged)) {
+      own.version = relist(manifest, own.version)
+      own.at = Date.now()
+      isChanged = true
+    } else if (isOverdue) {
+      recent.delete(key)
+    }
+  }
+  return isChanged
 }
 
 // ---------------------------------------------------------------------------
@@ -860,6 +1109,16 @@ async function deleteChunkRef(cfg, domain, itemId, ref) {
   if (names.length > 0) {
     await deleteFiles(cfg, names)
   }
+}
+
+/**
+ * Deletes the content of a version of an item.
+ * @param {WebDavConfig} cfg
+ * @param {Version} version
+ */
+async function deleteContent(cfg, { item, chunkRef }) {
+  await deleteFiles(cfg, [itemFileName(item.domain, item.itemId, etagToTag(item.etag))])
+  if (chunkRef) await deleteChunkRef(cfg, item.domain, item.itemId, chunkRef)
 }
 
 /**
@@ -1004,6 +1263,7 @@ async function getEncryptedObject(cfg, domain, itemId, expectedEtag) {
     for (let idx = 0; idx < chunkCount; idx++) {
       const partName = chunkFileName(domain, itemId, etagTag, idx)
       const partRes = await davRequest(cfg, 'GET', partName)
+      if (partRes.status === 404) return null
       if (partRes.status !== 200) {
         throw davHttpError('GET chunk ' + idx, partRes)
       }
@@ -1016,6 +1276,200 @@ async function getEncryptedObject(cfg, domain, itemId, expectedEtag) {
     ciphertextBase64: typeof envelope.ciphertextBase64 === 'string' ? envelope.ciphertextBase64 : '',
     envelope,
   }
+}
+
+/**
+ * Whether the content of a listed version is there.
+ * @param {WebDavConfig} cfg
+ * @param {SyncBackendListItem} item
+ * @returns {Promise<boolean>}
+ */
+async function hasContent(cfg, item) {
+  return (await getEncryptedObject(cfg, item.domain, item.itemId, item.etag)) !== null
+}
+
+/**
+ * Whether a listed version has lost its content, so that it may be uploaded again. That of a new one
+ * may only not be visible yet.
+ * @param {WebDavConfig} cfg
+ * @param {SyncBackendListItem} item
+ * @returns {Promise<boolean>}
+ */
+async function isContentGone(cfg, item) {
+  return isSettled(item.updatedAt, MAX_UNSEEN_MS) && !(await hasContent(cfg, item))
+}
+
+// ---------------------------------------------------------------------------
+// Finding what a manifest has lost
+// ---------------------------------------------------------------------------
+
+/**
+ * Lists the item files in the sync folder: their names, by the tag and the item hash in them.
+ * @param {WebDavConfig} cfg
+ * @returns {Promise<Map<string, Map<string, string>>>}
+ */
+async function listItemFiles(cfg) {
+  const res = await davRequest(cfg, 'PROPFIND', '', {
+    headers: { depth: '1', 'content-type': 'application/xml; charset=utf-8' },
+    body: '<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:"><prop><resourcetype/></prop></propfind>',
+    timeoutMs: SEARCH_BUDGET_MS,
+  })
+  if (res.status !== 207) throw davHttpError('PROPFIND', res)
+  /** @type {Map<string, Map<string, string>>} */
+  const files = new Map()
+  const names = /item-([0-9a-f]{64})-([0-9a-f]{16})\.json(?=\s*<)/g
+  for (let match = names.exec(res.body); match; match = names.exec(res.body)) {
+    const [name, hash, tag] = match
+    const versions = files.get(hash) || new Map()
+    files.set(hash, versions.set(tag, name))
+  }
+  return files
+}
+
+/**
+ * Reads what an item file says about its version, or null when it is none of this vault.
+ * @param {WebDavConfig} cfg
+ * @param {string} fileName
+ * @param {string} tag
+ * @param {number} generation
+ * @returns {Promise<Version | null>}
+ */
+async function readVersion(cfg, fileName, tag, generation) {
+  const res = await davRequest(cfg, 'GET', fileName)
+  if (res.status === 404) return null
+  if (res.status !== 200) throw davHttpError('GET item', res)
+  /** @type {any} */
+  let envelope
+  try {
+    envelope = JSON.parse(res.body)
+  } catch {
+    return null
+  }
+  const etag = envelope && typeof envelope.etag === 'string' ? envelope.etag : ''
+  const uploaded = parseItemEtag(etag)
+  if (!uploaded || uploaded.generation !== generation) return null
+  return {
+    item: {
+      domain: String(envelope.domain),
+      itemId: String(envelope.itemId),
+      revision: uploaded.revision,
+      etag,
+      schemaVersion: Number(envelope.schemaVersion) || 1,
+      sizeBytes: Number(envelope.sizeBytes) || 0,
+      deleted: false,
+      tombstoneExpiresAt: null,
+      deviceId: typeof envelope.deviceId === 'string' ? envelope.deviceId : null,
+      updatedAt: Number(envelope.updatedAt) || 0,
+    },
+    chunkRef: envelope.chunked === true ? { etagTag: tag, chunkCount: Number(envelope.chunkCount) } : null,
+  }
+}
+
+/**
+ * Finds the newest version that is left of an item, which is not listed or has lost its content. It
+ * is listed again like one that a slower write has dropped.
+ * @param {WebDavConfig} cfg
+ * @param {number} generation
+ * @param {SyncBackendListItem | undefined} listed
+ * @param {Map<string, string>} files Names by tag.
+ */
+async function findLostItem(cfg, generation, listed, files) {
+  // The list of files may be an older one, or cut short, so this asks for the content itself.
+  if (listed && (await hasContent(cfg, listed))) {
+    checkedTags.add(etagToTag(listed.etag))
+    return
+  }
+  const lost = listed ? parseItemEtag(listed.etag) : null
+  /** @type {Version | null} */
+  let newest = null
+  for (const [tag, fileName] of files) {
+    if (checkedTags.has(tag)) continue
+    const version = await readVersion(cfg, fileName, tag, generation)
+    // It may be about to be listed.
+    if (version && !isSettled(version.item.updatedAt)) return
+    // What was deleted longer ago is not listed as deleted any more, and an older version than the
+    // one that was lost would replace newer content on other computers.
+    const isUseful =
+      version !== null &&
+      (lost
+        ? version.item.revision >= lost.revision
+        : Date.now() - version.item.updatedAt < TOMBSTONE_TTL_MS)
+    if (!isUseful) checkedTags.add(tag)
+    else if (!newest || version.item.revision > newest.item.revision) newest = version
+  }
+  if (newest) {
+    const { item } = newest
+    recent.set(compositeId(item.domain, item.itemId), { version: newest, at: 0 })
+    if (listed) superseded.add(listed.etag)
+    // Another version may have got its revision since.
+    noted.set(item.revision, item.etag)
+  } else if (listed && lost && listed.revision === lost.revision) {
+    // Nothing is left. Computers that passed over it before get to see it under a new revision.
+    noted.set(listed.revision, '')
+  }
+}
+
+/**
+ * Looks for items whose content is gone, and for versions that were uploaded but are not listed, as
+ * after two computers wrote at once on a server that compares nothing.
+ * @param {WebDavConfig} cfg
+ * @param {VaultManifest} manifest
+ */
+async function findLostItems(cfg, manifest) {
+  // There is something to find only after somebody wrote, and once all are done with it.
+  if (manifest.updatedAt === searchedAt || !isSettled(manifest.updatedAt)) return
+  const startedAt = Date.now()
+  /** @type {Map<string, Map<string, string>>} */
+  let files
+  try {
+    files = await listItemFiles(cfg)
+  } catch (err) {
+    console.warn('Failed to list the WebDAV sync folder:', err)
+    searchedAt = manifest.updatedAt
+    return
+  }
+  /** @type {Map<string, SyncBackendListItem>} */
+  const listed = new Map()
+  for (const item of manifest.items.values()) {
+    const hash = itemHash(item.domain, item.itemId)
+    listed.set(hash, item)
+    if (!files.has(hash)) files.set(hash, new Map())
+  }
+  for (const [hash, versions] of files) {
+    const item = listed.get(hash)
+    const tag = item ? etagToTag(item.etag) : ''
+    // Beside a deletion, or a version with its content, all others are old ones.
+    if (item && (item.deleted || versions.has(tag) || checkedTags.has(tag))) continue
+    // The next sync goes on with the rest.
+    if (Date.now() - startedAt > SEARCH_BUDGET_MS) return
+    await findLostItem(cfg, manifest.generation, item, versions)
+  }
+  searchedAt = manifest.updatedAt
+}
+
+/**
+ * Reads the manifest for a sync that begins, and puts it right.
+ * @param {WebDavConfig} cfg
+ * @returns {Promise<VaultManifest>}
+ */
+async function loadMendedManifest(cfg) {
+  let loaded = await loadManifest(cfg, true)
+  try {
+    await findLostItems(cfg, loaded.manifest)
+    for (let attempt = 0; attempt < MAX_MANIFEST_RETRIES; attempt++) {
+      if (!(await mendManifest(cfg, loaded.manifest, attempt > 0))) break
+      loaded.manifest.updatedAt = Date.now()
+      if ((await saveManifest(cfg, loaded)) === 'stored') break
+      loaded = await loadManifest(cfg)
+    }
+  } catch (err) {
+    // The sync goes on with what is there.
+    console.warn('Failed to mend the WebDAV sync manifest:', err)
+    loaded = await loadManifest(cfg)
+  }
+  // What was just listed may not be visible yet. Going back behind it would look like a reset.
+  for (const { version: { item } } of recent.values()) skipRevision(loaded.manifest, item.revision)
+  return loaded.manifest
 }
 
 /**
@@ -1040,7 +1494,7 @@ function enqueueWrite(fn) {
 /** @returns {Promise<SyncBackendStatus>} */
 async function handleGetStatus() {
   const cfg = await readConfig()
-  const { manifest } = await loadManifest(cfg)
+  const manifest = await enqueueWrite(() => loadMendedManifest(cfg))
   let itemCount = 0
   let usedBytes = 0
   for (const item of manifest.items.values()) {
@@ -1101,40 +1555,72 @@ async function handleListItems(req) {
  */
 async function handleGetItem(req) {
   const cfg = await readConfig()
-  const { manifest } = await loadManifest(cfg)
-  const meta = manifest.items.get(compositeId(req.domain, req.itemId))
-  if (!meta) return null
-  if (meta.deleted) {
+  const key = compositeId(req.domain, req.itemId)
+  let missing = ''
+  for (;;) {
+    const { manifest } = await loadManifest(cfg)
+    const meta = manifest.items.get(key)
+    if (!meta) return null
+    if (meta.deleted) {
+      return {
+        domain: meta.domain,
+        itemId: meta.itemId,
+        revision: meta.revision,
+        etag: meta.etag,
+        schemaVersion: meta.schemaVersion,
+        sizeBytes: 0,
+        deleted: true,
+        tombstoneExpiresAt: meta.tombstoneExpiresAt,
+        deviceId: meta.deviceId,
+        updatedAt: meta.updatedAt,
+        ciphertextBase64: '',
+      }
+    }
+
+    const stored = await getEncryptedObject(cfg, req.domain, req.itemId, meta.etag)
+    if (!stored && meta.etag !== missing) {
+      // Another computer may have replaced this version meanwhile.
+      missing = meta.etag
+      continue
+    }
+    if (!stored && !isSettled(meta.updatedAt, MAX_UNSEEN_MS)) {
+      throw new Error(
+        'The WebDAV server does not show the content of ' +
+          req.domain +
+          '/' +
+          req.itemId +
+          ' to this computer yet. Sync goes on by itself in a while. ' +
+          'If you use a gateway such as Alist, connect all your computers to the same one.',
+      )
+    }
+
     return {
       domain: meta.domain,
       itemId: meta.itemId,
       revision: meta.revision,
       etag: meta.etag,
       schemaVersion: meta.schemaVersion,
-      sizeBytes: 0,
-      deleted: true,
-      tombstoneExpiresAt: meta.tombstoneExpiresAt,
+      sizeBytes: meta.sizeBytes,
+      deleted: false,
+      tombstoneExpiresAt: null,
       deviceId: meta.deviceId,
       updatedAt: meta.updatedAt,
-      ciphertextBase64: '',
+      ciphertextBase64: stored ? stored.ciphertextBase64 : UNREADABLE_BASE64,
     }
   }
+}
 
-  const stored = await getEncryptedObject(cfg, req.domain, req.itemId, meta.etag)
-  if (!stored) return null
-
-  return {
-    domain: meta.domain,
-    itemId: meta.itemId,
-    revision: meta.revision,
-    etag: meta.etag,
-    schemaVersion: meta.schemaVersion,
-    sizeBytes: meta.sizeBytes,
-    deleted: false,
-    tombstoneExpiresAt: null,
-    deviceId: meta.deviceId,
-    updatedAt: meta.updatedAt,
-    ciphertextBase64: stored.ciphertextBase64,
+/**
+ * Cleans up after a new version of an item was saved.
+ * @param {WebDavConfig} cfg
+ * @param {Version | null} replaced
+ */
+async function deleteReplaced(cfg, replaced) {
+  if (!replaced) return
+  try {
+    await deleteContent(cfg, replaced)
+  } catch (err) {
+    console.warn('Failed to clean up superseded WebDAV files:', err)
   }
 }
 
@@ -1148,10 +1634,25 @@ async function handlePutItem(req) {
     const key = compositeId(req.domain, req.itemId)
     const sizeBytes = approxDecodedBytes(req.ciphertextBase64)
     const nonce = await kettu.call('random.bytes', 8)
+    /** @type {Version | null} */
+    let uploaded = null
+    let mayBeListed = false
+    // Only while the server has refused every manifest that lists it. After an error that is thrown
+    // it may have stored one, so the content stays.
+    const discardUpload = async () => {
+      if (!uploaded || mayBeListed) return
+      try {
+        await deleteContent(cfg, uploaded)
+      } catch {
+        // Best-effort cleanup of uncommitted candidate files.
+      }
+    }
 
+    let loaded = await loadManifest(cfg)
     for (let attempt = 0; attempt < MAX_MANIFEST_RETRIES; attempt++) {
-      const { manifest, httpEtag } = await loadManifest(cfg)
+      const { manifest } = loaded
       if (Number.isSafeInteger(req.generation) && req.generation !== manifest.generation) {
+        await discardUpload()
         throw new Error(
           'WebDAV sync vault generation mismatch (remote generation ' +
             manifest.generation +
@@ -1160,110 +1661,64 @@ async function handlePutItem(req) {
             '); refresh vault status before syncing.',
         )
       }
+      await mendManifest(cfg, manifest, true)
       const existing = manifest.items.get(key)
-      const previousChunkRef = manifest.chunks.get(key) || null
+      const replaced = liveVersion(manifest, key)
 
-      if (req.expectedEtag === null && existing && !existing.deleted) {
+      const createsOnly = req.ifNoneMatch === '*' || req.expectedEtag === null
+      const isUnexpected =
+        replaced !== null &&
+        (createsOnly || (typeof req.expectedEtag === 'string' && replaced.item.etag !== req.expectedEtag))
+      if (replaced && isUnexpected && !(await isContentGone(cfg, replaced.item))) {
+        await discardUpload()
         return {
           ok: false,
           conflict: true,
-          currentEtag: existing.etag,
-          currentRevision: existing.revision,
-        }
-      }
-      if (
-        typeof req.expectedEtag === 'string' &&
-        existing &&
-        !existing.deleted &&
-        existing.etag !== req.expectedEtag
-      ) {
-        return {
-          ok: false,
-          conflict: true,
-          currentEtag: existing.etag,
-          currentRevision: existing.revision,
+          currentEtag: replaced.item.etag,
+          currentRevision: replaced.item.revision,
         }
       }
 
-      const revision = manifest.nextRevision
-      const etag = '"dav-' + manifest.generation + '-' + revision + '-' + nonce + '"'
-      const updatedAt = Date.now()
-      const deviceId = typeof req.deviceId === 'string' && req.deviceId ? req.deviceId : null
-
-      const uploaded = await putEncryptedObject(cfg, {
-        domain: req.domain,
-        itemId: req.itemId,
-        revision,
-        etag,
-        schemaVersion: req.schemaVersion,
-        sizeBytes,
-        deviceId,
-        updatedAt,
-        ciphertextBase64: req.ciphertextBase64,
-      })
-
-      manifest.nextRevision = revision + 1
-      manifest.updatedAt = updatedAt
-      manifest.items.set(key, {
-        domain: req.domain,
-        itemId: req.itemId,
-        revision,
-        etag,
-        schemaVersion: req.schemaVersion,
-        sizeBytes,
-        deleted: false,
-        tombstoneExpiresAt: null,
-        deviceId,
-        updatedAt,
-      })
-      if (uploaded.chunkRef) manifest.chunks.set(key, uploaded.chunkRef)
-      else manifest.chunks.delete(key)
-
-      let saved = false
-      try {
-        saved = await saveManifest(cfg, manifest, httpEtag)
-      } catch (err) {
-        try {
-          await deleteFiles(cfg, [uploaded.fileName])
-          if (uploaded.chunkRef) {
-            await deleteChunkRef(cfg, req.domain, req.itemId, uploaded.chunkRef)
-          }
-        } catch {
-          // Best-effort cleanup of uncommitted candidate files.
+      if (!uploaded) {
+        const revision = manifest.nextRevision
+        /** @type {SyncBackendListItem} */
+        const item = {
+          domain: req.domain,
+          itemId: req.itemId,
+          revision,
+          etag: '"dav-' + manifest.generation + '-' + revision + '-' + nonce + '"',
+          schemaVersion: req.schemaVersion,
+          sizeBytes,
+          deleted: false,
+          tombstoneExpiresAt: null,
+          deviceId: typeof req.deviceId === 'string' && req.deviceId ? req.deviceId : null,
+          updatedAt: Date.now(),
         }
-        throw err
+        const { chunkRef } = await putEncryptedObject(cfg, {
+          ...item,
+          ciphertextBase64: req.ciphertextBase64,
+        })
+        uploaded = { item, chunkRef }
       }
-      if (saved) {
-        if (existing && !existing.deleted && existing.etag) {
-          const oldTag = etagToTag(existing.etag)
-          if (oldTag !== uploaded.etagTag) {
-            try {
-              await deleteFiles(cfg, [itemFileName(req.domain, req.itemId, oldTag)])
-            } catch (err) {
-              console.warn('Failed to clean up superseded WebDAV item file:', err)
-            }
-          }
-        }
-        if (previousChunkRef && previousChunkRef.etagTag !== uploaded.etagTag) {
-          try {
-            await deleteChunkRef(cfg, req.domain, req.itemId, previousChunkRef)
-          } catch (err) {
-            console.warn('Failed to clean up superseded WebDAV chunks:', err)
-          }
-        }
-        return { ok: true, revision, etag, sizeBytes, updatedAt }
+      const listed = listNext(manifest, uploaded)
+      manifest.updatedAt = Date.now()
+
+      const result = await commitManifest(cfg, loaded, listed.item)
+      if (result.outcome === 'saved') {
+        const { item } = result
+        remember({ ...listed, item }, existing)
+        await deleteReplaced(cfg, replaced)
+        return { ok: true, revision: item.revision, etag: item.etag, sizeBytes, updatedAt: item.updatedAt }
       }
-      // 412 Precondition Failed: remove uncommitted candidate version before retrying.
-      try {
-        await deleteFiles(cfg, [uploaded.fileName])
-        if (uploaded.chunkRef) {
-          await deleteChunkRef(cfg, req.domain, req.itemId, uploaded.chunkRef)
-        }
-      } catch {
-        // Best-effort cleanup on conflict retry.
+      if (result.outcome === 'refused') {
+        await discardUpload()
+        throw result.error
       }
+      if (result.outcome === 'replaced') mayBeListed = true
+      loaded = result.current
     }
 
+    await discardUpload()
     throw new Error('Concurrent write conflict on WebDAV manifest after retries; please sync again.')
   })
 }
@@ -1278,71 +1733,69 @@ async function handleDeleteItem(req) {
     const key = compositeId(req.domain, req.itemId)
     const nonce = await kettu.call('random.bytes', 8)
 
+    let loaded = await loadManifest(cfg)
     for (let attempt = 0; attempt < MAX_MANIFEST_RETRIES; attempt++) {
-      const { manifest, httpEtag } = await loadManifest(cfg)
+      const { manifest } = loaded
       if (Number.isSafeInteger(req.generation) && req.generation !== manifest.generation) {
-        throw new Error(
-          'WebDAV sync vault generation mismatch (remote generation ' +
-            manifest.generation +
-            ', request generation ' +
-            req.generation +
-            '); refresh vault status before syncing.',
-        )
+        return {
+          ok: false,
+          conflict: true,
+          currentEtag: '',
+          currentRevision: 0,
+          reason: 'vault_generation_mismatch',
+          currentGeneration: manifest.generation,
+        }
       }
+      await mendManifest(cfg, manifest, true)
       const existing = manifest.items.get(key)
-      const previousChunkRef = manifest.chunks.get(key) || null
+      const replaced = liveVersion(manifest, key)
 
       if (
+        replaced &&
         typeof req.expectedEtag === 'string' &&
-        existing &&
-        !existing.deleted &&
-        existing.etag !== req.expectedEtag
+        replaced.item.etag !== req.expectedEtag &&
+        !(await isContentGone(cfg, replaced.item))
       ) {
         return {
           ok: false,
           conflict: true,
-          currentEtag: existing.etag,
-          currentRevision: existing.revision,
+          currentEtag: replaced.item.etag,
+          currentRevision: replaced.item.revision,
+          reason: 'etag_mismatch',
         }
       }
 
       const revision = manifest.nextRevision
-      const etag = '"del-' + manifest.generation + '-' + revision + '-' + nonce + '"'
       const updatedAt = Date.now()
       const tombstoneExpiresAt = updatedAt + TOMBSTONE_TTL_MS
-      const deviceId = typeof req.deviceId === 'string' && req.deviceId ? req.deviceId : null
-
-      manifest.nextRevision = revision + 1
-      manifest.updatedAt = updatedAt
-      manifest.items.set(key, {
-        domain: req.domain,
-        itemId: req.itemId,
-        revision,
-        etag,
-        schemaVersion: existing ? existing.schemaVersion : 1,
-        sizeBytes: 0,
-        deleted: true,
-        tombstoneExpiresAt,
-        deviceId,
-        updatedAt,
+      const deletion = listNext(manifest, {
+        item: {
+          domain: req.domain,
+          itemId: req.itemId,
+          revision,
+          etag: '"del-' + manifest.generation + '-' + revision + '-' + nonce + '"',
+          schemaVersion: existing ? existing.schemaVersion : 1,
+          sizeBytes: 0,
+          deleted: true,
+          tombstoneExpiresAt,
+          deviceId: typeof req.deviceId === 'string' && req.deviceId ? req.deviceId : null,
+          updatedAt,
+        },
+        chunkRef: null,
       })
-      manifest.chunks.delete(key)
+      manifest.updatedAt = updatedAt
 
-      const saved = await saveManifest(cfg, manifest, httpEtag)
-      if (saved) {
-        if (existing && !existing.deleted && existing.etag) {
-          const oldTag = etagToTag(existing.etag)
-          try {
-            await deleteFiles(cfg, [itemFileName(req.domain, req.itemId, oldTag)])
-            if (previousChunkRef && previousChunkRef.etagTag === oldTag) {
-              await deleteChunkRef(cfg, req.domain, req.itemId, previousChunkRef)
-            }
-          } catch (err) {
-            console.warn('Failed to clean up deleted WebDAV item payload:', err)
-          }
-        }
-        return { ok: true, revision, etag, tombstoneExpiresAt }
+      const result = await commitManifest(cfg, loaded, deletion.item)
+      if (result.outcome === 'saved') {
+        // An earlier version of the plugin may have dropped the item from the manifest. Its content goes
+        // as well, or the next search would list it again.
+        const dropped = existing || !req.expectedEtag ? undefined : { ...deletion.item, etag: req.expectedEtag }
+        remember(deletion, existing || dropped)
+        await deleteReplaced(cfg, replaced || (dropped ? { item: dropped, chunkRef: null } : null))
+        return { ok: true, revision, etag: deletion.item.etag, tombstoneExpiresAt }
       }
+      if (result.outcome === 'refused') throw result.error
+      loaded = result.current
     }
 
     throw new Error('Concurrent delete conflict on WebDAV manifest after retries; please sync again.')
@@ -1383,10 +1836,11 @@ async function handleResetVault() {
       chunks: new Map(),
     }
 
+    forgetVault()
     // Save the bumped manifest first so a cleanup timeout never leaves the old generation half-deleted.
-    const saved = await saveManifest(cfg, fresh, null)
-    if (!saved) {
-      throw new Error('Failed to save reset WebDAV manifest.')
+    const answer = await saveManifest(cfg, { manifest: fresh, exists: true, httpEtag: null, readAt: updatedAt })
+    if (answer !== 'stored') {
+      throw answer instanceof Error ? answer : new Error('Failed to save reset WebDAV manifest.')
     }
 
     if (toDelete.length > 0) {
@@ -1571,10 +2025,10 @@ async function renderStatusView(hintLocale) {
         '| --- | --- | --- |',
         '| 坚果云 | `https://dav.jianguoyun.com/dav/` | 自动创建同步目录；需用应用密码 |',
         '| Nextcloud | `https://cloud.example.com/remote.php/dav/files/<user>/` | 建议使用应用密码 |',
-        '| Alist / OpenList | `http://127.0.0.1:5244/dav/` | 需开启 WebDAV 写入权限 |',
+        '| Alist / OpenList | `http://127.0.0.1:5244/dav/` | 需开启 WebDAV 写入权限；几台电脑连同一个 Alist（填它的局域网地址），不要每台各开一个 |',
         '| 群晖 NAS | `https://nas.example.com:5006/` | 需启用 WebDAV Server |',
         '',
-        '测试通过后，前往 **设置 › 云与同步** 选择 **WebDAV 存储** 即可启用。',
+        '测试通过后，前往 **设置 › 云同步** 选择 **WebDAV 存储** 即可启用。',
       ].join('\n')
     : [
         '### Provider setup reference',
@@ -1583,17 +2037,17 @@ async function renderStatusView(hintLocale) {
         '| --- | --- | --- |',
         '| Jianguoyun | `https://dav.jianguoyun.com/dav/` | Auto-creates sync folder; use app password |',
         '| Nextcloud | `https://cloud.example.com/remote.php/dav/files/<user>/` | App password recommended |',
-        '| Alist / OpenList | `http://127.0.0.1:5244/dav/` | Enable WebDAV write permission |',
+        '| Alist / OpenList | `http://127.0.0.1:5244/dav/` | Enable WebDAV write permission; connect all your computers to one Alist by its network address, not to one on each |',
         '| Synology NAS | `https://nas.example.com:5006/` | Enable WebDAV Server package |',
         '',
-        'After testing succeeds, open **Settings > Cloud & Sync** and choose **WebDAV Storage**.',
+        'After testing succeeds, open **Settings > Cloud sync** and choose **WebDAV Storage**.',
       ].join('\n')
 
   return {
     title: zh ? 'WebDAV 云同步' : 'WebDAV Cloud Sync',
     subtitle: zh
-      ? '零知识端到端加密存储后端（自动创建同步目录）'
-      : 'Zero-knowledge E2EE storage backend (auto-creates sync folder)',
+      ? '内容端到端加密的存储后端（自动创建同步目录）'
+      : 'Storage backend with end-to-end encrypted content (auto-creates sync folder)',
     icon: 'database',
     badges,
     fields,
@@ -1632,6 +2086,6 @@ kettu.on('view.action', async ({ view, action, locale }) => {
 
 kettu.on('settings.changed', () => {
   conditionalPutSupported = null
-  ensuredBaseUrl = null
+  forgetVault()
   lastCheckResult = null
 })

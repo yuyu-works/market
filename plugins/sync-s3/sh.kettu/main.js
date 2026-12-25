@@ -33,10 +33,29 @@ const TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000
 const CHUNK_CHAR_SIZE = 180000
 const MAX_CHUNKS = 24
 const MAX_MANIFEST_BYTES = 248000
-const MAX_MANIFEST_RETRIES = 3
+const MAX_MANIFEST_RETRIES = 5
 const DEFAULT_FETCH_TIMEOUT_MS = 25000
 const DELETE_CONCURRENCY = 6
 const ETAG_TAG_RE = /^[0-9a-f]{16}$/
+/**
+ * How long saving the manifest may be under way, or not be visible to others. The app waits 30 s for an
+ * answer, so after a minute nobody saves a copy of it any more that was read before.
+ */
+const SETTLE_MS = 60 * 1000
+/**
+ * How long other computers may not see content that was just uploaded. A gateway such as Alist keeps
+ * its list of a folder for half an hour, so a computer that has one of its own sees new files late.
+ */
+const MAX_UNSEEN_MS = 60 * 60 * 1000
+/** A copy of the manifest that was read longer ago than this is read again before it is changed. */
+const MAX_COPY_AGE_MS = 5 * 1000
+/** How long a sync may look for lost items before it begins. */
+const SEARCH_BUDGET_MS = 10 * 1000
+/**
+ * Stands in for content that is gone. The app cannot open it, so it names the item under Settings and
+ * says how to upload it again. Given no content, it would pass over the item and report success.
+ */
+const UNREADABLE_BASE64 = 'AAAA'
 const UNSAFE_HEADER_RE = /[\r\n\u0000-\u001f\u007f]/
 
 /** @param {string} value @returns {boolean} */
@@ -54,6 +73,38 @@ let writeQueue = Promise.resolve()
 
 /** @type {boolean | null} */
 let conditionalPutSupported = null
+
+/**
+ * What this computer has listed lately. Where the server compares nothing, another computer that had
+ * read the manifest before can save its copy over it.
+ * @type {Map<string, Listing>}
+ */
+const recent = new Map()
+
+/** ETags of the versions that this computer has replaced. @type {Set<string>} */
+const superseded = new Set()
+
+/**
+ * Which version had which revision, in all copies of the manifest that were read or saved here. Where
+ * the server compares nothing, two computers can go on from the same copy and use the same ones.
+ * @type {Map<number, string>}
+ */
+const noted = new Map()
+
+/** Since when a manifest that was there before is missing, or 0. */
+let missingSince = 0
+
+/** When the copy of the manifest was saved that was last searched for lost items. */
+let searchedAt = 0
+
+/** Item objects that need no second look, by the tag in their key. @type {Set<string>} */
+const checkedTags = new Set()
+
+/** Forgets what is known of the vault, as when it is another one now. */
+function forgetVault() {
+  recent.clear()
+  noted.clear()
+}
 
 /** @type {{ ok: boolean; at: number; summary: string; detail?: string } | null} */
 let lastCheckResult = null
@@ -775,6 +826,17 @@ function etagToTag(etag) {
   return sha256Hex(etag).slice(0, 16)
 }
 
+/**
+ * The generation and revision an item was uploaded with, which its ETag keeps. Listed again, it has
+ * a later revision.
+ * @param {string} etag
+ * @returns {{ generation: number; revision: number } | null}
+ */
+function parseItemEtag(etag) {
+  const match = /^"s3-(\d+)-(\d+)-/.exec(etag)
+  return match ? { generation: Number(match[1]), revision: Number(match[2]) } : null
+}
+
 /** @param {S3Config} cfg @returns {string} */
 function manifestKey(cfg) {
   return prefixedKey(cfg, 'manifest.json')
@@ -808,6 +870,7 @@ function approxDecodedBytes(b64) {
  *   updatedAt: number
  *   items: Map<string, SyncBackendListItem>
  * }} VaultManifest
+ * @typedef {{ item: SyncBackendListItem; at: number }} Listing
  */
 
 /**
@@ -924,39 +987,87 @@ function pruneExpiredTombstones(manifest, now) {
 }
 
 /**
+ * A manifest as it was read. It is known when an older copy, or the same one, was read or saved before.
+ * @typedef {{
+ *   manifest: VaultManifest
+ *   exists: boolean
+ *   httpEtag: string | null
+ *   isKnown: boolean
+ *   readAt: number
+ * }} LoadedManifest
+ */
+
+/**
+ * Notes which version has which revision in a copy of the manifest.
+ * @param {VaultManifest} manifest
+ * @returns {boolean} Whether there was nothing new in it.
+ */
+function noteRevisions({ items }) {
+  const listed = [...items.values()]
+  /** @param {SyncBackendListItem} item */
+  const isNoted = ({ revision, etag }) => noted.get(revision) === etag
+  // A vault that was reset, or emptied and filled again, shares nothing with the one before.
+  if (!listed.some(isNoted)) {
+    noted.clear()
+    for (const { item } of recent.values()) noted.set(item.revision, item.etag)
+  }
+  const isKnown = listed.every(isNoted)
+  for (const { revision, etag } of listed) if (!noted.has(revision)) noted.set(revision, etag)
+  return isKnown
+}
+
+/**
+ * Whether a missing manifest was there before: then several items have content, while a first upload
+ * that did not get through leaves only one. Where nothing can be listed, the vault counts as empty.
+ * @param {S3Config} cfg
+ * @returns {Promise<boolean>}
+ */
+function hadManifest(cfg) {
+  return listItemObjects(cfg).then(({ size }) => size > 1, () => false)
+}
+
+/**
  * Fetches the current manifest.json from S3 (returns an empty manifest on NoSuchKey).
  * @param {S3Config} cfg
- * @returns {Promise<{ manifest: VaultManifest; exists: boolean; httpEtag: string | null }>}
+ * @param {boolean} [isBeginning] Whether a sync begins, so that a computer which has never read the
+ *   manifest finds out whether it is only missing for now.
+ * @returns {Promise<LoadedManifest>}
  */
-async function loadManifest(cfg) {
+async function loadManifest(cfg, isBeginning = false) {
   const res = await s3Request(cfg, 'GET', manifestKey(cfg))
-  if (res.status === 200) {
-    const httpEtag = res.headers['etag'] || null
-    return { manifest: decodeManifest(res.body), exists: true, httpEtag }
+  const isMissing = res.status === 404 && parseS3Error(res.status, res.body).code !== 'NoSuchBucket'
+  if (res.status !== 200 && !isMissing) throw s3HttpError('GET manifest', cfg, res)
+  const exists = res.status === 200
+  if (exists) {
+    missingSince = 0
+  } else if (noted.size > 0 || (isBeginning && (await hadManifest(cfg)))) {
+    // Some servers miss a file while it is replaced. Only when it stays away, somebody has emptied
+    // the bucket. The app then sees that it starts over, and asks before it uploads everything again.
+    missingSince = missingSince || Date.now()
+    if (!isSettled(missingSince)) throw new Error('The S3 sync manifest is missing; please sync again in a minute.')
+    forgetVault()
   }
-  if (res.status === 404) {
-    const err = parseS3Error(res.status, res.body)
-    if (err.code === 'NoSuchBucket') {
-      throw s3HttpError('GET manifest', cfg, res)
-    }
-    return { manifest: emptyManifest(), exists: false, httpEtag: null }
-  }
-  throw s3HttpError('GET manifest', cfg, res)
+  const manifest = exists ? decodeManifest(res.body) : emptyManifest()
+  const isKnown = noteRevisions(manifest)
+  const httpEtag = (exists && res.headers['etag']) || null
+  return { manifest, exists, httpEtag, isKnown, readAt: Date.now() }
 }
 
 /**
  * Writes manifest.json to S3, using If-Match optimistic concurrency when supported.
- * Returns false on HTTP 412 Precondition Failed so caller can reload & retry.
+ * Returns 'outdated' on HTTP 412 Precondition Failed so caller can reload & retry, and an error when
+ * the server refused it for another reason. Either way it stored nothing. After an error that is
+ * thrown it may have: an answer can get lost, and a gateway give up on a server that goes on.
  * @param {S3Config} cfg
- * @param {VaultManifest} manifest
- * @param {string | null} expectedHttpEtag
- * @returns {Promise<boolean>}
+ * @param {Pick<LoadedManifest, 'manifest' | 'exists' | 'httpEtag' | 'readAt'>} loaded
+ * @returns {Promise<'stored' | 'outdated' | Error>}
  */
-async function saveManifest(cfg, manifest, expectedHttpEtag) {
+async function saveManifest(cfg, { manifest, exists, httpEtag, readAt }) {
+  if (Date.now() - readAt > MAX_COPY_AGE_MS) return 'outdated'
   pruneExpiredTombstones(manifest, Date.now())
   const encoded = encodeManifest(manifest)
   if (utf8ToBytes(encoded).length > MAX_MANIFEST_BYTES) {
-    throw new Error(
+    return new Error(
       'S3 sync manifest exceeds the 256 KiB network fetch limit. Consider resetting unused domains.',
     )
   }
@@ -964,40 +1075,161 @@ async function saveManifest(cfg, manifest, expectedHttpEtag) {
   /** @type {Record<string, string>} */
   const headers = { 'content-type': 'application/json; charset=utf-8' }
   const canSendIfMatch =
-    typeof expectedHttpEtag === 'string' &&
-    expectedHttpEtag.trim() !== '' &&
-    !isWeakHttpEtag(expectedHttpEtag) &&
-    !hasUnsafeHeaderChars(expectedHttpEtag)
+    typeof httpEtag === 'string' &&
+    httpEtag.trim() !== '' &&
+    !isWeakHttpEtag(httpEtag) &&
+    !hasUnsafeHeaderChars(httpEtag)
   const useIfMatch = canSendIfMatch && conditionalPutSupported !== false
-  if (useIfMatch && expectedHttpEtag) {
-    headers['if-match'] = expectedHttpEtag
+  if (useIfMatch && httpEtag) {
+    headers['if-match'] = httpEtag
   }
+  if (!exists) headers['if-none-match'] = '*'
 
-  const res = await s3Request(cfg, 'PUT', manifestKey(cfg), { headers, body: encoded })
-  if (res.status >= 200 && res.status < 300) {
-    if (useIfMatch) conditionalPutSupported = true
-    return true
-  }
-  if (res.status === 412) {
-    return false
-  }
-  // Some S3-compatible providers reject conditional If-Match on PutObject with 501 or 400.
-  if (useIfMatch && (res.status === 501 || res.status === 400)) {
+  let res = await s3Request(cfg, 'PUT', manifestKey(cfg), { headers, body: encoded })
+  if (useIfMatch && res.status >= 200 && res.status < 300) conditionalPutSupported = true
+  // S3 answers 409 when another conditional write of the same key is under way.
+  if (res.status === 409 && (useIfMatch || !exists)) return 'outdated'
+  // Some S3-compatible providers reject conditional headers on PutObject with 501 or 400.
+  if ((useIfMatch || !exists) && (res.status === 501 || res.status === 400)) {
     const { code, message } = parseS3Error(res.status, res.body)
     if (
       res.status === 501 ||
-      /NotImplemented|InvalidArgument|If-Match/i.test(code + ' ' + message)
+      /NotImplemented|InvalidArgument|If-Match|If-None-Match/i.test(code + ' ' + message)
     ) {
-      conditionalPutSupported = false
-      const retry = await s3Request(cfg, 'PUT', manifestKey(cfg), {
+      if (useIfMatch) conditionalPutSupported = false
+      res = await s3Request(cfg, 'PUT', manifestKey(cfg), {
         headers: { 'content-type': 'application/json; charset=utf-8' },
         body: encoded,
       })
-      if (retry.status >= 200 && retry.status < 300) return true
-      throw s3HttpError('PUT manifest', cfg, retry)
     }
   }
-  throw s3HttpError('PUT manifest', cfg, res)
+  if (res.status >= 200 && res.status < 300) {
+    noteRevisions(manifest)
+    return 'stored'
+  }
+  if (res.status === 412) return 'outdated'
+  const err = s3HttpError('PUT manifest', cfg, res)
+  if (res.status >= 400 && res.status < 500 && res.status !== 408) return err
+  throw err
+}
+
+/**
+ * How saving a new version of an item went. 'outdated' (nothing was stored) and 'replaced' (another
+ * computer saved its copy over it) come with the manifest that is there now, to start over from.
+ * @typedef {{ outcome: 'saved'; item: SyncBackendListItem }
+ *   | { outcome: 'refused'; error: Error }
+ *   | { outcome: 'outdated' | 'replaced'; current: LoadedManifest }} CommitResult
+ */
+
+/**
+ * Saves the manifest with a new version of an item. Unless the server compared it with the one that
+ * was read, the manifest is read again, to see whether that version is in it.
+ * @param {S3Config} cfg
+ * @param {LoadedManifest} loaded
+ * @param {SyncBackendListItem} item
+ * @returns {Promise<CommitResult>}
+ */
+async function commitManifest(cfg, loaded, item) {
+  const { exists, httpEtag } = loaded
+  const answer = await saveManifest(cfg, loaded)
+  if (answer instanceof Error) return { outcome: 'refused', error: answer }
+  const isStored = answer === 'stored'
+  const isComparable = exists && httpEtag !== null && httpEtag.trim() !== '' && !isWeakHttpEtag(httpEtag)
+  if (isStored && isComparable && conditionalPutSupported === true) return { outcome: 'saved', item }
+  /** @type {LoadedManifest} */
+  let current
+  try {
+    current = await loadManifest(cfg)
+  } catch (err) {
+    if (!isStored) throw err
+    return { outcome: 'saved', item }
+  }
+  // Also after a 412: a gateway may have sent the same write twice.
+  const listed = current.manifest.items.get(compositeId(item.domain, item.itemId))
+  if (listed && listed.etag === item.etag) return { outcome: 'saved', item: listed }
+  // An older copy that the server still shows says nothing about this write.
+  if (isStored && current.isKnown) return { outcome: 'saved', item }
+  return { outcome: isStored ? 'replaced' : 'outdated', current }
+}
+
+/**
+ * Lists a version of an item under the next revision, for which other computers fetch it.
+ * @param {VaultManifest} manifest
+ * @param {SyncBackendListItem} item
+ * @returns {SyncBackendListItem}
+ */
+function listNext(manifest, item) {
+  const next = { ...item, revision: manifest.nextRevision++ }
+  manifest.items.set(compositeId(item.domain, item.itemId), next)
+  return next
+}
+
+/**
+ * Goes on counting after a revision that is not in this copy of the manifest, but was given.
+ * @param {VaultManifest} manifest
+ * @param {number} revision
+ */
+function skipRevision(manifest, revision) {
+  manifest.nextRevision = Math.max(manifest.nextRevision, revision + 1)
+}
+
+/** @param {number} at @param {number} [ms] @returns {boolean} */
+function isSettled(at, ms = SETTLE_MS) {
+  return Date.now() - at >= ms
+}
+
+/**
+ * Remembers what this computer has listed, and what that replaced.
+ * @param {SyncBackendListItem} item
+ * @param {SyncBackendListItem | undefined} existing
+ */
+function remember(item, existing) {
+  recent.set(compositeId(item.domain, item.itemId), { item, at: Date.now() })
+  if (existing) superseded.add(existing.etag)
+}
+
+/**
+ * Lists a version again, after all revisions that were ever given: other computers only look for
+ * later ones than they have read.
+ * @param {VaultManifest} manifest
+ * @param {SyncBackendListItem} item
+ * @returns {SyncBackendListItem}
+ */
+function relist(manifest, item) {
+  skipRevision(manifest, Math.max(...noted.keys()))
+  return listNext(manifest, item)
+}
+
+/**
+ * Puts right what a slower write of another computer did to the manifest. An item gets a new revision
+ * if another version had its one before, since who has read that copy would pass over the item. And
+ * what was dropped of this computer's is listed again.
+ * @param {S3Config} cfg
+ * @param {VaultManifest} manifest
+ * @param {boolean} isSaving Whether the manifest is saved in any case.
+ * @returns {Promise<boolean>} Whether it was changed.
+ */
+async function mendManifest(cfg, manifest, isSaving) {
+  const taken = [...manifest.items.values()].filter(({ revision, etag }) => noted.get(revision) !== etag)
+  for (const item of taken) relist(manifest, item)
+  let isChanged = taken.length > 0
+  for (const [key, own] of recent) {
+    const { item } = own
+    const listed = manifest.items.get(key)
+    // Any other version is a newer one of another computer.
+    const isDropped = listed ? superseded.has(listed.etag) : !item.deleted
+    const isOverdue = isSettled(own.at)
+    // Until then it may only not be visible yet. After that its content may be gone as well, as when
+    // somebody has emptied the bucket.
+    if (isDropped && (isOverdue ? item.deleted || (await hasContent(cfg, item)) : isSaving || isChanged)) {
+      own.item = relist(manifest, item)
+      own.at = Date.now()
+      isChanged = true
+    } else if (isOverdue) {
+      recent.delete(key)
+    }
+  }
+  return isChanged
 }
 
 // ---------------------------------------------------------------------------
@@ -1143,6 +1375,7 @@ async function getEncryptedObject(cfg, domain, itemId, expectedEtag) {
     const parts = []
     for (let idx = 0; idx < chunkCount; idx++) {
       const partRes = await s3Request(cfg, 'GET', base + '/' + idx + '.txt')
+      if (partRes.status === 404) return null
       if (partRes.status !== 200) {
         throw s3HttpError('GET chunk ' + idx, cfg, partRes)
       }
@@ -1155,6 +1388,27 @@ async function getEncryptedObject(cfg, domain, itemId, expectedEtag) {
     ciphertextBase64: typeof envelope.ciphertextBase64 === 'string' ? envelope.ciphertextBase64 : '',
     envelope,
   }
+}
+
+/**
+ * Whether the content of a listed version is there.
+ * @param {S3Config} cfg
+ * @param {SyncBackendListItem} item
+ * @returns {Promise<boolean>}
+ */
+async function hasContent(cfg, item) {
+  return (await getEncryptedObject(cfg, item.domain, item.itemId, item.etag)) !== null
+}
+
+/**
+ * Whether a listed version has lost its content, so that it may be uploaded again. That of a new one
+ * may only not be visible yet.
+ * @param {S3Config} cfg
+ * @param {SyncBackendListItem} item
+ * @returns {Promise<boolean>}
+ */
+async function isContentGone(cfg, item) {
+  return isSettled(item.updatedAt, MAX_UNSEEN_MS) && !(await hasContent(cfg, item))
 }
 
 /**
@@ -1209,12 +1463,13 @@ async function deleteKeys(cfg, keys) {
  * @param {string} prefix
  * @returns {Promise<string[]>}
  */
-async function listAllKeysByPrefix(cfg, prefix) {
+async function listAllKeysByPrefix(cfg, prefix, deadline = Infinity) {
   /** @type {string[]} */
   const all = []
   /** @type {string | undefined} */
   let token = undefined
   for (let page = 0; page < 200; page++) {
+    if (Date.now() > deadline) throw new Error('S3 takes too long to list the sync objects.')
     const { keys, isTruncated, nextToken } = await listObjectsPage(cfg, prefix, 100, token)
     for (let i = 0; i < keys.length; i++) all.push(keys[i])
     if (!isTruncated || !nextToken) break
@@ -1241,6 +1496,168 @@ async function deleteByPrefix(cfg, prefix) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Finding what a manifest has lost
+// ---------------------------------------------------------------------------
+
+/**
+ * Lists the item objects: their keys, by the tag and the item hash in them.
+ * @param {S3Config} cfg
+ * @returns {Promise<Map<string, Map<string, string>>>}
+ */
+async function listItemObjects(cfg) {
+  /** @type {Map<string, Map<string, string>>} */
+  const objects = new Map()
+  for (const key of await listAllKeysByPrefix(cfg, prefixedKey(cfg, 'items/'), Date.now() + SEARCH_BUDGET_MS)) {
+    const match = /\/([0-9a-f]{64})\/([0-9a-f]{16})\.json$/.exec('/' + key)
+    if (!match) continue
+    const versions = objects.get(match[1]) || new Map()
+    objects.set(match[1], versions.set(match[2], key))
+  }
+  return objects
+}
+
+/**
+ * Reads what an item object says about its version, or null when it is none of this vault.
+ * @param {S3Config} cfg
+ * @param {string} objectKey
+ * @param {number} generation
+ * @returns {Promise<SyncBackendListItem | null>}
+ */
+async function readVersion(cfg, objectKey, generation) {
+  const res = await s3Request(cfg, 'GET', objectKey)
+  if (res.status === 404) return null
+  if (res.status !== 200) throw s3HttpError('GET item', cfg, res)
+  /** @type {any} */
+  let envelope
+  try {
+    envelope = JSON.parse(res.body)
+  } catch {
+    return null
+  }
+  const etag = envelope && typeof envelope.etag === 'string' ? envelope.etag : ''
+  const uploaded = parseItemEtag(etag)
+  if (!uploaded || uploaded.generation !== generation) return null
+  return {
+    domain: String(envelope.domain),
+    itemId: String(envelope.itemId),
+    revision: uploaded.revision,
+    etag,
+    schemaVersion: Number(envelope.schemaVersion) || 1,
+    sizeBytes: Number(envelope.sizeBytes) || 0,
+    deleted: false,
+    tombstoneExpiresAt: null,
+    deviceId: typeof envelope.deviceId === 'string' ? envelope.deviceId : null,
+    updatedAt: Number(envelope.updatedAt) || 0,
+  }
+}
+
+/**
+ * Finds the newest version that is left of an item, which is not listed or has lost its content. It
+ * is listed again like one that a slower write has dropped.
+ * @param {S3Config} cfg
+ * @param {number} generation
+ * @param {SyncBackendListItem | undefined} listed
+ * @param {Map<string, string>} objects Keys by tag.
+ */
+async function findLostItem(cfg, generation, listed, objects) {
+  // The list of objects may be an older one, or cut short, so this asks for the content itself.
+  if (listed && (await hasContent(cfg, listed))) {
+    checkedTags.add(etagToTag(listed.etag))
+    return
+  }
+  const lost = listed ? parseItemEtag(listed.etag) : null
+  /** @type {SyncBackendListItem | null} */
+  let newest = null
+  for (const [tag, objectKey] of objects) {
+    if (checkedTags.has(tag)) continue
+    const item = await readVersion(cfg, objectKey, generation)
+    // It may be about to be listed.
+    if (item && !isSettled(item.updatedAt)) return
+    // What was deleted longer ago is not listed as deleted any more, and an older version than the
+    // one that was lost would replace newer content on other computers.
+    const isUseful =
+      item !== null &&
+      (lost
+        ? item.revision >= lost.revision
+        : Date.now() - item.updatedAt < TOMBSTONE_TTL_MS)
+    if (!isUseful) checkedTags.add(tag)
+    else if (!newest || item.revision > newest.revision) newest = item
+  }
+  if (newest) {
+    recent.set(compositeId(newest.domain, newest.itemId), { item: newest, at: 0 })
+    if (listed) superseded.add(listed.etag)
+    // Another version may have got its revision since.
+    noted.set(newest.revision, newest.etag)
+  } else if (listed && lost && listed.revision === lost.revision) {
+    // Nothing is left. Computers that passed over it before get to see it under a new revision.
+    noted.set(listed.revision, '')
+  }
+}
+
+/**
+ * Looks for items whose content is gone, and for versions that were uploaded but are not listed, as
+ * after two computers wrote at once on a server that compares nothing.
+ * @param {S3Config} cfg
+ * @param {VaultManifest} manifest
+ */
+async function findLostItems(cfg, manifest) {
+  // There is something to find only after somebody wrote, and once all are done with it.
+  if (manifest.updatedAt === searchedAt || !isSettled(manifest.updatedAt)) return
+  const startedAt = Date.now()
+  /** @type {Map<string, Map<string, string>>} */
+  let objects
+  try {
+    objects = await listItemObjects(cfg)
+  } catch (err) {
+    console.warn('Failed to list the S3 sync objects:', err)
+    searchedAt = manifest.updatedAt
+    return
+  }
+  /** @type {Map<string, SyncBackendListItem>} */
+  const listed = new Map()
+  for (const item of manifest.items.values()) {
+    const hash = itemHash(item.domain, item.itemId)
+    listed.set(hash, item)
+    if (!objects.has(hash)) objects.set(hash, new Map())
+  }
+  for (const [hash, versions] of objects) {
+    const item = listed.get(hash)
+    const tag = item ? etagToTag(item.etag) : ''
+    // Beside a deletion, or a version with its content, all others are old ones.
+    if (item && (item.deleted || versions.has(tag) || checkedTags.has(tag))) continue
+    // The next sync goes on with the rest.
+    if (Date.now() - startedAt > SEARCH_BUDGET_MS) return
+    await findLostItem(cfg, manifest.generation, item, versions)
+  }
+  searchedAt = manifest.updatedAt
+}
+
+/**
+ * Reads the manifest for a sync that begins, and puts it right.
+ * @param {S3Config} cfg
+ * @returns {Promise<VaultManifest>}
+ */
+async function loadMendedManifest(cfg) {
+  let loaded = await loadManifest(cfg, true)
+  try {
+    await findLostItems(cfg, loaded.manifest)
+    for (let attempt = 0; attempt < MAX_MANIFEST_RETRIES; attempt++) {
+      if (!(await mendManifest(cfg, loaded.manifest, attempt > 0))) break
+      loaded.manifest.updatedAt = Date.now()
+      if ((await saveManifest(cfg, loaded)) === 'stored') break
+      loaded = await loadManifest(cfg)
+    }
+  } catch (err) {
+    // The sync goes on with what is there.
+    console.warn('Failed to mend the S3 sync manifest:', err)
+    loaded = await loadManifest(cfg)
+  }
+  // What was just listed may not be visible yet. Going back behind it would look like a reset.
+  for (const { item } of recent.values()) skipRevision(loaded.manifest, item.revision)
+  return loaded.manifest
+}
+
 /**
  * Serializes local mutations so concurrent putItem/deleteItem calls don't fight over manifest.json.
  * @template T
@@ -1263,7 +1680,7 @@ function enqueueWrite(fn) {
 /** @returns {Promise<SyncBackendStatus>} */
 async function handleGetStatus() {
   const cfg = await readConfig()
-  const { manifest } = await loadManifest(cfg)
+  const manifest = await enqueueWrite(() => loadMendedManifest(cfg))
   let itemCount = 0
   let usedBytes = 0
   for (const item of manifest.items.values()) {
@@ -1324,40 +1741,75 @@ async function handleListItems(req) {
  */
 async function handleGetItem(req) {
   const cfg = await readConfig()
-  const { manifest } = await loadManifest(cfg)
-  const meta = manifest.items.get(compositeId(req.domain, req.itemId))
-  if (!meta) return null
-  if (meta.deleted) {
+  const key = compositeId(req.domain, req.itemId)
+  let missing = ''
+  for (;;) {
+    const { manifest } = await loadManifest(cfg)
+    const meta = manifest.items.get(key)
+    if (!meta) return null
+    if (meta.deleted) {
+      return {
+        domain: meta.domain,
+        itemId: meta.itemId,
+        revision: meta.revision,
+        etag: meta.etag,
+        schemaVersion: meta.schemaVersion,
+        sizeBytes: 0,
+        deleted: true,
+        tombstoneExpiresAt: meta.tombstoneExpiresAt,
+        deviceId: meta.deviceId,
+        updatedAt: meta.updatedAt,
+        ciphertextBase64: '',
+      }
+    }
+
+    const stored = await getEncryptedObject(cfg, req.domain, req.itemId, meta.etag)
+    if (!stored && meta.etag !== missing) {
+      // Another computer may have replaced this version meanwhile.
+      missing = meta.etag
+      continue
+    }
+    if (!stored && !isSettled(meta.updatedAt, MAX_UNSEEN_MS)) {
+      throw new Error(
+        'The S3 storage does not show the content of ' +
+          req.domain +
+          '/' +
+          req.itemId +
+          ' to this computer yet. Sync goes on by itself in a while. ' +
+          'If you use a gateway such as Alist, connect all your computers to the same one.',
+      )
+    }
+
     return {
       domain: meta.domain,
       itemId: meta.itemId,
       revision: meta.revision,
       etag: meta.etag,
       schemaVersion: meta.schemaVersion,
-      sizeBytes: 0,
-      deleted: true,
-      tombstoneExpiresAt: meta.tombstoneExpiresAt,
+      sizeBytes: meta.sizeBytes,
+      deleted: false,
+      tombstoneExpiresAt: null,
       deviceId: meta.deviceId,
       updatedAt: meta.updatedAt,
-      ciphertextBase64: '',
+      ciphertextBase64: stored ? stored.ciphertextBase64 : UNREADABLE_BASE64,
     }
   }
+}
 
-  const stored = await getEncryptedObject(cfg, req.domain, req.itemId, meta.etag)
-  if (!stored) return null
-
-  return {
-    domain: meta.domain,
-    itemId: meta.itemId,
-    revision: meta.revision,
-    etag: meta.etag,
-    schemaVersion: meta.schemaVersion,
-    sizeBytes: meta.sizeBytes,
-    deleted: false,
-    tombstoneExpiresAt: null,
-    deviceId: meta.deviceId,
-    updatedAt: meta.updatedAt,
-    ciphertextBase64: stored.ciphertextBase64,
+/**
+ * Cleans up after a new version of an item was saved: only the superseded envelope and its chunks.
+ * @param {S3Config} cfg
+ * @param {SyncBackendListItem | null} replaced
+ */
+async function deleteReplaced(cfg, replaced) {
+  if (!replaced) return
+  const { domain, itemId, sizeBytes } = replaced
+  const tag = etagToTag(replaced.etag)
+  try {
+    await deleteKeys(cfg, [itemObjectKey(cfg, domain, itemId, tag)])
+    if (sizeBytes > 120000) await deleteByPrefix(cfg, chunkBaseKey(cfg, domain, itemId, tag) + '/')
+  } catch (err) {
+    console.warn('Failed to clean up superseded S3 item version:', err)
   }
 }
 
@@ -1371,10 +1823,25 @@ async function handlePutItem(req) {
     const key = compositeId(req.domain, req.itemId)
     const sizeBytes = approxDecodedBytes(req.ciphertextBase64)
     const nonce = await kettu.call('random.bytes', 8)
+    /** @type {{ item: SyncBackendListItem; keys: string[] } | null} */
+    let uploaded = null
+    let mayBeListed = false
+    // Only while the server has refused every manifest that lists it. After an error that is thrown
+    // it may have stored one, so the content stays.
+    const discardUpload = async () => {
+      if (!uploaded || mayBeListed) return
+      try {
+        await deleteKeys(cfg, uploaded.keys)
+      } catch {
+        // Best-effort cleanup of uncommitted candidate objects.
+      }
+    }
 
+    let loaded = await loadManifest(cfg)
     for (let attempt = 0; attempt < MAX_MANIFEST_RETRIES; attempt++) {
-      const { manifest, httpEtag } = await loadManifest(cfg)
+      const { manifest } = loaded
       if (Number.isSafeInteger(req.generation) && req.generation !== manifest.generation) {
+        await discardUpload()
         throw new Error(
           'S3 sync vault generation mismatch (remote generation ' +
             manifest.generation +
@@ -1383,97 +1850,64 @@ async function handlePutItem(req) {
             '); refresh vault status before syncing.',
         )
       }
+      await mendManifest(cfg, manifest, true)
       const existing = manifest.items.get(key)
+      const replaced = existing && !existing.deleted ? existing : null
 
-      if (req.expectedEtag === null && existing && !existing.deleted) {
+      const createsOnly = req.ifNoneMatch === '*' || req.expectedEtag === null
+      const isUnexpected =
+        replaced !== null &&
+        (createsOnly || (typeof req.expectedEtag === 'string' && replaced.etag !== req.expectedEtag))
+      if (replaced && isUnexpected && !(await isContentGone(cfg, replaced))) {
+        await discardUpload()
         return {
           ok: false,
           conflict: true,
-          currentEtag: existing.etag,
-          currentRevision: existing.revision,
-        }
-      }
-      if (
-        typeof req.expectedEtag === 'string' &&
-        existing &&
-        !existing.deleted &&
-        existing.etag !== req.expectedEtag
-      ) {
-        return {
-          ok: false,
-          conflict: true,
-          currentEtag: existing.etag,
-          currentRevision: existing.revision,
+          currentEtag: replaced.etag,
+          currentRevision: replaced.revision,
         }
       }
 
-      const revision = manifest.nextRevision
-      const etag = '"s3-' + manifest.generation + '-' + revision + '-' + nonce + '"'
-      const updatedAt = Date.now()
-      const deviceId = typeof req.deviceId === 'string' && req.deviceId ? req.deviceId : null
-
-      const uploaded = await putEncryptedObject(cfg, {
-        domain: req.domain,
-        itemId: req.itemId,
-        revision,
-        etag,
-        schemaVersion: req.schemaVersion,
-        sizeBytes,
-        deviceId,
-        updatedAt,
-        ciphertextBase64: req.ciphertextBase64,
-      })
-
-      manifest.nextRevision = revision + 1
-      manifest.updatedAt = updatedAt
-      manifest.items.set(key, {
-        domain: req.domain,
-        itemId: req.itemId,
-        revision,
-        etag,
-        schemaVersion: req.schemaVersion,
-        sizeBytes,
-        deleted: false,
-        tombstoneExpiresAt: null,
-        deviceId,
-        updatedAt,
-      })
-
-      let saved = false
-      try {
-        saved = await saveManifest(cfg, manifest, httpEtag)
-      } catch (err) {
-        try {
-          await deleteKeys(cfg, [uploaded.itemKey, ...uploaded.chunkKeys])
-        } catch {
-          // Best-effort cleanup of uncommitted candidate objects.
+      if (!uploaded) {
+        const revision = manifest.nextRevision
+        /** @type {SyncBackendListItem} */
+        const item = {
+          domain: req.domain,
+          itemId: req.itemId,
+          revision,
+          etag: '"s3-' + manifest.generation + '-' + revision + '-' + nonce + '"',
+          schemaVersion: req.schemaVersion,
+          sizeBytes,
+          deleted: false,
+          tombstoneExpiresAt: null,
+          deviceId: typeof req.deviceId === 'string' && req.deviceId ? req.deviceId : null,
+          updatedAt: Date.now(),
         }
-        throw err
+        const { itemKey, chunkKeys } = await putEncryptedObject(cfg, {
+          ...item,
+          ciphertextBase64: req.ciphertextBase64,
+        })
+        uploaded = { item, keys: [itemKey, ...chunkKeys] }
       }
-      if (saved) {
-        if (existing && !existing.deleted && existing.etag) {
-          const oldTag = etagToTag(existing.etag)
-          if (oldTag !== uploaded.etagTag) {
-            try {
-              await deleteKeys(cfg, [itemObjectKey(cfg, req.domain, req.itemId, oldTag)])
-              if (existing.sizeBytes > 120000) {
-                await deleteByPrefix(cfg, chunkBaseKey(cfg, req.domain, req.itemId, oldTag) + '/')
-              }
-            } catch (err) {
-              console.warn('Failed to clean up superseded S3 item version:', err)
-            }
-          }
-        }
-        return { ok: true, revision, etag, sizeBytes, updatedAt }
+      const listed = listNext(manifest, uploaded.item)
+      manifest.updatedAt = Date.now()
+
+      const result = await commitManifest(cfg, loaded, listed)
+      if (result.outcome === 'saved') {
+        const { item } = result
+        remember(item, existing)
+        await deleteReplaced(cfg, replaced)
+        return { ok: true, revision: item.revision, etag: item.etag, sizeBytes, updatedAt: item.updatedAt }
       }
-      // 412 Precondition Failed: remove uncommitted candidate version before retrying.
-      try {
-        await deleteKeys(cfg, [uploaded.itemKey, ...uploaded.chunkKeys])
-      } catch {
-        // Best-effort cleanup on conflict retry.
+      if (result.outcome === 'refused') {
+        await discardUpload()
+        throw result.error
       }
+      if (result.outcome === 'replaced') mayBeListed = true
+      loaded = result.current
     }
 
+    await discardUpload()
     throw new Error('Concurrent write conflict on S3 manifest after retries; please sync again.')
   })
 }
@@ -1488,70 +1922,66 @@ async function handleDeleteItem(req) {
     const key = compositeId(req.domain, req.itemId)
     const nonce = await kettu.call('random.bytes', 8)
 
+    let loaded = await loadManifest(cfg)
     for (let attempt = 0; attempt < MAX_MANIFEST_RETRIES; attempt++) {
-      const { manifest, httpEtag } = await loadManifest(cfg)
+      const { manifest } = loaded
       if (Number.isSafeInteger(req.generation) && req.generation !== manifest.generation) {
-        throw new Error(
-          'S3 sync vault generation mismatch (remote generation ' +
-            manifest.generation +
-            ', request generation ' +
-            req.generation +
-            '); refresh vault status before syncing.',
-        )
+        return {
+          ok: false,
+          conflict: true,
+          currentEtag: '',
+          currentRevision: 0,
+          reason: 'vault_generation_mismatch',
+          currentGeneration: manifest.generation,
+        }
       }
+      await mendManifest(cfg, manifest, true)
       const existing = manifest.items.get(key)
+      const replaced = existing && !existing.deleted ? existing : null
 
       if (
+        replaced &&
         typeof req.expectedEtag === 'string' &&
-        existing &&
-        !existing.deleted &&
-        existing.etag !== req.expectedEtag
+        replaced.etag !== req.expectedEtag &&
+        !(await isContentGone(cfg, replaced))
       ) {
         return {
           ok: false,
           conflict: true,
-          currentEtag: existing.etag,
-          currentRevision: existing.revision,
+          currentEtag: replaced.etag,
+          currentRevision: replaced.revision,
+          reason: 'etag_mismatch',
         }
       }
 
       const revision = manifest.nextRevision
-      const etag = '"del-' + manifest.generation + '-' + revision + '-' + nonce + '"'
       const updatedAt = Date.now()
       const tombstoneExpiresAt = updatedAt + TOMBSTONE_TTL_MS
-      const deviceId = typeof req.deviceId === 'string' && req.deviceId ? req.deviceId : null
-
-      manifest.nextRevision = revision + 1
-      manifest.updatedAt = updatedAt
-      manifest.items.set(key, {
+      const deletion = listNext(manifest, {
         domain: req.domain,
         itemId: req.itemId,
         revision,
-        etag,
+        etag: '"del-' + manifest.generation + '-' + revision + '-' + nonce + '"',
         schemaVersion: existing ? existing.schemaVersion : 1,
         sizeBytes: 0,
         deleted: true,
         tombstoneExpiresAt,
-        deviceId,
+        deviceId: typeof req.deviceId === 'string' && req.deviceId ? req.deviceId : null,
         updatedAt,
       })
+      manifest.updatedAt = updatedAt
 
-      const saved = await saveManifest(cfg, manifest, httpEtag)
-      if (saved) {
-        // Best-effort cleanup of only the superseded version's envelope and chunks.
-        if (existing && !existing.deleted && existing.etag) {
-          try {
-            const oldTag = etagToTag(existing.etag)
-            await deleteKeys(cfg, [itemObjectKey(cfg, req.domain, req.itemId, oldTag)])
-            if (existing.sizeBytes > 120000) {
-              await deleteByPrefix(cfg, chunkBaseKey(cfg, req.domain, req.itemId, oldTag) + '/')
-            }
-          } catch (err) {
-            console.warn('Failed to clean up deleted S3 item payload:', err)
-          }
-        }
-        return { ok: true, revision, etag, tombstoneExpiresAt }
+      const result = await commitManifest(cfg, loaded, deletion)
+      if (result.outcome === 'saved') {
+        // An earlier version of the plugin may have dropped the item from the manifest. Its content goes
+        // as well, or the next search would list it again.
+        const dropped = existing || !req.expectedEtag ? undefined : { ...deletion, etag: req.expectedEtag }
+        remember(deletion, existing || dropped)
+        await deleteReplaced(cfg, replaced || dropped || null)
+        return { ok: true, revision, etag: deletion.etag, tombstoneExpiresAt }
       }
+      if (result.outcome === 'refused') throw result.error
+      loaded = result.current
     }
 
     throw new Error('Concurrent delete conflict on S3 manifest after retries; please sync again.')
@@ -1582,10 +2012,11 @@ async function handleResetVault() {
       items: new Map(),
     }
 
+    forgetVault()
     // Reset replaces the vault unconditionally so recovery always succeeds.
-    const saved = await saveManifest(cfg, fresh, null)
-    if (!saved) {
-      throw new Error('Failed to save reset S3 manifest.')
+    const answer = await saveManifest(cfg, { manifest: fresh, exists: true, httpEtag: null, readAt: updatedAt })
+    if (answer !== 'stored') {
+      throw answer instanceof Error ? answer : new Error('Failed to save reset S3 manifest.')
     }
 
     const oldKeys = [...oldItemKeys, ...oldChunkKeys]
@@ -1773,7 +2204,7 @@ async function renderStatusView(hintLocale) {
         '| 腾讯云 COS | `https://<bucket>.cos.ap-shanghai.myqcloud.com` | `ap-shanghai` |',
         '| AWS S3 | `https://s3.us-east-1.amazonaws.com` | 对应区域 |',
         '',
-        '测试通过后，前往 **设置 › 云与同步** 选择 **S3 对象存储** 即可启用。',
+        '测试通过后，前往 **设置 › 云同步** 选择 **S3 对象存储** 即可启用。',
       ].join('\n')
     : [
         '### Provider setup reference',
@@ -1786,14 +2217,14 @@ async function renderStatusView(hintLocale) {
         '| Tencent COS | `https://<bucket>.cos.ap-shanghai.myqcloud.com` | `ap-shanghai` |',
         '| AWS S3 | `https://s3.us-east-1.amazonaws.com` | Bucket region |',
         '',
-        'After testing succeeds, open **Settings > Cloud & Sync** and choose **S3 Object Storage**.',
+        'After testing succeeds, open **Settings > Cloud sync** and choose **S3 Object Storage**.',
       ].join('\n')
 
   return {
     title: zh ? 'S3 对象存储同步' : 'S3 Object Storage Sync',
     subtitle: zh
-      ? '零知识端到端加密存储后端（仅上传密文）'
-      : 'Zero-knowledge E2EE storage backend (ciphertext only)',
+      ? '内容端到端加密的存储后端'
+      : 'Storage backend with end-to-end encrypted content',
     icon: 'database',
     badges,
     fields,
@@ -1832,5 +2263,6 @@ kettu.on('view.action', async ({ view, action, locale }) => {
 
 kettu.on('settings.changed', () => {
   conditionalPutSupported = null
+  forgetVault()
   lastCheckResult = null
 })

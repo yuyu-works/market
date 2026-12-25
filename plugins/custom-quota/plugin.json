@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "custom-quota",
-  "version": "1.0.2",
-  "description": "Connect Yuyu Code's Plan quota view to any self-hosted, local, or custom HTTP endpoint returning Kettu v1 external quota JSON.",
+  "version": "1.0.3",
+  "description": "Connect Yuyu Code's Plan quota view to any self-hosted, local, or custom HTTP endpoint serving external quota v1 JSON.",
   "author": {
     "name": "Kettu"
   },
@@ -26,8 +26,8 @@
         "zh-CN": "自定义额度源"
       },
       "description": {
-        "en": "Display read-only plan quotas and balances from any self-hosted or local HTTP endpoint using the Kettu external quota v1 JSON protocol.",
-        "zh-CN": "通过 Kettu 外部额度 v1 JSON 协议，以只读方式展示任意本机或自建 HTTP 端点的套餐额度与余额。"
+        "en": "Display read-only plan quotas and balances from any self-hosted or local HTTP endpoint using the external quota v1 JSON protocol.",
+        "zh-CN": "通过外部额度 v1 JSON 协议，以只读方式展示任意本机或自建 HTTP 端点的套餐额度与余额。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
@@ -132,8 +132,8 @@
           "zh-CN": "自定义额度源"
         },
         "description": {
-          "en": "Read-only plan quotas from any self-hosted or local HTTP endpoint returning Kettu v1 quota JSON.",
-          "zh-CN": "以只读方式读取任意本机或自建 HTTP 端点返回的 Kettu v1 套餐额度数据。"
+          "en": "Read-only plan quotas from any self-hosted or local HTTP endpoint that returns external quota v1 JSON.",
+          "zh-CN": "以只读方式读取任意本机或自建 HTTP 端点返回的外部额度 v1 数据。"
         },
         "minRefreshSeconds": 60
       },
@@ -161,8 +161,8 @@
             "zh-CN": "测试额度接口"
           },
           "description": {
-            "en": "Fetch the configured quota URL now and validate its Kettu v1 JSON payload.",
-            "zh-CN": "立即请求已配置的额度接口并校验返回的 Kettu v1 JSON 数据。"
+            "en": "Fetch the configured quota URL now and validate its v1 JSON payload.",
+            "zh-CN": "立即请求已配置的额度接口并校验返回的 v1 JSON 数据。"
           }
         },
         {
