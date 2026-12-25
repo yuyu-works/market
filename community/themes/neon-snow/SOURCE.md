@@ -4,6 +4,7 @@ author: LiangDongXing-cn
 license: MIT
 source: https://github.com/LiangDongXing-cn/kettu-theme-neon-snow
 version: 1.8.2
+listing: 5f7ckymz3h
 commit: cfb5eb544bd4c6408b367ff3fb366ea818edd7a5
 ---
 

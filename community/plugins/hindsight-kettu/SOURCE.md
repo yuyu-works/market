@@ -4,6 +4,7 @@ author: LastNever
 license: MIT
 source: https://github.com/LastNever/hindsight-kettu
 version: 0.1.2
+listing: sslc4loftj
 commit: fcd6bff37d5fbb973ff836723a6e99d85c0e07bb
 ---
 

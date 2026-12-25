@@ -39,7 +39,7 @@ Tests:
 ```sh
 (cd plugins && node --test "test/*.test.mjs")
 YUYU_CODE_DIR=<client checkout> node --experimental-transform-types --test scripts/pack.test.mjs scripts/plugin-index.test.mjs scripts/themes.test.mjs
-node --test scripts/release-native.test.mjs
+node --test scripts/release-native.test.mjs scripts/carried.test.mjs
 ```
 
 ## Change an item
@@ -62,11 +62,34 @@ node --test scripts/release-native.test.mjs
 ### Community items
 
 - We only carry items whose license allows it. Items with no license or an unclear origin, or that use somebody else's characters, music or trademarks, are not carried, whatever license they state.
-- An item is `community/{plugins,skills,workflows,themes}/<name>/`. `LICENSE` has the full text of its license. `SOURCE.md` starts with `handle`, `author`, `license` (an SPDX name), `source`, `version` and `commit`, or `snapshot` in place of `commit` when the author published no repository, then says what was changed. For a plugin it also says what reading its code found: what it connects to, which permissions it asks for, whether it reads credentials and whether it runs code it fetches.
+- An item is `community/{plugins,skills,workflows,themes}/<name>/`. `LICENSE` has the full text of its license. `SOURCE.md` starts with `handle`, `author`, `license` (an SPDX name), `source`, `version` and `commit`, or `snapshot` in place of `commit` when the author published no repository, and `listing`, its id on the Kettu Marketplace, when `source` is a repository, then says what was changed. For a plugin it also says what reading its code found: what it connects to, which permissions it asks for, whether it reads credentials and whether it runs code it fetches.
 - The listing names the original author as the publisher, has `official: false`, and ends its description with the author, license and source. A theme package cannot hold a license file, so the license is in the `notice` of its `theme.json`.
 - Only names that no longer fit the client are changed. Item names and authors stay as they are.
 
 If you are the author of an item here and want it corrected or taken down, open an issue and we will do it.
+
+#### Follow the authors
+
+```sh
+node scripts/carried.mjs                                  # what is behind; --json for scripts
+node scripts/carried.mjs update community/themes/neon     # move a theme to the newest version
+```
+
+The list asks the Kettu Marketplace's public API, with no sign-in, for each item's newest version, its license and the Kettu version it needs. With `--kettu <version>`, or a client checkout in `$YUYU_CODE_DIR`, it also says which ones the client is too old for.
+
+An update downloads the version we have and the new one, checks every file against its SHA-256 and the old version against `snapshot`, merges the author's changes with ours, and rewrites `source`, `version` and `snapshot`. `--to <version>` picks another version than the newest, `--dry-run` writes nothing. It stops, with nothing written, when:
+
+- the license, the publisher or the author changed, or the listing or version is gone. Leave the item at its version until that is cleared up.
+- a file is not what its SHA-256 says, or has an unsafe path.
+- we and the author changed the same lines or fields.
+- a picture we took out is back, under its name or another, or the theme uses it again. If we took pictures out of a theme, its new pictures stop too, until somebody has looked at them.
+- the theme needs a newer client, or holds something the script does not know.
+
+After looking at a file, say `--allow <path>` to take it or `--leave-out <path>` to go on without it; a folder ends in `/`. A file left out is also taken out of the fields of `theme.json` that name it.
+
+Then read "Changes" and "Review" in `SOURCE.md` again and correct them, run `node scripts/pack.mjs --lock`, and look at the theme in the client, light and dark.
+
+Plugins run on people's computers, so the script only lists them: read the new version's code before carrying it over by hand. Items whose source is a repository are only listed too.
 
 ## Versions
 
