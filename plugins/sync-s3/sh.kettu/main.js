@@ -38,10 +38,15 @@ const DEFAULT_FETCH_TIMEOUT_MS = 25000
 const DELETE_CONCURRENCY = 6
 const ETAG_TAG_RE = /^[0-9a-f]{16}$/
 /**
- * How long a write may still be under way, or not be visible to others. The app waits 30 s for an
- * answer, so after a minute nobody saves a copy of the manifest any more that was read before.
+ * How long saving the manifest may be under way, or not be visible to others. The app waits 30 s for an
+ * answer, so after a minute nobody saves a copy of it any more that was read before.
  */
 const SETTLE_MS = 60 * 1000
+/**
+ * How long other computers may not see content that was just uploaded. A gateway such as Alist keeps
+ * its list of a folder for half an hour, so a computer that has one of its own sees new files late.
+ */
+const MAX_UNSEEN_MS = 60 * 60 * 1000
 /** A copy of the manifest that was read longer ago than this is read again before it is changed. */
 const MAX_COPY_AGE_MS = 5 * 1000
 /** How long a sync may look for lost items before it begins. */
@@ -1156,9 +1161,9 @@ function skipRevision(manifest, revision) {
   manifest.nextRevision = Math.max(manifest.nextRevision, revision + 1)
 }
 
-/** @param {number} at @returns {boolean} */
-function isSettled(at) {
-  return Date.now() - at >= SETTLE_MS
+/** @param {number} at @param {number} [ms] @returns {boolean} */
+function isSettled(at, ms = SETTLE_MS) {
+  return Date.now() - at >= ms
 }
 
 /**
@@ -1391,7 +1396,7 @@ async function hasContent(cfg, item) {
  * @returns {Promise<boolean>}
  */
 async function isContentGone(cfg, item) {
-  return isSettled(item.updatedAt) && !(await hasContent(cfg, item))
+  return isSettled(item.updatedAt, MAX_UNSEEN_MS) && !(await hasContent(cfg, item))
 }
 
 /**
@@ -1752,8 +1757,15 @@ async function handleGetItem(req) {
       missing = meta.etag
       continue
     }
-    if (!stored && !isSettled(meta.updatedAt)) {
-      throw new Error('S3 sync has no content for ' + req.domain + '/' + req.itemId + ' yet; please sync again.')
+    if (!stored && !isSettled(meta.updatedAt, MAX_UNSEEN_MS)) {
+      throw new Error(
+        'The S3 storage does not show the content of ' +
+          req.domain +
+          '/' +
+          req.itemId +
+          ' to this computer yet. Sync goes on by itself in a while. ' +
+          'If you use a gateway such as Alist, connect all your computers to the same one.',
+      )
     }
 
     return {

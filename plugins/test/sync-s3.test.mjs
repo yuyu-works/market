@@ -850,6 +850,8 @@ const names = async (device) => Object.keys(await list(device)).sort()
 const nextRevision = async (device) => (await device.hook('sync.getStatus', {})).nextRevision
 const change = (itemId, text, expectedEtag) => ({ ...upload(itemId, text), ifNoneMatch: undefined, expectedEtag })
 const removal = (itemId, expectedEtag) => ({ domain: 'settings', itemId, generation: 1, expectedEtag })
+/** So long after an upload, content that is not there is gone. */
+const HOUR = 60 * 60_000
 const putBack = (stored, files) => {
   stored.clear()
   for (const [name, file] of files) stored.set(name, file)
@@ -1036,9 +1038,9 @@ test('sync-s3: an item whose content is gone is named, and can be uploaded again
   const put = await a.hook('sync.putItem', upload('theme', 'v1'))
   for (const name of contents(stored)) stored.delete(name)
   // It may only not be there yet.
-  await assert.rejects(contentOf(b), /no content for settings\/theme yet/)
+  await assert.rejects(contentOf(b), /content of settings\/theme to this computer yet/)
   assert.equal((await b.hook('sync.putItem', upload('theme', 'v2'))).ok, false)
-  await b.advance(61_000)
+  await b.advance(HOUR)
   // The app cannot open this. Given nothing, it would pass over the item and call the sync complete.
   const item = await b.hook('sync.getItem', { domain: 'settings', itemId: 'theme' })
   assert.deepEqual([item.etag, item.ciphertextBase64], [put.etag, 'AAAA'])
@@ -1047,8 +1049,31 @@ test('sync-s3: an item whose content is gone is named, and can be uploaded again
   assert.equal(await contentOf(a), large)
   // One of its parts is enough.
   stored.delete(contents(stored).find((name) => name.includes('chunk')))
-  await b.advance(61_000)
+  await b.advance(HOUR)
   assert.equal((await b.hook('sync.deleteItem', removal('theme', put.etag))).ok, true)
+})
+
+test('sync-s3: a file that this computer cannot see for a while is not gone', async () => {
+  // A gateway of its own, such as Alist, keeps the list of the folder for half an hour.
+  const { a, b, stored } = twoDevices('ignores')
+  await a.hook('sync.putItem', upload('theme', 'v1'))
+  for (const name of contents(stored)) stored.delete(name)
+  await b.advance(29 * 60_000)
+  const mine = { ...upload('theme', 'mine'), expectedEtag: '"older"', ifNoneMatch: undefined }
+  assert.equal((await b.hook('sync.putItem', mine)).ok, false)
+  assert.equal((await b.hook('sync.deleteItem', removal('theme', '"older"'))).ok, false)
+})
+
+test('sync-s3: a sync stops for content that this computer cannot see yet, and a later one gets it', async () => {
+  const { a, b, stored } = twoDevices('ignores')
+  await a.hook('sync.putItem', upload('theme', 'v1'))
+  const files = contents(stored).map((name) => [name, stored.get(name)])
+  for (const [name] of files) stored.delete(name)
+  await b.advance(29 * 60_000)
+  // Named as gone, the app would not look for it any more. The message is shown to people.
+  await assert.rejects(contentOf(b), /settings\/theme to this computer yet\. Sync goes on by itself in a while\. .* to the same one\.$/)
+  for (const [name, file] of files) stored.set(name, file)
+  assert.equal(await contentOf(b), 'v1')
 })
 
 test('sync-s3: reads the new version of an item that is replaced meanwhile', async () => {
@@ -1175,6 +1200,7 @@ test('sync-s3: a sync finds what the manifest has lost', async () => {
     assert.equal(await read('changed'), upload('', 'v2').ciphertextBase64)
     assert.equal(await read('added'), upload('', large).ciphertextBase64)
     // Of these nothing is left, or only an older version. Every computer gets to see and name them.
+    await c.advance(HOUR)
     for (const itemId of ['gone', 'older']) {
       assert.equal(items[itemId].etag, before[itemId].etag)
       assert.equal(await read(itemId), 'AAAA')
