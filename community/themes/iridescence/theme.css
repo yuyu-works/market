@@ -1,9 +1,18 @@
-/* Iridescence v1.0.5 · Deep-Fidelity Optical Stylesheet for Theme V2 (Plan A)
+/* Iridescence v2.0.3 · Deep-Fidelity Optical Stylesheet for Kettu Theme V2 (Plan A)
  * Combines documented data-kettu-* contracts with targeted real affectUI composer & segment surfaces.
  */
 
-/* 1. Main Floating Sheet & Side Panels: Subtle Optical Radial Bloom + 1px Top Specular Sheen */
-html[data-theme='dark'] [data-kettu-region='sheet'] {
+/* 1. Main Floating Sheet & Side Panels: Keep Sheet Shell Transparent so TopBar Floats on Desk;
+ * Draw v1.0.3 Subtle Optical Radial Bloom + 172deg Top Specular Sheen + Sheet Elevation on ::after */
+html[data-theme] [data-kettu-region='sheet'],
+[data-kettu-region='side-panel'],
+[data-kettu-region='bottom-dock'] {
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+
+html[data-theme='dark'] [data-kettu-region='sheet']::after {
   background-color: var(--bg-app);
   background-image:
     radial-gradient(64% 46% at 50% 88%, color-mix(in srgb, var(--focus) 14%, transparent), transparent 72%),
@@ -12,7 +21,7 @@ html[data-theme='dark'] [data-kettu-region='sheet'] {
   box-shadow: var(--elevation-sheet);
 }
 
-html[data-theme='light'] [data-kettu-region='sheet'] {
+html[data-theme='light'] [data-kettu-region='sheet']::after {
   background-color: var(--bg-app);
   background-image:
     radial-gradient(62% 44% at 50% 90%, color-mix(in srgb, var(--focus) 11%, transparent), transparent 72%),
@@ -21,8 +30,8 @@ html[data-theme='light'] [data-kettu-region='sheet'] {
   box-shadow: var(--elevation-sheet), inset 0 1px 0 rgb(255 255 255 / 92%);
 }
 
-[data-kettu-region='side-panel'],
-[data-kettu-region='bottom-dock'] {
+[data-kettu-region='side-panel']::after,
+[data-kettu-region='bottom-dock']::after {
   box-shadow: var(--elevation-sheet);
 }
 
@@ -61,24 +70,52 @@ html[data-theme='light'] [data-kettu-region='sheet'] {
   pointer-events: none;
 }
 
-/* 2b. Optical Duotone Project Folder Icons (Plan B + Plan 3 Clean 2-Dot Git Repo) */
+/* 2b. Optical Duotone Project Folder Icons (Plan B + Plan 3 Clean 2-Dot Git Repo)
+ * Keep regular folders masked in both collapsed and expanded states so background-color
+ * glides directly between neutral slate and var(--focus) without flashing an unmasked square
+ * on collapse or fading through transparent on expand. */
 svg.kettu-project-folder > * {
   opacity: 0;
 }
 
-svg.kettu-project-folder {
+svg.kettu-project-folder:not([data-repo='true']) {
+  background-image: none;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  transition: background-color 140ms var(--ease-standard);
+}
+
+html[data-theme='light'] svg.kettu-project-folder:not([data-repo='true']) {
+  background-color: #475569;
+  -webkit-mask-image: url("assets/icons/light/folder.svg");
+  mask-image: url("assets/icons/light/folder.svg");
+}
+
+html[data-theme='dark'] svg.kettu-project-folder:not([data-repo='true']) {
+  background-color: #94a3b8;
+  -webkit-mask-image: url("assets/icons/dark/folder.svg");
+  mask-image: url("assets/icons/dark/folder.svg");
+}
+
+html[data-theme] .ui-as-chat-folder[aria-expanded='true'] > svg.kettu-project-folder:not([data-repo='true']) {
+  background-color: var(--focus);
+  -webkit-mask-image: url("assets/icons/mask/folder-open.svg");
+  mask-image: url("assets/icons/mask/folder-open.svg");
+}
+
+/* Git repo folders keep their steady 2-color closed duotone silhouette with clean 2-dot mark in both states. */
+svg.kettu-project-folder[data-repo='true'] {
+  background-color: transparent;
   background-position: center;
   background-repeat: no-repeat;
   background-size: 100% 100%;
-  transition: background-color 160ms var(--ease-standard), opacity 160ms var(--ease-standard);
-}
-
-html[data-theme='light'] svg.kettu-project-folder {
-  background-image: url("assets/icons/light/folder.svg");
-}
-
-html[data-theme='dark'] svg.kettu-project-folder {
-  background-image: url("assets/icons/dark/folder.svg");
+  -webkit-mask-image: none;
+  mask-image: none;
+  transition: none;
 }
 
 html[data-theme='light'] svg.kettu-project-folder[data-repo='true'] {
@@ -89,22 +126,7 @@ html[data-theme='dark'] svg.kettu-project-folder[data-repo='true'] {
   background-image: url("assets/icons/dark/folder-repo.svg");
 }
 
-/* Expanded non-repo folder: switch cleanly to optical focus-colored translucent open glass;
- * Git repo folders keep their steady closed duotone silhouette with clean 2-dot mark in both states. */
-.ui-as-chat-folder[aria-expanded='true'] > svg.kettu-project-folder:not([data-repo='true']) {
-  background-image: none;
-  background-color: var(--focus);
-  -webkit-mask-image: url("assets/icons/mask/folder-open.svg");
-  mask-image: url("assets/icons/mask/folder-open.svg");
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-}
-
-/* 3. REAL COMPOSER (.ui-ccc__body): Frosted Optical Glass + Signature 1px Prismatic Spectrum Rim */
+/* 3. REAL KETTU COMPOSER (.ui-ccc__body): Frosted Optical Glass + Signature 1px Prismatic Spectrum Rim */
 .kettu-composer > .ui-ccc > .ui-ccc__body {
   position: relative;
   backdrop-filter: blur(var(--blur-surface)) saturate(145%);
@@ -640,17 +662,21 @@ html[data-theme='light'] [data-media-viewer][data-viewer-surface='media'] button
 }
 
 .kettu-composer .kettu-tray-quota__bar {
+  --bar-height: 4px;
   width: 24px;
   height: 4px;
 }
 
+/* Support both Kettu 0.1.102+ (ui.bar -> .kettu-tray-quota__bar > i) and legacy .kettu-tray-quota__fill */
 .kettu-composer
   .kettu-tray-quota:not([data-level='high']):not([data-level='full'])
-  .kettu-tray-quota__fill {
+  :is(.kettu-tray-quota__fill, .kettu-tray-quota__bar > i) {
   background: linear-gradient(120deg, #4c8df6 0%, #9b72cb 36%, #d96570 68%, #f2b84b 100%);
 }
 
-.kettu-composer .kettu-meter-ring__arc {
+/* Support both legacy .kettu-meter-ring__arc and Kettu 0.1.102+ ui.ring SVG arc circle */
+.kettu-composer .kettu-meter-ring__arc,
+.kettu-composer .kettu-meter-ring > circle:nth-of-type(2) {
   stroke-width: 2.2;
 }
 
@@ -661,7 +687,7 @@ html[data-theme='light'] [data-media-viewer][data-viewer-surface='media'] button
 }
 
 .kettu-composer
-  .kettu-tray--fold[data-fold-7]
+  .kettu-tray--fold:is([data-fold-7], [data-fold-8])
   .kettu-tray-quota:not([data-alert])
   + .kettu-tray-context {
   margin-left: 0;
@@ -695,7 +721,7 @@ html[data-theme='dark'] .kpv-tile[data-filled] svg[data-kettu-theme-icon] {
   filter: brightness(0) invert(1);
 }
 
-/* 5. REAL SEGMENTED CONTROLS (.ui-segc) & TABS: Facet Sunken Well + Raised Specular Pill */
+/* 5. REAL KETTU SEGMENTED CONTROLS (.ui-segc) & TABS: Facet Sunken Well + Raised Specular Pill */
 .ui-segc[data-variant='tray'],
 [data-kettu-slot='tabs'][data-variant='default'] {
   border-radius: 9999px;
@@ -807,7 +833,583 @@ html[data-theme='light'] [data-kettu-slot='dialog'] {
   box-shadow: var(--elevation-popover);
 }
 
-/* 9. Keep topbar seamless over the optical sheet */
+/* 9. Floating TopBar (Pure Specular Crystal Sheen): Colorless 112deg Glass Sweep + Hover Crystal Capsules */
 [data-kettu-region='topbar'] {
   background-color: transparent;
+}
+
+html[data-theme='light'] [data-kettu-region='topbar'] {
+  background-image: linear-gradient(
+    112deg,
+    transparent 0%,
+    rgb(255 255 255 / 55%) 24%,
+    rgb(255 255 255 / 12%) 46%,
+    transparent 62%,
+    rgb(255 255 255 / 32%) 84%,
+    transparent 100%
+  );
+}
+
+html[data-theme='dark'] [data-kettu-region='topbar'] {
+  background-image: linear-gradient(
+    112deg,
+    transparent 0%,
+    rgb(255 255 255 / 4.5%) 24%,
+    rgb(255 255 255 / 1%) 46%,
+    transparent 62%,
+    rgb(255 255 255 / 3%) 84%,
+    transparent 100%
+  );
+}
+
+html[data-theme='light'] [data-kettu-region='topbar'] :is(.ks-title, .ks-chip, .ks-title-more):is(:hover, [data-popup-open]) {
+  border-radius: 9999px;
+  background-color: rgb(255 255 255 / 72%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 96%),
+    0 0 0 1px rgb(15 23 42 / 9%),
+    0 1px 3px rgb(15 23 42 / 6%);
+}
+
+html[data-theme='dark'] [data-kettu-region='topbar'] :is(.ks-title, .ks-chip, .ks-title-more):is(:hover, [data-popup-open]) {
+  border-radius: 9999px;
+  background-color: rgb(255 255 255 / 7%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 12%),
+    0 0 0 1px rgb(255 255 255 / 10%);
+}
+
+/* Lower stacked split sheets keep their TopBar inside the card without duplicate specular sweep */
+.kettu-sheet-below [data-kettu-region='topbar'] {
+  background-image: none;
+}
+
+/* 10. Model Picker & Effort Controls (Edition 1 · Nebula Spectrum)
+ * Cool Prism (Obsidian / Crystal): ice-blue selected ring + sapphire -> indigo -> orchid-magenta stardust trail.
+ * Warm Studio (Charcoal / Alabaster, matched via @container style(--focus)): apricot-terracotta ring +
+ * burnt-terracotta -> crimson-mulberry -> royal-violet stardust trail with golden-amber tier readout.
+ */
+
+/* Base palette tokens for Model Picker & Effort Controls (Cool Prism default) */
+html[data-theme='light'] :is(.kettu-model-picker, .kettu-agent-picker, .k-ef-set) {
+  --ir-mp-pop-bg: #ffffff;
+  --ir-mp-pop-ring: rgb(15 23 42 / 9%);
+  --ir-mp-pop-shadow:
+    inset 0 0 0 1px rgb(15 23 42 / 9%),
+    0 4px 12px rgb(15 23 42 / 6%),
+    0 22px 48px -12px rgb(15 23 42 / 16%);
+  --ir-mp-rail-bg: #f6f8fc;
+  --ir-mp-row-sel-bg: #eef4ff;
+  --ir-mp-row-sel-ring: #93b8ff;
+  --ir-mp-row-sel-hover-bg: #e3eeff;
+  --ir-mp-tag-bg: #ffffff;
+  --ir-mp-tag-border: #cbd5e1;
+  --ir-mp-track-bg: #e2e7f0;
+  --ir-mp-track-shadow:
+    inset 0 1px 2px rgb(15 23 42 / 9%),
+    inset 0 0 0 0.5px rgb(15 23 42 / 9%);
+  --ir-mp-thumb-bg: #ffffff;
+  --ir-mp-thumb-shadow:
+    0 1px 3px rgb(15 23 42 / 20%),
+    0 0 0 0.5px rgb(15 23 42 / 8%);
+  --ir-mp-tier-0-bg: #eef2f7;
+  --ir-mp-tier-0-fg: #64748b;
+  --ir-mp-tier-1-bg: #eaf1ff;
+  --ir-mp-tier-1-fg: #2563eb;
+  --ir-mp-tier-2-bg: #f1ecff;
+  --ir-mp-tier-2-fg: #7c3aed;
+  --ir-mp-tier-3-bg: #fae8ff;
+  --ir-mp-tier-3-fg: #a21caf;
+  --ir-mp-active-0-fg: #0f172a;
+  --ir-mp-active-1-fg: #1d4ed8;
+  --ir-mp-active-2-fg: #6d28d9;
+  --ir-mp-active-3-fg: #7e22ce;
+  --ir-mp-trail-1: linear-gradient(90deg, #3b6fe8 0%, #5b8af5 56%, #84a8ff 100%);
+  --ir-mp-trail-2: linear-gradient(90deg, #3254d6 0%, #6454e8 54%, #9668f4 100%);
+  --ir-mp-trail-3: linear-gradient(90deg, #2744c4 0%, #6842e6 46%, #a64ee8 78%, #d668ec 100%);
+  --ir-mp-halo-3-bg: rgb(139 92 246 / 3.5%);
+  --ir-mp-halo-3-shadow:
+    inset 0 0 0 1px rgb(139 92 246 / 28%),
+    0 0 14px -4px rgb(139 92 246 / 20%);
+  --ir-mp-thumb-ring-2:
+    0 1px 4px rgb(37 99 235 / 24%),
+    0 0 0 1px rgb(124 58 237 / 24%);
+  --ir-mp-thumb-ring-3:
+    0 1px 5px rgb(147 51 234 / 30%),
+    0 0 0 1px rgb(168 85 247 / 34%);
+  --effort-accent: #2563eb;
+  --effort-violet: #7c3aed;
+  --effort-glow-1: radial-gradient(ellipse at 54% 86%, rgb(59 111 232 / 22%), transparent 72%);
+  --effort-glow-2: radial-gradient(ellipse at 66% 82%, rgb(100 84 232 / 28%), rgb(59 111 232 / 11%) 50%, transparent 75%);
+  --effort-glow-3: radial-gradient(ellipse at 74% 78%, rgb(166 78 232 / 30%), rgb(59 111 232 / 14%) 48%, transparent 74%);
+}
+
+html[data-theme='dark'] :is(.kettu-model-picker, .kettu-agent-picker, .k-ef-set) {
+  --ir-mp-pop-bg: #16171d;
+  --ir-mp-pop-ring: rgb(255 255 255 / 10%);
+  --ir-mp-pop-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 9%),
+    inset 0 0 0 1px rgb(255 255 255 / 10%),
+    0 14px 36px -8px rgb(0 0 0 / 68%),
+    0 28px 60px -14px rgb(0 0 0 / 82%);
+  --ir-mp-rail-bg: #111218;
+  --ir-mp-row-sel-bg: rgb(76 141 246 / 15%);
+  --ir-mp-row-sel-ring: rgb(96 165 250 / 48%);
+  --ir-mp-row-sel-hover-bg: rgb(76 141 246 / 21%);
+  --ir-mp-tag-bg: rgb(255 255 255 / 5%);
+  --ir-mp-tag-border: rgb(255 255 255 / 15%);
+  --ir-mp-track-bg: #22242e;
+  --ir-mp-track-shadow:
+    inset 0 1px 3px rgb(0 0 0 / 50%),
+    inset 0 0 0 0.5px rgb(255 255 255 / 9%);
+  --ir-mp-thumb-bg: #f8fafc;
+  --ir-mp-thumb-shadow:
+    0 2px 7px rgb(0 0 0 / 48%),
+    0 0 0 1px rgb(255 255 255 / 35%);
+  --ir-mp-tier-0-bg: rgb(255 255 255 / 7%);
+  --ir-mp-tier-0-fg: #9898a6;
+  --ir-mp-tier-1-bg: rgb(76 141 246 / 18%);
+  --ir-mp-tier-1-fg: #8bb8ff;
+  --ir-mp-tier-2-bg: rgb(139 92 246 / 22%);
+  --ir-mp-tier-2-fg: #c4b5fd;
+  --ir-mp-tier-3-bg: rgb(217 70 239 / 24%);
+  --ir-mp-tier-3-fg: #f0abfc;
+  --ir-mp-active-0-fg: #0f172a;
+  --ir-mp-active-1-fg: #1d4ed8;
+  --ir-mp-active-2-fg: #5b21b6;
+  --ir-mp-active-3-fg: #7e22ce;
+  --ir-mp-trail-1: linear-gradient(90deg, #3b6fe8 0%, #5b8af5 56%, #88adff 100%);
+  --ir-mp-trail-2: linear-gradient(90deg, #3658de 0%, #6b56f0 54%, #9e70ff 100%);
+  --ir-mp-trail-3: linear-gradient(90deg, #2d4bd1 0%, #7048f0 46%, #ae54f2 78%, #df72f5 100%);
+  --ir-mp-halo-3-bg: rgb(168 85 247 / 5.5%);
+  --ir-mp-halo-3-shadow:
+    inset 0 0 0 1px rgb(168 85 247 / 36%),
+    0 0 18px -4px rgb(168 85 247 / 24%);
+  --ir-mp-thumb-ring-2:
+    0 2px 8px rgb(0 0 0 / 50%),
+    0 0 0 1px rgb(196 181 253 / 65%);
+  --ir-mp-thumb-ring-3:
+    0 2px 9px rgb(168 85 247 / 42%),
+    0 0 0 1px rgb(240 171 252 / 78%);
+  --effort-accent: #5b89d6;
+  --effort-violet: #b096f0;
+  --effort-glow-1: radial-gradient(ellipse at 54% 86%, rgb(76 141 246 / 26%), transparent 72%);
+  --effort-glow-2: radial-gradient(ellipse at 66% 82%, rgb(124 92 246 / 34%), rgb(76 141 246 / 14%) 50%, transparent 75%);
+  --effort-glow-3: radial-gradient(ellipse at 74% 78%, rgb(192 84 242 / 36%), rgb(76 141 246 / 18%) 48%, transparent 76%);
+}
+
+/* Warm Studio Light (Alabaster): terracotta -> crimson-mulberry -> royal-violet nebula + golden-amber readout */
+@container style(--focus: #c96442) {
+  html[data-theme='light'] :is(.kettu-model-picker, .kettu-agent-picker, .k-ef-set) {
+    --ir-mp-pop-bg: #fffdf9;
+    --ir-mp-pop-ring: rgb(42 32 20 / 10%);
+    --ir-mp-pop-shadow:
+      inset 0 0 0 1px rgb(42 32 20 / 10%),
+      0 4px 12px rgb(42 32 20 / 6%),
+      0 22px 48px -12px rgb(92 48 24 / 15%);
+    --ir-mp-rail-bg: #f4efe6;
+    --ir-mp-row-sel-bg: #fdf1e8;
+    --ir-mp-row-sel-ring: #e7a583;
+    --ir-mp-row-sel-hover-bg: #fae6d7;
+    --ir-mp-tag-bg: #fffdf9;
+    --ir-mp-tag-border: #d8cfc2;
+    --ir-mp-track-bg: #e9e3d9;
+    --ir-mp-track-shadow:
+      inset 0 1px 2px rgb(42 32 20 / 9%),
+      inset 0 0 0 0.5px rgb(42 32 20 / 10%);
+    --ir-mp-tier-0-bg: rgb(217 119 6 / 10%);
+    --ir-mp-tier-0-fg: #c26a14;
+    --ir-mp-tier-1-bg: rgb(201 100 66 / 12%);
+    --ir-mp-tier-1-fg: #c95428;
+    --ir-mp-tier-2-bg: rgb(234 148 12 / 14%);
+    --ir-mp-tier-2-fg: #d47409;
+    --ir-mp-tier-3-bg: rgb(245 158 11 / 16%);
+    --ir-mp-tier-3-fg: #d97706;
+    --ir-mp-active-0-fg: #181715;
+    --ir-mp-active-1-fg: #9a3412;
+    --ir-mp-active-2-fg: #9d174d;
+    --ir-mp-active-3-fg: #6b21a8;
+    --ir-mp-trail-1: linear-gradient(90deg, #8b2e21 0%, #bf4c28 56%, #e0723e 100%);
+    --ir-mp-trail-2: linear-gradient(90deg, #6b1d3d 0%, #a43464 54%, #d16392 100%);
+    --ir-mp-trail-3: linear-gradient(90deg, #37106e 0%, #6824d4 46%, #8e35ee 78%, #b264ff 100%);
+    --ir-mp-halo-3-bg: rgb(147 51 234 / 3.5%);
+    --ir-mp-halo-3-shadow:
+      inset 0 0 0 1px rgb(147 51 234 / 34%),
+      0 0 16px -4px rgb(147 51 234 / 22%);
+    --ir-mp-thumb-ring-2:
+      0 1px 4px rgb(164 52 100 / 26%),
+      0 0 0 1px rgb(209 99 146 / 34%);
+    --ir-mp-thumb-ring-3:
+      0 1px 6px rgb(142 53 238 / 34%),
+      0 0 0 1px rgb(178 100 255 / 44%);
+    --effort-accent: #c96442;
+    --effort-violet: #8e35ee;
+    --effort-glow-1: radial-gradient(ellipse at 54% 86%, rgb(201 100 66 / 26%), transparent 72%);
+    --effort-glow-2: radial-gradient(ellipse at 66% 82%, rgb(180 54 106 / 28%), rgb(201 100 66 / 14%) 50%, transparent 75%);
+    --effort-glow-3: radial-gradient(ellipse at 74% 78%, rgb(142 53 238 / 30%), rgb(180 54 106 / 14%) 48%, transparent 74%);
+  }
+}
+
+/* Warm Studio Dark (Charcoal): ember-terracotta -> crimson-mulberry -> electric-violet nebula + amber readout */
+@container style(--focus: #d97757) {
+  html[data-theme='dark'] :is(.kettu-model-picker, .kettu-agent-picker, .k-ef-set) {
+    --ir-mp-pop-bg: #1b1a18;
+    --ir-mp-pop-ring: rgb(245 240 230 / 10%);
+    --ir-mp-pop-shadow:
+      inset 0 1px 0 rgb(245 240 230 / 8.5%),
+      inset 0 0 0 1px rgb(245 240 230 / 10%),
+      0 14px 36px -8px rgb(0 0 0 / 70%),
+      0 28px 60px -14px rgb(0 0 0 / 84%);
+    --ir-mp-rail-bg: #141311;
+    --ir-mp-row-sel-bg: rgb(217 119 87 / 16%);
+    --ir-mp-row-sel-ring: rgb(229 147 119 / 46%);
+    --ir-mp-row-sel-hover-bg: rgb(217 119 87 / 22%);
+    --ir-mp-tag-bg: rgb(245 240 230 / 5%);
+    --ir-mp-tag-border: rgb(245 240 230 / 15%);
+    --ir-mp-track-bg: #252320;
+    --ir-mp-track-shadow:
+      inset 0 1px 3px rgb(0 0 0 / 52%),
+      inset 0 0 0 0.5px rgb(245 240 230 / 9%);
+    --ir-mp-tier-0-bg: rgb(245 158 11 / 14%);
+    --ir-mp-tier-0-fg: #f6b85a;
+    --ir-mp-tier-1-bg: rgb(217 119 87 / 18%);
+    --ir-mp-tier-1-fg: #fb923c;
+    --ir-mp-tier-2-bg: rgb(245 158 11 / 20%);
+    --ir-mp-tier-2-fg: #fbbf24;
+    --ir-mp-tier-3-bg: rgb(251 191 36 / 22%);
+    --ir-mp-tier-3-fg: #fcd34d;
+    --ir-mp-active-0-fg: #181715;
+    --ir-mp-active-1-fg: #9a3412;
+    --ir-mp-active-2-fg: #9d174d;
+    --ir-mp-active-3-fg: #6b21a8;
+    --ir-mp-trail-1: linear-gradient(90deg, #9c3526 0%, #cc5530 56%, #ea7c48 100%);
+    --ir-mp-trail-2: linear-gradient(90deg, #7a2248 0%, #b53d70 54%, #df709e 100%);
+    --ir-mp-trail-3: linear-gradient(90deg, #3e127d 0%, #722be3 46%, #983ff5 78%, #bd74ff 100%);
+    --ir-mp-halo-3-bg: rgb(168 85 247 / 6%);
+    --ir-mp-halo-3-shadow:
+      inset 0 0 0 1px rgb(168 85 247 / 40%),
+      0 0 18px -4px rgb(168 85 247 / 26%);
+    --ir-mp-thumb-ring-2:
+      0 2px 8px rgb(0 0 0 / 50%),
+      0 0 0 1px rgb(223 112 158 / 65%);
+    --ir-mp-thumb-ring-3:
+      0 2px 10px rgb(152 63 245 / 44%),
+      0 0 0 1px rgb(196 140 255 / 78%);
+    --effort-accent: #d97757;
+    --effort-violet: #b678ff;
+    --effort-glow-1: radial-gradient(ellipse at 54% 86%, rgb(217 119 87 / 28%), transparent 72%);
+    --effort-glow-2: radial-gradient(ellipse at 66% 82%, rgb(196 66 122 / 34%), rgb(217 119 87 / 15%) 50%, transparent 75%);
+    --effort-glow-3: radial-gradient(ellipse at 74% 78%, rgb(152 63 245 / 38%), rgb(196 66 122 / 18%) 48%, transparent 76%);
+  }
+}
+
+/* Popover card, flyout & agent rail */
+.kettu-model-picker .ui-mdpc__pop,
+.kettu-agent-picker .ui-mdpc__pop,
+.kettu-model-picker .ui-mdpc__fly {
+  border-radius: 14px;
+  background-color: var(--ir-mp-pop-bg);
+  box-shadow: var(--ir-mp-pop-shadow);
+}
+
+.kettu-agent-picker .kettu-agent-picker__rail {
+  background-color: var(--ir-mp-rail-bg);
+  border-radius: 14px 0 0 14px;
+}
+
+.kettu-agent-picker .kettu-agent-picker__rail-sel {
+  background-color: var(--ir-mp-row-sel-bg);
+  box-shadow: inset 0 0 0 1px var(--ir-mp-row-sel-ring);
+}
+
+.kettu-agent-picker .kettu-agent-picker__rail-bar {
+  background-color: var(--focus);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--focus) 55%, transparent);
+}
+
+/* Model list rows: Edition 1 bordered accent highlight on selected model */
+.kettu-model-picker .ui-mdpc__list,
+.kettu-agent-picker .ui-mdpc__list {
+  gap: 2px;
+}
+
+.kettu-model-picker .ui-mdpc__option,
+.kettu-agent-picker .ui-mdpc__option {
+  border-radius: 9px;
+  transition:
+    background-color 120ms ease,
+    box-shadow 140ms ease,
+    opacity 180ms ease;
+}
+
+.kettu-model-picker .ui-mdpc__option[aria-selected='true'],
+.kettu-agent-picker .ui-mdpc__option[aria-selected='true'] {
+  background-color: var(--ir-mp-row-sel-bg);
+  box-shadow: inset 0 0 0 1px var(--ir-mp-row-sel-ring);
+}
+
+.kettu-model-picker .ui-mdpc__list[data-pointing] .ui-mdpc__option[aria-selected='true'][data-active],
+.kettu-agent-picker .ui-mdpc__list[data-pointing] .ui-mdpc__option[aria-selected='true'][data-active] {
+  background-color: var(--ir-mp-row-sel-hover-bg);
+  box-shadow: inset 0 0 0 1px var(--ir-mp-row-sel-ring);
+}
+
+.kettu-model-picker .ui-mdpc__option[aria-selected='true'] .ui-mdpc__check,
+.kettu-agent-picker .ui-mdpc__option[aria-selected='true'] .ui-mdpc__check {
+  color: var(--focus);
+}
+
+.kettu-model-picker .ui-mdpc__tag,
+.kettu-model-picker .kettu-model-tag {
+  border-radius: 9999px;
+  padding: 1px 6px;
+  background-color: var(--ir-mp-tag-bg);
+  box-shadow: inset 0 0 0 1px var(--ir-mp-tag-border);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* Model picker switches aligned to Iridescence capsule geometry */
+.kettu-model-picker .ui-mdpc__switch.ui-mdpc__switch,
+.kettu-model-picker .ui-mdpc__switch.ui-mdpc__switch::after {
+  border-radius: 9999px;
+}
+
+/* Spectrum Effort Bar (.k-ef-spec): Nebula Stardust Rail + Dynamic Tier Pill + Rank 3 Halo */
+.k-ef-spec {
+  margin: 4px 2px 2px;
+  padding: 7px 8px 8px;
+  border-radius: 11px;
+  transition:
+    background-color 240ms ease,
+    box-shadow 260ms ease;
+}
+
+.k-ef-spec[data-rank='3'] {
+  background-color: var(--ir-mp-halo-3-bg);
+  box-shadow: var(--ir-mp-halo-3-shadow);
+}
+
+.k-ef-spec__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-mdpc-strong);
+}
+
+.k-ef-spec__tier {
+  padding: 1.5px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  background-color: var(--ir-mp-tier-0-bg);
+  color: var(--ir-mp-tier-0-fg);
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+.k-ef-spec[data-rank='1'] .k-ef-spec__tier {
+  background-color: var(--ir-mp-tier-1-bg);
+  color: var(--ir-mp-tier-1-fg);
+}
+
+.k-ef-spec[data-rank='2'] .k-ef-spec__tier {
+  background-color: var(--ir-mp-tier-2-bg);
+  color: var(--ir-mp-tier-2-fg);
+}
+
+.k-ef-spec[data-rank='3'] .k-ef-spec__tier {
+  background-color: var(--ir-mp-tier-3-bg);
+  color: var(--ir-mp-tier-3-fg);
+}
+
+.k-ef-spec__track {
+  padding: 3px;
+  border-radius: 9999px;
+  background: var(--ir-mp-track-bg);
+  box-shadow: var(--ir-mp-track-shadow);
+}
+
+.k-ef-spec__trail {
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(((var(--ef-idx, 0) + 1) / var(--ef-n, 4)) * (100% - 6px));
+  border-radius: 9999px;
+  background: var(--ir-mp-trail-3);
+  opacity: 1;
+}
+
+.k-ef-spec[data-rank='0'] .k-ef-spec__trail {
+  opacity: 0;
+}
+
+.k-ef-spec[data-rank='1'] .k-ef-spec__trail {
+  background: var(--ir-mp-trail-1);
+}
+
+.k-ef-spec[data-rank='2'] .k-ef-spec__trail {
+  background: var(--ir-mp-trail-2);
+}
+
+.k-ef-spec[data-rank='3'] .k-ef-spec__trail {
+  background: var(--ir-mp-trail-3);
+}
+
+/* Pure-CSS Nebula Stardust Constellation Layer */
+.k-ef-spec__trail::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle 1.3px at 7% 28%, rgb(255 255 255 / 92%) 0%, transparent 100%),
+    radial-gradient(circle 0.9px at 14% 72%, rgb(255 255 255 / 72%) 0%, transparent 100%),
+    radial-gradient(circle 1.4px at 22% 40%, rgb(255 255 255 / 88%) 0%, transparent 100%),
+    radial-gradient(circle 0.8px at 29% 76%, rgb(255 255 255 / 66%) 0%, transparent 100%),
+    radial-gradient(circle 1.2px at 37% 24%, rgb(255 255 255 / 90%) 0%, transparent 100%),
+    radial-gradient(circle 1.0px at 44% 64%, rgb(255 255 255 / 76%) 0%, transparent 100%),
+    radial-gradient(circle 1.5px at 53% 34%, rgb(255 255 255 / 94%) 0%, transparent 100%),
+    radial-gradient(circle 0.9px at 60% 78%, rgb(255 255 255 / 70%) 0%, transparent 100%),
+    radial-gradient(circle 1.3px at 68% 26%, rgb(255 255 255 / 88%) 0%, transparent 100%),
+    radial-gradient(circle 1.0px at 74% 66%, rgb(255 255 255 / 78%) 0%, transparent 100%),
+    radial-gradient(circle 1.5px at 82% 38%, rgb(255 255 255 / 95%) 0%, transparent 100%),
+    radial-gradient(circle 0.9px at 89% 70%, rgb(255 255 255 / 74%) 0%, transparent 100%),
+    radial-gradient(circle 1.2px at 94% 30%, rgb(255 255 255 / 85%) 0%, transparent 100%);
+  opacity: 0.56;
+  transition: opacity 240ms ease;
+}
+
+.k-ef-spec[data-rank='2'] .k-ef-spec__trail::before {
+  opacity: 0.78;
+}
+
+.k-ef-spec[data-rank='3'] .k-ef-spec__trail::before {
+  opacity: 1;
+  animation: ir-stardust-shimmer 3.2s ease-in-out infinite;
+}
+
+@keyframes ir-stardust-shimmer {
+  0%,
+  100% {
+    opacity: 0.76;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.k-ef-spec__sheen {
+  background: linear-gradient(
+    108deg,
+    transparent 16%,
+    rgb(255 255 255 / 44%) 50%,
+    transparent 84%
+  );
+}
+
+/* Crisp White Floating Thumb Capsule */
+.k-ef-spec__thumb {
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--ef-n, 4));
+  border-radius: 9999px;
+  background: var(--ir-mp-thumb-bg);
+  box-shadow: var(--ir-mp-thumb-shadow);
+}
+
+.k-ef-spec[data-rank='2'] .k-ef-spec__thumb {
+  box-shadow: var(--ir-mp-thumb-ring-2);
+}
+
+.k-ef-spec[data-rank='3'] .k-ef-spec__thumb {
+  box-shadow: var(--ir-mp-thumb-ring-3);
+}
+
+/* High-contrast labels over empty well, colored nebula trail, and crisp white thumb */
+.k-ef-spec__btn {
+  height: 26px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.k-ef-spec__btn[data-passed] {
+  color: rgb(255 255 255 / 92%);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 26%);
+}
+
+.k-ef-spec__btn[data-passed]:hover {
+  color: #ffffff;
+}
+
+.k-ef-spec__btn[aria-checked='true'] {
+  color: var(--ir-mp-active-0-fg);
+  font-weight: 600;
+  text-shadow: none;
+}
+
+.k-ef-spec[data-rank='1'] .k-ef-spec__btn[aria-checked='true'] {
+  color: var(--ir-mp-active-1-fg);
+}
+
+.k-ef-spec[data-rank='2'] .k-ef-spec__btn[aria-checked='true'] {
+  color: var(--ir-mp-active-2-fg);
+}
+
+.k-ef-spec[data-rank='3'] .k-ef-spec__btn[aria-checked='true'] {
+  color: var(--ir-mp-active-3-fg);
+}
+
+/* Harmonize Vernier, Morph & Classic effort variants with Edition 1 Cool/Warm geometry */
+.k-ef-vernier__well,
+.k-ef-morph__capsule,
+.k-ef-classic__track,
+.kettu-model-picker .ui-mdpc__effort--own .ui-mdpc__segmented {
+  background: var(--ir-mp-track-bg);
+  box-shadow: var(--ir-mp-track-shadow);
+}
+
+.k-ef-classic__track,
+.kettu-model-picker .ui-mdpc__effort--own .ui-mdpc__segmented {
+  border-radius: 9999px;
+}
+
+.k-ef-classic__thumb,
+.kettu-model-picker .ui-mdpc__thumb {
+  border-radius: 9999px;
+  background: var(--ir-mp-thumb-bg);
+  box-shadow: var(--ir-mp-thumb-shadow);
+}
+
+.k-ef-vernier__thumb,
+.k-ef-morph__thumb {
+  background: var(--ir-mp-thumb-bg);
+  box-shadow: var(--ir-mp-thumb-shadow);
+}
+
+.k-ef-vernier__btn[aria-checked='true'],
+.k-ef-morph__btn[aria-checked='true'],
+.k-ef-classic__btn[aria-checked='true'],
+.kettu-model-picker .ui-mdpc__seg-btn[aria-checked='true'] {
+  color: var(--ir-mp-active-0-fg);
+  font-weight: 600;
+}
+
+.k-ef-vernier[data-rank='3'] .k-ef-vernier__leds > i[data-on],
+.k-ef-vernier[data-rank='3'] .k-ef-vernier__thumb::after,
+.k-ef-vernier[data-rank='3'] .k-ef-vernier__tick[data-lit][data-major] {
+  background: var(--effort-violet);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-ef-spec[data-rank='3'] .k-ef-spec__trail::before {
+    animation: none;
+  }
+}
+
+:root[data-reduce-motion='always'] .k-ef-spec[data-rank='3'] .k-ef-spec__trail::before {
+  animation: none;
 }
