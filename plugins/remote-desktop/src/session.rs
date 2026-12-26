@@ -1188,6 +1188,19 @@ struct ViewerPipeline {
 }
 
 impl ViewerPipeline {
+    fn pause_encoding(&mut self) {
+        if self.abr.app_controls_rate() {
+            // The desktop may stay still until we replay this picture on resume.
+            if let Some(latest) = self.pending_frame.take() {
+                self.last_frame = Some(latest);
+            }
+        } else {
+            self.pending_frame = None;
+        }
+        self.tail_timer_deadline = None;
+        self.static_refine_deadline = None;
+    }
+
     fn set_video_rate(&mut self, rate: Option<(u32, u32)>) {
         if rate.is_none() && !self.abr.app_controls_rate() {
             return;
@@ -1198,11 +1211,7 @@ impl ViewerPipeline {
         self.abr.set_video_rate(rate, now);
         let fps = self.abr.target_fps();
         if fps == 0 {
-            if let Some(latest) = self.pending_frame.take() {
-                self.last_frame = Some(latest);
-            }
-            self.tail_timer_deadline = None;
-            self.static_refine_deadline = None;
+            self.pause_encoding();
             return;
         }
         if fps != previous_fps || mode_changed {
@@ -1906,9 +1915,7 @@ async fn run_viewer_loop(
                             paused = next;
                             pipeline.abr.set_paused(paused);
                             if paused {
-                                pipeline.pending_frame = None;
-                                pipeline.tail_timer_deadline = None;
-                                pipeline.static_refine_deadline = None;
+                                pipeline.pause_encoding();
                             } else {
                                 pipeline.dirty.reset();
                                 pipeline.next_due = Instant::now();

@@ -552,3 +552,44 @@ async fn a_missing_permission_and_a_computer_without_displays_are_still_told_apa
     viewer.rest(1_300).await;
     assert_eq!(viewer.notices(), [NoticeCode::PermissionLost]);
 }
+
+#[tokio::test]
+async fn resuming_at_an_app_rate_replays_the_pending_picture() {
+    use rd_protocol::control::VideoRate;
+
+    let desk = Desk::new(Duration::ZERO);
+    let mut viewer = Viewer::watching(desk.clone()).await;
+    viewer
+        .send(HostControlMessage::VideoRate(VideoRate::App {
+            bitrate_bps: 1_000_000,
+            fps: 1,
+        }))
+        .await;
+    viewer.send(HostControlMessage::VideoRequestKeyframe).await;
+    viewer
+        .until("the first frame at 1 fps", is_picture_of(FIRST))
+        .await;
+
+    // Wait for the viewer loop to take the last picture before pausing it.
+    let tx = desk.captures.lock().unwrap()[0].tx.clone();
+    desk.late_picture(FIRST, 1);
+    drop(
+        tokio::time::timeout(Duration::from_secs(1), tx.reserve_many(tx.max_capacity()))
+            .await
+            .unwrap()
+            .unwrap(),
+    );
+    viewer
+        .send(HostControlMessage::VideoPause { paused: true })
+        .await;
+    viewer
+        .send(HostControlMessage::VideoPause { paused: false })
+        .await;
+    viewer
+        .until("the resumed picture", is_picture_of(FIRST))
+        .await;
+    assert_eq!(
+        viewer.seen.last(),
+        Some(&Seen::Picture(0, true, stamp(FIRST, 0, 1)))
+    );
+}
