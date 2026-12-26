@@ -9,6 +9,7 @@
 //! - Zero-copy `Arc<CapturedFrame>` + `Bytes` outbound packet framing and per-frame telemetry
 
 use crate::capture_feed::{CaptureFeed, CaptureTarget, FeedEvent};
+use crate::cursor::CursorSender;
 use crate::encoder::{
     encode_jpeg_software, resize_bgra_if_needed, AsyncEncodedOutput, EncodeOptions,
     EncodeSubmitResult, EncodedFrame, FrameEncodeMeta, OpenH264Encoder, VideoEncoder,
@@ -22,7 +23,7 @@ use rd_abr::{
 };
 use rd_ipc::{BusEvent, OpenPayload, StreamBusHandle, StreamSendError};
 use rd_protocol::{
-    encode_control_message_bytes, encode_video_packet_bytes, ControlMessageDecoder, CursorShape,
+    encode_control_message_bytes, encode_video_packet_bytes, ControlMessageDecoder,
     DisplayInfo, FrameKind, FrameTimingMetrics, HostControlMessage, NoticeCode,
     PluginControlMessage, QualityPreset, RemoteDesktopInputEvent, SessionMode, TransportHint,
     VideoCodec, VideoFrameHeader,
@@ -53,6 +54,7 @@ struct StartParams {
     display_index: u8,
     map_primary_modifier: bool,
     local_cursor: bool,
+    cursor_images: bool,
     transport_hint: Option<TransportHint>,
 }
 
@@ -347,6 +349,7 @@ impl SessionManager {
             display_index,
             map_primary_modifier,
             local_cursor,
+            cursor_images,
             transport_hint,
         } = msg
         {
@@ -364,6 +367,7 @@ impl SessionManager {
                 display_index,
                 map_primary_modifier,
                 local_cursor,
+                cursor_images,
                 transport_hint,
             };
             let entry = self
@@ -596,6 +600,9 @@ impl SessionManager {
         let (input_tx, mut input_rx) = mpsc::channel::<InputTaskCommand>(512);
         let backend_for_input = Arc::clone(&self.backend);
         let state_for_input = Arc::clone(&input_state);
+        let cursor_images = start_params.cursor_images;
+        let cursors = CursorSender::new(ctrl_out_tx.clone(), cursor_images);
+        let input_cursors = cursors.clone();
         let ctrl_for_input = ctrl_out_tx.clone();
         let _ = std::thread::Builder::new()
             .name("yuyu-rd-input".into())
@@ -641,17 +648,10 @@ impl SessionManager {
                                 continue;
                             }
                             had_control_input = true;
-                            match backend_for_input.inject_input(display_id, &event, map_primary) {
-                                InputResult::Ok(Some((x, y, visible, shape))) => {
-                                    let _ = ctrl_for_input.try_send(
-                                        PluginControlMessage::CursorState {
-                                            x,
-                                            y,
-                                            visible,
-                                            shape,
-                                        },
-                                    );
-                                }
+                            match backend_for_input.inject_input(
+                                display_id, &event, map_primary, cursor_images,
+                            ) {
+                                InputResult::Ok(Some(cursor)) => input_cursors.send(cursor),
                                 InputResult::Ok(None) => {}
                                 InputResult::UipiBlocked(msg) => {
                                     if uipi.on_blocked(Instant::now(), NOTICE_RATE_LIMIT) {
@@ -717,6 +717,7 @@ impl SessionManager {
                 cmd_rx,
                 ack_rx,
                 ctrl_out_tx,
+                cursors,
                 input_tx_for_loop,
                 input_state_for_loop,
             )
@@ -1151,6 +1152,7 @@ struct ViewerPipeline {
     codec: VideoCodec,
     hardware_used: bool,
     local_cursor: bool,
+    cursor_images: bool,
     displays: Vec<DisplayInfo>,
     active_display_index: u8,
     target_w: u32,
@@ -1549,6 +1551,7 @@ impl ViewerPipeline {
             height: self.target_h,
             fps: self.abr.target_fps(),
             local_cursor: self.local_cursor,
+            cursor_images: self.cursor_images,
         });
         if switched {
             self.shown_since = asked_at;
@@ -1631,6 +1634,7 @@ async fn run_viewer_loop(
     mut cmd_rx: mpsc::Receiver<SessionCommand>,
     mut ack_rx: mpsc::Receiver<AckSample>,
     ctrl_out_tx: mpsc::Sender<PluginControlMessage>,
+    cursors: CursorSender,
     input_tx: mpsc::Sender<InputTaskCommand>,
     input_state: Arc<Mutex<InputRoutingState>>,
 ) {
@@ -1689,6 +1693,7 @@ async fn run_viewer_loop(
             height: target_h,
             fps: abr.target_fps(),
             local_cursor: start.local_cursor,
+            cursor_images: start.cursor_images,
         },
     );
 
@@ -1699,6 +1704,7 @@ async fn run_viewer_loop(
         codec: actual_codec,
         hardware_used,
         local_cursor: start.local_cursor,
+        cursor_images: start.cursor_images,
         displays,
         active_display_index,
         target_w,
@@ -1720,7 +1726,7 @@ async fn run_viewer_loop(
 
     let mut stats_interval = tokio::time::interval(STATS_REPORT_INTERVAL);
     stats_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let mut last_cursor_key: Option<(i32, i32, bool, CursorShape)> = None;
+    let mut last_cursor_key = None;
     let mut paused = false;
     let mut screen_saver = ScreenSaverGuard::default();
     // Whether the shown display is late with its picture, and whether the viewer was told so.
@@ -1905,21 +1911,11 @@ async fn run_viewer_loop(
                             }
                         }
                     }
-                    FeedEvent::CursorState { x, y, visible, shape } => {
-                        let key = (
-                            (x * 10_000.0).round() as i32,
-                            (y * 10_000.0).round() as i32,
-                            visible,
-                            shape,
-                        );
+                    FeedEvent::CursorState(cursor) => {
+                        let key = cursor.key();
                         if last_cursor_key != Some(key) {
                             last_cursor_key = Some(key);
-                            let _ = pipeline.ctrl_out_tx.try_send(PluginControlMessage::CursorState {
-                                x,
-                                y,
-                                visible,
-                                shape,
-                            });
+                            cursors.send(cursor);
                         }
                     }
                     FeedEvent::Lost(msg) => {
@@ -1962,7 +1958,7 @@ mod tests {
         BusFrameType, StreamBusClient,
     };
     use rd_protocol::{
-        encode_control_message, ControlMessageDecoder, VideoPacketDecoder,
+        encode_control_message, ControlMessageDecoder, CursorShape, VideoPacketDecoder,
     };
     use std::collections::BTreeMap;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -2044,6 +2040,7 @@ mod tests {
             display_index: 0,
             map_primary_modifier: true,
             local_cursor: true,
+            cursor_images: false,
             transport_hint: None,
         })
         .unwrap();
@@ -2199,6 +2196,7 @@ mod tests {
             _height: u32,
             _fps: u32,
             _local_cursor: bool,
+            _cursor_images: bool,
         ) -> Result<(Box<dyn CaptureStream>, mpsc::Receiver<CaptureEvent>), String> {
             let (tx, rx) = mpsc::channel(4);
             *self.capture.lock().unwrap() = Some(tx);
@@ -2212,6 +2210,7 @@ mod tests {
             _display_id: u32,
             event: &RemoteDesktopInputEvent,
             _map_primary_modifier: bool,
+            _cursor_images: bool,
         ) -> InputResult {
             let release = matches!(
                 event,
@@ -2353,6 +2352,7 @@ mod tests {
                 display_index: 0,
                 map_primary_modifier: true,
                 local_cursor: true,
+                cursor_images: false,
                 transport_hint: None,
             },
         )
@@ -2508,6 +2508,7 @@ mod tests {
             _height: u32,
             _fps: u32,
             _local_cursor: bool,
+            _cursor_images: bool,
         ) -> Result<(Box<dyn CaptureStream>, mpsc::Receiver<CaptureEvent>), String> {
             let (tx, rx) = mpsc::channel(8);
             *self.frame_tx.lock().unwrap() = Some(tx);
@@ -2522,6 +2523,7 @@ mod tests {
             _display_id: u32,
             _event: &RemoteDesktopInputEvent,
             _map_primary_modifier: bool,
+            _cursor_images: bool,
         ) -> InputResult {
             InputResult::Ok(None)
         }
@@ -2579,6 +2581,7 @@ mod tests {
             display_index: 0,
             map_primary_modifier: true,
             local_cursor: true,
+            cursor_images: false,
             transport_hint: None,
         })
         .unwrap();
@@ -2836,6 +2839,7 @@ mod tests {
             height: u32,
             fps: u32,
             _local_cursor: bool,
+            _cursor_images: bool,
         ) -> Result<(Box<dyn CaptureStream>, mpsc::Receiver<CaptureEvent>), String> {
             self.capture_configs.lock().unwrap().push((width, height, fps));
             let (_tx, rx) = mpsc::channel(4);
@@ -2869,6 +2873,7 @@ mod tests {
             _display_id: u32,
             _event: &RemoteDesktopInputEvent,
             _map_primary_modifier: bool,
+            _cursor_images: bool,
         ) -> InputResult {
             InputResult::Ok(None)
         }
@@ -2930,6 +2935,7 @@ mod tests {
                 display_index: 0,
                 map_primary_modifier: true,
                 local_cursor: true,
+                cursor_images: false,
                 transport_hint,
             })
             .unwrap();
@@ -3097,6 +3103,7 @@ mod tests {
             _height: u32,
             _fps: u32,
             _local_cursor: bool,
+            _cursor_images: bool,
         ) -> Result<(Box<dyn CaptureStream>, mpsc::Receiver<CaptureEvent>), String> {
             let (_tx, rx) = mpsc::channel(4);
             Ok((Box::new(ControlledCaptureStream), rx))
@@ -3109,6 +3116,7 @@ mod tests {
             _display_id: u32,
             event: &RemoteDesktopInputEvent,
             map_primary_modifier: bool,
+            _cursor_images: bool,
         ) -> InputResult {
             if let RemoteDesktopInputEvent::Key {
                 code,
@@ -3199,6 +3207,7 @@ mod tests {
                 display_index: 0,
                 map_primary_modifier: true,
                 local_cursor: true,
+                cursor_images: false,
                 transport_hint: None,
             }))
             .await

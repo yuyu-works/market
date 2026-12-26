@@ -17,6 +17,7 @@ Streams multi-display desktop video over Yuyu Code's local `0600` binary Stream 
 
 - `rd.ready` carries `protocolVersion` and `capabilities`, the names of what the binary can do beyond protocol 4. An app sends nothing beyond protocol 4 that is not named there, and an app that does not read the field is served as before. Names are never renamed or dropped.
 - `input.clicks`: a `mouseButton` event may say in `clicks` which click in a row it is, 1 to 9, and macOS and Windows are made to count the same. A value outside of that is taken for none. Without it, every press is a first click on macOS and Windows counts by itself, as before; the binary does not count by time, because older apps send a `doubleClick` on top of the two presses of a real one.
+- `cursor.image`: sessions that request `cursorImages: true` in `session.start` receive each custom cursor PNG once, before its first `cursor.state` reference. The 16-digit lowercase hex ID covers the image and hotspot. Width, height and hotspot are in points. The base64 PNG is 1x or 2x, with a limit of 128 points per side and 48 KiB per framed message. Every state retains a compatible `shape`. Standard cursors and sessions without the opt-in omit `image`.
 - A `rd/control` message the binary does not know, or one with a value it does not know, is passed over and logged. Only a `session.start` it cannot read closes the channel, so that the viewer is told at once.
 - A handshake whose protocol version the binary does not speak is answered with `{"type":"rd.error","code":"protocol_unsupported","min":4,"max":4}`, and the process ends.
 - The protocol version goes up only when an older side cannot be served at all. `PLUGIN_MIN_PROTOCOL_VERSION` and `PLUGIN_PROTOCOL_VERSION` match `minProtocolVersion` and `maxProtocolVersion` in `native-plugin.json`.
@@ -35,6 +36,9 @@ Streams multi-display desktop video over Yuyu Code's local `0600` binary Stream 
 ```sh
 # Run Rust workspace unit tests (protocol, Stream Bus, ABR, OpenH264, JPEG, and macOS VideoToolbox smoke test)
 (cd remote-desktop && cargo test --workspace)
+
+# Check macOS cursor recognition and PNG encoding without changing the system cursor
+(cd remote-desktop && mkdir -p target && swiftc -O -parse-as-library native/macos/KettuRDBridge.swift native/macos/CursorTests.swift -o target/cursor-tests && target/cursor-tests)
 
 # Build host release binary (+ isolated macOS Yuyu Code Remote Desktop.app helper bundle on macOS)
 node remote-desktop/build.mjs remote-desktop/out --app-bundle

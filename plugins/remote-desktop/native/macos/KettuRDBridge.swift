@@ -1468,17 +1468,190 @@ private func currentCursorPoint() -> CGPoint {
     CGEvent(source: nil)?.location ?? .zero
 }
 
-/// Maps `NSCursor.currentSystem` to wire shape ID:
-/// 0=arrow, 1=ibeam, 2=pointingHand, 3=crosshair, 4=resizeHorizontal, 5=resizeVertical.
-private func detectCursorShape() -> UInt8 {
-    guard let cur = NSCursor.currentSystem else { return 0 }
-    if cur == NSCursor.iBeam || cur == NSCursor.iBeamCursorForVerticalLayout { return 1 }
-    if cur == NSCursor.pointingHand { return 2 }
-    if cur == NSCursor.crosshair { return 3 }
-    if cur == NSCursor.resizeLeftRight || cur == NSCursor.resizeLeft || cur == NSCursor.resizeRight { return 4 }
-    if cur == NSCursor.resizeUpDown || cur == NSCursor.resizeUp || cur == NSCursor.resizeDown { return 5 }
-    return 0
+/// Normalize AppKit representations to the same sRGB bitmap before comparing them.
+private struct CursorPixels: Hashable {
+    let width, height, hotX, hotY: CGFloat
+    let bytes: Data
+
+    init?(_ cursor: NSCursor) {
+        let image = cursor.image
+        let size = image.size
+        guard size.width > 0, size.height > 0, size.width <= 512, size.height <= 512 else { return nil }
+        width = size.width
+        height = size.height
+        hotX = cursor.hotSpot.x
+        hotY = cursor.hotSpot.y
+        let w = Int(width.rounded()) * 2, h = Int(height.rounded()) * 2
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: w * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = context.data else { return nil }
+        context.scaleBy(x: CGFloat(w) / width, y: CGFloat(h) / height)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        image.draw(in: CGRect(origin: .zero, size: size))
+        NSGraphicsContext.restoreGraphicsState()
+        bytes = Data(bytes: data, count: w * h * 4)
+    }
 }
+
+struct CursorReading {
+    let standard: UInt8?
+    let shape: UInt8
+    let visible = true
+    fileprivate let pixels: CursorPixels?
+
+    /// Send point geometry and prefer a Retina PNG. The receiver checks the entire framed message.
+    func offerImage(_ accept: (UInt8, UInt8, UInt8, UInt8, Data) -> Bool) {
+        guard let p = pixels, (1...128).contains(p.width), (1...128).contains(p.height),
+              p.hotX >= 0, p.hotX < p.width, p.hotY >= 0, p.hotY < p.height,
+              let provider = CGDataProvider(data: p.bytes as CFData),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return }
+        let w = Int(p.width.rounded()), h = Int(p.height.rounded())
+        let x = min(Int(p.hotX.rounded()), w - 1), y = min(Int(p.hotY.rounded()), h - 1)
+        let alpha = CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let retina = CGImage(width: w * 2, height: h * 2, bitsPerComponent: 8,
+                                   bitsPerPixel: 32, bytesPerRow: w * 8, space: space,
+                                   bitmapInfo: CGBitmapInfo(rawValue: alpha), provider: provider,
+                                   decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return }
+        func send(_ image: CGImage) -> Bool {
+            guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            else { return false }
+            return accept(UInt8(w), UInt8(h), UInt8(x), UInt8(y), png)
+        }
+        if send(retina) { return }
+        guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: w * 4, space: space, bitmapInfo: alpha) else { return }
+        context.interpolationQuality = .high
+        context.draw(retina, in: CGRect(x: 0, y: 0, width: w, height: h))
+        if let small = context.makeImage() { _ = send(small) }
+    }
+}
+
+/// The system cursor may be a different object even when it looks exactly like a stock cursor.
+final class CursorMatcher: NSObject {
+    static let shared = CursorMatcher()
+    private var last: (cursor: NSCursor, size: NSSize, hotSpot: NSPoint, reading: CursorReading)?
+    private(set) var revision: UInt64 = 0
+    private var point: CGPoint?
+    private var movedAt: TimeInterval = 0
+    private var sampledAt: TimeInterval = 0
+    private var standards = [CursorPixels: UInt8]()
+    private var fallbacks = [CursorPixels: UInt8]()
+
+    override init() {
+        super.init()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(invalidate(_:)),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(invalidate(_:)), name: NSColor.systemColorsDidChangeNotification, object: nil)
+        rebuild()
+    }
+
+    @objc private func invalidate(_ notification: Notification) {
+        last = nil
+        standards.removeAll()
+        fallbacks.removeAll()
+    }
+
+    private func rebuild() {
+        // Wire IDs: arrow, I-beam, hand, crosshair, horizontal and vertical resize.
+        func add(_ id: UInt8, _ cursors: NSCursor...) {
+            for cursor in cursors {
+                if let key = CursorPixels(cursor) { standards[key] = id }
+            }
+        }
+        func fallback(_ id: UInt8, _ cursor: NSCursor) {
+            if let key = CursorPixels(cursor) { fallbacks[key] = id }
+        }
+        fallback(2, .openHand)
+        fallback(2, .closedHand)
+        add(0, .arrow)
+        add(1, .iBeam, .iBeamCursorForVerticalLayout)
+        add(2, .pointingHand)
+        add(3, .crosshair)
+        add(4, .resizeLeftRight, .resizeLeft, .resizeRight)
+        add(5, .resizeUpDown, .resizeUp, .resizeDown)
+        if #available(macOS 15, *) {
+            add(4, .columnResize, .columnResize(directions: .left), .columnResize(directions: .right))
+            add(5, .rowResize, .rowResize(directions: .up), .rowResize(directions: .down))
+            for direction: NSCursor.FrameResizeDirection.Set in [.inward, .outward, [.inward, .outward]] {
+                for corner: NSCursor.FrameResizePosition in [.topLeft, .topRight, .bottomLeft, .bottomRight] {
+                    fallback(4, .frameResize(position: corner, directions: direction))
+                }
+                add(4, .frameResize(position: .left, directions: direction),
+                       .frameResize(position: .right, directions: direction))
+                add(5, .frameResize(position: .top, directions: direction),
+                       .frameResize(position: .bottom, directions: direction))
+            }
+        }
+    }
+
+    // Some systems return fresh NSCursor and NSImage objects on every poll. If AppKit
+    // already supplies a bitmap at the comparison scale, compare its backing bytes in
+    // place instead of drawing, hashing and encoding a new image for every wrapper.
+    private func sameBitmap(_ a: NSImage, _ b: NSImage) -> Bool {
+        if a === b { return true }
+        func bitmap(_ image: NSImage) -> NSBitmapImageRep? {
+            let reps = image.representations
+            if reps.count == 1 { return reps.first as? NSBitmapImageRep }
+            return reps.first {
+                CGFloat($0.pixelsWide) == image.size.width * 2 &&
+                CGFloat($0.pixelsHigh) == image.size.height * 2
+            } as? NSBitmapImageRep
+        }
+        guard let left = bitmap(a), let right = bitmap(b),
+              left.pixelsWide == right.pixelsWide, left.pixelsHigh == right.pixelsHigh,
+              left.size == right.size, left.colorSpace == right.colorSpace,
+              left.bitmapFormat == right.bitmapFormat, left.hasAlpha == right.hasAlpha,
+              left.bitsPerSample == right.bitsPerSample, left.samplesPerPixel == right.samplesPerPixel,
+              (1...1024).contains(left.pixelsHigh), (1...8192).contains(left.bytesPerRow),
+              !left.isPlanar, !right.isPlanar, left.bitsPerPixel == 32, right.bitsPerPixel == 32,
+              left.bytesPerRow == right.bytesPerRow,
+              let lhs = left.bitmapData, let rhs = right.bitmapData else { return false }
+        return memcmp(lhs, rhs, left.bytesPerRow * left.pixelsHigh) == 0
+    }
+
+    // Keep polling position every tick. After a quarter second at rest, allow up to
+    // three ticks between AppKit queries. A move or preference change bypasses the wait.
+    func systemReading(at location: CGPoint, now: TimeInterval,
+                       cursor: @autoclosure () -> NSCursor?) -> CursorReading {
+        if point != location {
+            point = location
+            movedAt = now
+        } else if now - movedAt >= 0.25, now - sampledAt < 0.048, let last {
+            return last.reading
+        }
+        sampledAt = now
+        return read(cursor())
+    }
+
+    func read(_ cursor: NSCursor?) -> CursorReading {
+        // A missing system cursor does not mean the cursor is hidden.
+        guard let cursor else {
+            last = nil
+            return CursorReading(standard: 0, shape: 0, pixels: nil)
+        }
+        if let last, last.size == cursor.image.size, last.hotSpot == cursor.hotSpot,
+           last.cursor === cursor || sameBitmap(last.cursor.image, cursor.image) {
+            return last.reading
+        }
+        if standards.isEmpty { rebuild() }
+        let pixels = CursorPixels(cursor)
+        let standard = pixels.flatMap { standards[$0] }
+        let shape = standard ?? pixels.flatMap { fallbacks[$0] } ?? 0
+        let reading = CursorReading(standard: standard, shape: shape, pixels: standard == nil ? pixels : nil)
+        if last?.reading.pixels != reading.pixels { revision &+= 1 }
+        last = (cursor, cursor.image.size, cursor.hotSpot, reading)
+        return reading
+    }
+}
+
+public typealias CursorImageCallback = @convention(c) (
+    UnsafeMutableRawPointer?, UInt8, UInt8, UInt8, UInt8, UnsafePointer<UInt8>?, Int
+) -> Bool
 
 @_cdecl("kettu_rd_macos_cursor_state")
 public func kettu_rd_macos_cursor_state(
@@ -1486,18 +1659,45 @@ public func kettu_rd_macos_cursor_state(
     _ outX: UnsafeMutablePointer<Double>?,
     _ outY: UnsafeMutablePointer<Double>?,
     _ outVisible: UnsafeMutablePointer<Bool>?,
-    _ outShape: UnsafeMutablePointer<UInt8>?
-) -> Bool {
-    let pt = currentCursorPoint()
-    let (nx, ny) = normalizePoint(displayId: displayId, point: pt)
-    let (visible, shape) = runOnMainIfActive {
-        (NSCursor.currentSystem != nil, detectCursorShape())
-    }
+    _ outShape: UnsafeMutablePointer<UInt8>?,
+    _ previous: UInt64,
+    _ context: UnsafeMutableRawPointer?,
+    _ accept: CursorImageCallback?
+) -> UInt64 {
+    let point = currentCursorPoint()
+    let (nx, ny) = normalizePoint(displayId: displayId, point: point)
     outX?.pointee = nx
     outY?.pointee = ny
-    outVisible?.pointee = visible
-    outShape?.pointee = shape
-    return true
+    return runOnMainIfActive {
+        // Check after dispatch so a concurrent stop cannot run the matcher inline.
+        if !Thread.isMainThread {
+            let state = MainRunLoopState.shared
+            state.lock.lock()
+            let stopped = state.stopped
+            state.lock.unlock()
+            if stopped {
+                outVisible?.pointee = true
+                outShape?.pointee = 0
+                return previous
+            }
+        }
+        return autoreleasepool {
+            let matcher = CursorMatcher.shared
+            let reading = matcher.systemReading(at: point, now: ProcessInfo.processInfo.systemUptime,
+                                                cursor: NSCursor.currentSystem)
+            outVisible?.pointee = reading.visible
+            outShape?.pointee = reading.shape
+            guard let accept, reading.pixels != nil else { return 0 }
+            if previous != matcher.revision {
+                reading.offerImage { w, h, x, y, png in
+                    png.withUnsafeBytes { bytes in
+                        accept(context, w, h, x, y, bytes.bindMemory(to: UInt8.self).baseAddress, png.count)
+                    }
+                }
+            }
+            return matcher.revision
+        }
+    }
 }
 
 @_cdecl("kettu_rd_macos_mouse_move")

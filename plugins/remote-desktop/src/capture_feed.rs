@@ -5,8 +5,8 @@
 //! of its own, because the OS can take seconds over it. A display that gives no picture, as one that
 //! is still waking up may, has its capture set up again until it gives one.
 
+use crate::cursor::CursorState;
 use crate::platform::{CaptureEvent, CaptureStream, CapturedFrame, PlatformBackend};
-use rd_protocol::CursorShape;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
@@ -25,18 +25,14 @@ pub struct CaptureTarget {
     pub height: u32,
     pub fps: u32,
     pub local_cursor: bool,
+    pub cursor_images: bool,
 }
 
 #[derive(Debug)]
 pub enum FeedEvent {
     /// A picture of the display that was asked for last.
     Frame(Arc<CapturedFrame>),
-    CursorState {
-        x: f64,
-        y: f64,
-        visible: bool,
-        shape: CursorShape,
-    },
+    CursorState(CursorState),
     /// The desktop cannot be captured for now. The capture itself goes on trying.
     Blocked,
     /// There is no capture: the permission is missing, no display is on, or the OS ended it.
@@ -195,6 +191,7 @@ impl CaptureFeed {
                         target.height,
                         target.fps,
                         target.local_cursor,
+                        target.cursor_images,
                     )
                     .map_err(|message| StartError {
                         message,
@@ -253,17 +250,7 @@ impl CaptureFeed {
                 self.wait = None;
                 Some(FeedEvent::Frame(frame))
             }
-            Some(CaptureEvent::CursorState {
-                x,
-                y,
-                visible,
-                shape,
-            }) => Some(FeedEvent::CursorState {
-                x,
-                y,
-                visible,
-                shape,
-            }),
+            Some(CaptureEvent::CursorState(cursor)) => Some(FeedEvent::CursorState(cursor)),
             Some(CaptureEvent::Blocked) => {
                 if let Some(wait) = self.wait.as_mut() {
                     wait.blocked_at = Some(Instant::now());

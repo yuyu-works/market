@@ -7,6 +7,7 @@
 
 #![cfg(target_os = "macos")]
 
+use crate::cursor::{CursorImage, CursorState};
 use crate::encoder::{
     resize_bgra_if_needed, AsyncEncodedOutput, EncodeOptions, EncodeSubmitResult, EncodedFrame,
     FrameEncodeMeta, VideoEncoder,
@@ -136,7 +137,10 @@ extern "C" {
         out_y: *mut f64,
         out_visible: *mut bool,
         out_shape: *mut u8,
-    ) -> bool;
+        previous: u64,
+        context: *mut c_void,
+        accept: Option<extern "C" fn(*mut c_void, u8, u8, u8, u8, *const u8, usize) -> bool>,
+    ) -> u64;
     fn kettu_rd_macos_mouse_move(
         display_id: u32,
         norm_x: f64,
@@ -849,19 +853,58 @@ fn shape_from_u8(v: u8) -> CursorShape {
     }
 }
 
-fn query_macos_cursor(display_id: u32) -> Option<(f64, f64, bool, CursorShape)> {
-    let mut x = 0.0;
-    let mut y = 0.0;
-    let mut visible = true;
-    let mut shape = 0u8;
-    let ok = unsafe {
-        kettu_rd_macos_cursor_state(display_id, &mut x, &mut y, &mut visible, &mut shape)
-    };
-    if ok {
-        Some((x, y, visible, shape_from_u8(shape)))
-    } else {
-        None
+extern "C" fn accept_cursor_png(
+    context: *mut c_void,
+    width: u8,
+    height: u8,
+    hot_x: u8,
+    hot_y: u8,
+    bytes: *const u8,
+    len: usize,
+) -> bool {
+    // The bridge lends the bytes and calls back synchronously before the query returns.
+    let out = unsafe { &mut *context.cast::<Option<Arc<CursorImage>>>() };
+    let png = unsafe { std::slice::from_raw_parts(bytes, len) };
+    *out = CursorImage::from_png(width, height, hot_x, hot_y, png);
+    out.is_some()
+}
+
+fn query_macos_cursor(display_id: u32, images: bool) -> CursorState {
+    // Both the capture and input threads can poll. Each keeps the last bridge revision
+    // for which it has already accepted (or rejected) an image.
+    thread_local! {
+        static LAST_IMAGE: std::cell::RefCell<(u64, Option<Arc<CursorImage>>)> =
+            const { std::cell::RefCell::new((0, None)) };
     }
+    LAST_IMAGE.with_borrow_mut(|last| {
+        let mut x = 0.0;
+        let mut y = 0.0;
+        let mut visible = true;
+        let mut shape = 0u8;
+        let mut image: Option<Arc<CursorImage>> = None;
+        let revision = unsafe {
+            kettu_rd_macos_cursor_state(
+                display_id,
+                &mut x,
+                &mut y,
+                &mut visible,
+                &mut shape,
+                last.0,
+                std::ptr::from_mut(&mut image).cast(),
+                if images { Some(accept_cursor_png) } else { None },
+            )
+        };
+        if revision != last.0 {
+            *last = (revision, image);
+        }
+        CursorState {
+            x,
+            y,
+            visible,
+            shape: shape_from_u8(shape),
+            image: last.1.clone(),
+        }
+    })
 }
 
 impl PlatformBackend for MacOsBackend {
@@ -905,6 +948,7 @@ impl PlatformBackend for MacOsBackend {
         height: u32,
         fps: u32,
         local_cursor: bool,
+        cursor_images: bool,
     ) -> Result<(Box<dyn CaptureStream>, mpsc::Receiver<CaptureEvent>), String> {
         if !unsafe { kettu_rd_macos_check_screen_recording() } {
             return Err("Screen Recording permission not granted".into());
@@ -939,30 +983,16 @@ impl PlatformBackend for MacOsBackend {
         let _ = std::thread::Builder::new()
             .name("yuyu-rd-macos-cursor".into())
             .spawn(move || {
-                let mut last: Option<(i32, i32, bool, CursorShape)> = None;
+                let mut last = None;
                 while !stop_bg.load(Ordering::Relaxed) {
                     if en_bg.load(Ordering::Relaxed) {
-                        if let Some((x, y, visible, shape)) = query_macos_cursor(display_id) {
-                            let key = (
-                                (x * 10_000.0).round() as i32,
-                                (y * 10_000.0).round() as i32,
-                                visible,
-                                shape,
-                            );
-                            if last != Some(key) {
-                                last = Some(key);
-                                if cursor_tx
-                                    .try_send(CaptureEvent::CursorState {
-                                        x,
-                                        y,
-                                        visible,
-                                        shape,
-                                    })
-                                    .is_err()
-                                    && cursor_tx.is_closed()
-                                {
-                                    break;
-                                }
+                        let cursor = query_macos_cursor(display_id, cursor_images);
+                        let key = cursor.key();
+                        if last != Some(key) {
+                            match cursor_tx.try_send(CaptureEvent::CursorState(cursor)) {
+                                Ok(()) => last = Some(key),
+                                Err(mpsc::error::TrySendError::Closed(_)) => break,
+                                Err(mpsc::error::TrySendError::Full(_)) => {}
                             }
                         }
                     } else {
@@ -1007,7 +1037,8 @@ impl PlatformBackend for MacOsBackend {
     }
 
     fn cursor_state(&self, display_id: u32) -> Option<(f64, f64, bool, CursorShape)> {
-        query_macos_cursor(display_id)
+        let state = query_macos_cursor(display_id, false);
+        Some((state.x, state.y, state.visible, state.shape))
     }
 
     fn release_all_inputs(&self) {
@@ -1026,6 +1057,7 @@ impl PlatformBackend for MacOsBackend {
         display_id: u32,
         event: &RemoteDesktopInputEvent,
         map_primary_modifier: bool,
+        cursor_images: bool,
     ) -> InputResult {
         if !unsafe { kettu_rd_macos_check_accessibility() } {
             return InputResult::PermissionDenied("Accessibility permission not granted".into());
@@ -1050,10 +1082,8 @@ impl PlatformBackend for MacOsBackend {
                 if unsafe {
                     kettu_rd_macos_mouse_move_rel(display_id, *dx, *dy, drag, &mut nx, &mut ny)
                 } {
-                    let (_, _, visible, shape) = self
-                        .cursor_state(display_id)
-                        .unwrap_or((nx, ny, true, CursorShape::Arrow));
-                    InputResult::Ok(Some((nx, ny, visible, shape)))
+                    let cursor = query_macos_cursor(display_id, cursor_images);
+                    InputResult::Ok(Some(CursorState { x: nx, y: ny, ..cursor }))
                 } else {
                     InputResult::Ok(None)
                 }

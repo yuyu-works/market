@@ -11,6 +11,7 @@
 
 #![cfg(target_os = "windows")]
 
+use crate::cursor::{CursorImage, CursorState};
 use crate::encoder::{
     bgra_to_nv12, resize_bgra_if_needed, AsyncEncodedOutput, EncodeOptions, EncodedFrame,
     VideoEncoder,
@@ -111,8 +112,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorInfo, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId,
-    LoadCursorW, CURSORINFO, CURSOR_SHOWING, HCURSOR, IDC_CROSS, IDC_HAND, IDC_IBEAM, IDC_SIZENS,
-    IDC_SIZEWE, SM_CXDOUBLECLK, SM_CXVIRTUALSCREEN, SM_CYDOUBLECLK, SM_CYVIRTUALSCREEN,
+    LoadCursorW, CURSORINFO, CURSOR_SHOWING, HCURSOR, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_IBEAM,
+    IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, SM_CXDOUBLECLK, SM_CXVIRTUALSCREEN, SM_CYDOUBLECLK, SM_CYVIRTUALSCREEN,
     SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WHEEL_DELTA,
 };
 
@@ -785,30 +786,26 @@ fn enumerate_dxgi_displays() -> Vec<WinDisplayRecord> {
     records
 }
 
-fn classify_system_cursor_shape(
-    hcursor: HCURSOR,
-    pointer_shape: Option<&DXGI_OUTDUPL_POINTER_SHAPE_INFO>,
-) -> CursorShape {
-    unsafe {
-        if !hcursor.0.is_null() {
-            if LoadCursorW(None, IDC_IBEAM).ok() == Some(hcursor) {
-                return CursorShape::Ibeam;
-            }
-            if LoadCursorW(None, IDC_HAND).ok() == Some(hcursor) {
-                return CursorShape::PointingHand;
-            }
-            if LoadCursorW(None, IDC_CROSS).ok() == Some(hcursor) {
-                return CursorShape::Crosshair;
-            }
-            if LoadCursorW(None, IDC_SIZEWE).ok() == Some(hcursor) {
-                return CursorShape::ResizeHorizontal;
-            }
-            if LoadCursorW(None, IDC_SIZENS).ok() == Some(hcursor) {
-                return CursorShape::ResizeVertical;
-            }
+fn system_cursor_shape(cursor: HCURSOR) -> Option<CursorShape> {
+    if cursor.0.is_null() {
+        return None;
+    }
+    for (id, shape) in [
+        (IDC_ARROW, CursorShape::Arrow),
+        (IDC_IBEAM, CursorShape::Ibeam),
+        (IDC_HAND, CursorShape::PointingHand),
+        (IDC_CROSS, CursorShape::Crosshair),
+        (IDC_SIZEWE, CursorShape::ResizeHorizontal),
+        (IDC_SIZENS, CursorShape::ResizeVertical),
+    ] {
+        if unsafe { LoadCursorW(None, id) }.ok() == Some(cursor) {
+            return Some(shape);
         }
     }
+    None
+}
 
+fn fallback_cursor_shape(pointer_shape: Option<&DXGI_OUTDUPL_POINTER_SHAPE_INFO>) -> CursorShape {
     // Fallback shape heuristic from DXGI pointer bitmap geometry when system cursor handle is custom.
     if let Some(info) = pointer_shape {
         let effective_h = if info.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME.0 as u32 {
@@ -833,18 +830,93 @@ fn classify_system_cursor_shape(
     CursorShape::Arrow
 }
 
-fn query_cursor_shape(pointer_shape: Option<&DXGI_OUTDUPL_POINTER_SHAPE_INFO>) -> (bool, CursorShape) {
+fn query_cursor_shape(
+    pointer_shape: Option<&DXGI_OUTDUPL_POINTER_SHAPE_INFO>,
+    images: bool,
+) -> (bool, CursorShape, Option<Arc<CursorImage>>) {
     let mut info = CURSORINFO {
         cbSize: size_of::<CURSORINFO>() as u32,
         ..Default::default()
     };
-    if unsafe { GetCursorInfo(&mut info) }.is_ok() {
-        let visible = (info.flags.0 & CURSOR_SHOWING.0) != 0;
-        let shape = classify_system_cursor_shape(info.hCursor, pointer_shape);
-        (visible, shape)
-    } else {
-        (true, classify_system_cursor_shape(HCURSOR::default(), pointer_shape))
+    if unsafe { GetCursorInfo(&mut info) }.is_err() {
+        return (false, fallback_cursor_shape(pointer_shape), None);
     }
+    let visible = (info.flags.0 & CURSOR_SHOWING.0) != 0;
+    struct CachedCursor {
+        handle: HCURSOR,
+        dpi: u32,
+        refresh: super::windows_cursor::ShapeRefresh,
+        shape: CursorShape,
+        image: Option<Arc<CursorImage>>,
+    }
+
+    thread_local! {
+        static LAST: std::cell::RefCell<Option<CachedCursor>> = const { std::cell::RefCell::new(None) };
+    }
+
+    LAST.with_borrow_mut(|last| {
+        let dpi = if images && visible {
+            super::windows_cursor::native::dpi_at(info.ptScreenPos)
+        } else {
+            0
+        };
+        if let Some(cached) = last {
+            if cached.handle == info.hCursor
+                && cached.dpi == dpi
+                && !cached.refresh.due(pointer_shape.is_some(), Instant::now())
+            {
+                return (visible, cached.shape, cached.image.clone());
+            }
+        }
+
+        let standard = system_cursor_shape(info.hCursor);
+        let shape = standard.unwrap_or_else(|| {
+            if [IDC_SIZENESW, IDC_SIZENWSE].into_iter().any(|id| {
+                unsafe { LoadCursorW(None, id) }.ok() == Some(info.hCursor)
+            }) {
+                CursorShape::ResizeHorizontal
+            } else {
+                fallback_cursor_shape(pointer_shape)
+            }
+        });
+        let image = if standard.is_none() && dpi != 0 && !info.hCursor.0.is_null() {
+            ensure_mta_com();
+            super::windows_cursor::native::image(info.hCursor, dpi)
+        } else {
+            None
+        };
+        *last = Some(CachedCursor {
+            handle: info.hCursor,
+            dpi,
+            refresh: super::windows_cursor::ShapeRefresh::new(Instant::now()),
+            shape,
+            image: image.clone(),
+        });
+        (visible, shape, image)
+    })
+}
+
+// DXGI reports the image origin and can deliver a shape without a position.
+// Sample the desktop hotspot for both frame updates and polling.
+fn query_cursor_state(
+    rect: RECT,
+    pointer_shape: Option<&DXGI_OUTDUPL_POINTER_SHAPE_INFO>,
+    images: bool,
+) -> Option<CursorState> {
+    let mut pt = POINT::default();
+    unsafe { GetCursorPos(&mut pt) }.ok()?;
+    let (x, y, inside) = super::windows_cursor::hotspot_position(
+        (pt.x, pt.y),
+        (rect.left, rect.top, rect.right, rect.bottom),
+    );
+    let (showing, shape, image) = query_cursor_shape(pointer_shape, images && inside);
+    Some(CursorState {
+        x,
+        y,
+        visible: showing && inside,
+        shape,
+        image,
+    })
 }
 
 struct WinCaptureConfig {
@@ -973,7 +1045,7 @@ fn query_display_sdr_white_scale(device_name: &[u16; 32]) -> f32 {
 
 struct DxgiCaptureOutcome {
     frame: Option<Arc<CapturedFrame>>,
-    cursor: Option<(f64, f64, bool, CursorShape)>,
+    cursor: Option<CursorState>,
 }
 
 struct DxgiDupSession {
@@ -996,13 +1068,13 @@ struct DxgiDupSession {
     rotate_buf: Vec<u8>,
     dirty_rects_buf: Vec<RECT>,
     pointer_shape_buf: Vec<u8>,
-    last_pointer_shape: CursorShape,
+    cursor_images: bool,
     captured_first_frame: bool,
     initial_empty_skips: u8,
 }
 
 impl DxgiDupSession {
-    fn open(display_id: u32) -> Result<Self, String> {
+    fn open(display_id: u32, cursor_images: bool) -> Result<Self, String> {
         // IDXGIOutput5::DuplicateOutput1 requires Per-Monitor DPI awareness on the calling thread.
         let _ =
             unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -1128,7 +1200,7 @@ impl DxgiDupSession {
             rotate_buf: Vec::new(),
             dirty_rects_buf: Vec::new(),
             pointer_shape_buf: Vec::new(),
-            last_pointer_shape: CursorShape::Arrow,
+            cursor_images,
             captured_first_frame: false,
             initial_empty_skips: 0,
         })
@@ -1213,8 +1285,8 @@ impl DxgiDupSession {
     fn extract_pointer_update(
         &mut self,
         frame_info: &DXGI_OUTDUPL_FRAME_INFO,
-    ) -> Option<(f64, f64, bool, CursorShape)> {
-        if frame_info.LastMouseUpdateTime == 0 {
+    ) -> Option<CursorState> {
+        if frame_info.LastMouseUpdateTime == 0 && frame_info.PointerShapeBufferSize == 0 {
             return None;
         }
 
@@ -1240,15 +1312,7 @@ impl DxgiDupSession {
             }
         }
 
-        let (sys_visible, shape) = query_cursor_shape(shape_info_opt.as_ref());
-        self.last_pointer_shape = shape;
-
-        let disp_w = (self.display_rect.right - self.display_rect.left).max(1) as f64;
-        let disp_h = (self.display_rect.bottom - self.display_rect.top).max(1) as f64;
-        let visible = frame_info.PointerPosition.Visible.as_bool() && sys_visible;
-        let nx = (frame_info.PointerPosition.Position.x as f64 / disp_w).clamp(0.0, 1.0);
-        let ny = (frame_info.PointerPosition.Position.y as f64 / disp_h).clamp(0.0, 1.0);
-        Some((nx, ny, visible, self.last_pointer_shape))
+        query_cursor_state(self.display_rect, shape_info_opt.as_ref(), self.cursor_images)
     }
 
     fn capture_once(
@@ -1764,6 +1828,7 @@ impl PlatformBackend for WindowsBackend {
         height: u32,
         fps: u32,
         _local_cursor: bool,
+        cursor_images: bool,
     ) -> Result<(Box<dyn CaptureStream>, mpsc::Receiver<CaptureEvent>), String> {
         let stop = Arc::new(AtomicBool::new(false));
         let cfg = Arc::new(Mutex::new(WinCaptureConfig {
@@ -1783,7 +1848,7 @@ impl PlatformBackend for WindowsBackend {
                 };
                 let mut last_open_err_log: Option<Instant> = None;
                 let mut last_blocked_event: Option<Instant> = None;
-                let mut dup: Option<DxgiDupSession> = match DxgiDupSession::open(display_id) {
+                let mut dup: Option<DxgiDupSession> = match DxgiDupSession::open(display_id, cursor_images) {
                     Ok(s) => Some(s),
                     Err(err) => {
                         eprintln!("[yuyu-remote-desktop] DXGI open failed: {err}");
@@ -1792,25 +1857,13 @@ impl PlatformBackend for WindowsBackend {
                     }
                 };
                 let mut next_due = Instant::now();
-                let mut last_sent_cursor: Option<(i32, i32, bool, CursorShape)> = None;
-
-                let emit_cursor_if_changed = |tx: &mpsc::Sender<CaptureEvent>,
-                                              last: &mut Option<(i32, i32, bool, CursorShape)>,
-                                              x: f64,
-                                              y: f64,
-                                              visible: bool,
-                                              shape: CursorShape| {
-                    let qx = (x * 10_000.0).round() as i32;
-                    let qy = (y * 10_000.0).round() as i32;
-                    let key = (qx, qy, visible, shape);
-                    if *last != Some(key) {
-                        *last = Some(key);
-                        let _ = tx.try_send(CaptureEvent::CursorState {
-                            x,
-                            y,
-                            visible,
-                            shape,
-                        });
+                let mut last_sent_cursor = None;
+                let mut emit_cursor_if_changed = |cursor: CursorState| {
+                    let key = cursor.key();
+                    if last_sent_cursor != Some(key)
+                        && tx.try_send(CaptureEvent::CursorState(cursor)).is_ok()
+                    {
+                        last_sent_cursor = Some(key);
                     }
                 };
 
@@ -1820,7 +1873,7 @@ impl PlatformBackend for WindowsBackend {
                         (g.width, g.height, g.fps)
                     };
                     if dup.is_none() {
-                        dup = match DxgiDupSession::open(display_id) {
+                        dup = match DxgiDupSession::open(display_id, cursor_images) {
                             Ok(s) => Some(s),
                             Err(err) => {
                                 if last_open_err_log
@@ -1856,22 +1909,10 @@ impl PlatformBackend for WindowsBackend {
                             break;
                         }
                         if let Some(ref session) = dup {
-                            let mut pt = POINT::default();
-                            if unsafe { GetCursorPos(&mut pt) }.is_ok() {
-                                let rect = session.display_rect;
-                                let w = (rect.right - rect.left).max(1) as f64;
-                                let h = (rect.bottom - rect.top).max(1) as f64;
-                                let nx = ((pt.x - rect.left) as f64 / w).clamp(0.0, 1.0);
-                                let ny = ((pt.y - rect.top) as f64 / h).clamp(0.0, 1.0);
-                                let (vis, shape) = query_cursor_shape(None);
-                                emit_cursor_if_changed(
-                                    &tx,
-                                    &mut last_sent_cursor,
-                                    nx,
-                                    ny,
-                                    vis,
-                                    shape,
-                                );
+                            if let Some(cursor) =
+                                query_cursor_state(session.display_rect, None, cursor_images)
+                            {
+                                emit_cursor_if_changed(cursor);
                             }
                         }
                         let rem = next_due.saturating_duration_since(now);
@@ -1887,15 +1928,8 @@ impl PlatformBackend for WindowsBackend {
                     if let Some(ref mut session) = dup {
                         match session.capture_once(timeout_ms, tw, th, ts_us, next_due) {
                             Ok(outcome) => {
-                                if let Some((cx, cy, vis, shape)) = outcome.cursor {
-                                    emit_cursor_if_changed(
-                                        &tx,
-                                        &mut last_sent_cursor,
-                                        cx,
-                                        cy,
-                                        vis,
-                                        shape,
-                                    );
+                                if let Some(cursor) = outcome.cursor {
+                                    emit_cursor_if_changed(cursor);
                                 }
                                 if let Some(frame) = outcome.frame {
                                     let now = Instant::now();
@@ -1921,17 +1955,8 @@ impl PlatformBackend for WindowsBackend {
     }
 
     fn cursor_state(&self, display_id: u32) -> Option<(f64, f64, bool, CursorShape)> {
-        let mut pt = POINT::default();
-        if unsafe { GetCursorPos(&mut pt) }.is_err() {
-            return None;
-        }
-        let rect = display_rect_for(display_id);
-        let w = (rect.right - rect.left).max(1) as f64;
-        let h = (rect.bottom - rect.top).max(1) as f64;
-        let nx = ((pt.x - rect.left) as f64 / w).clamp(0.0, 1.0);
-        let ny = ((pt.y - rect.top) as f64 / h).clamp(0.0, 1.0);
-        let (visible, shape) = query_cursor_shape(None);
-        Some((nx, ny, visible, shape))
+        let cursor = query_cursor_state(display_rect_for(display_id), None, false)?;
+        Some((cursor.x, cursor.y, cursor.visible, cursor.shape))
     }
 
     fn foreground_access(&self) -> ForegroundAccess {
@@ -1955,6 +1980,7 @@ impl PlatformBackend for WindowsBackend {
         display_id: u32,
         event: &RemoteDesktopInputEvent,
         map_primary_modifier: bool,
+        cursor_images: bool,
     ) -> InputResult {
         // Never block pure key-up or mouse-button-up releases on UIPI: if an elevated window
         // took focus while a modifier or button was held, we must still clear tracker state
@@ -2006,8 +2032,8 @@ impl PlatformBackend for WindowsBackend {
                 )]);
                 let nx = ((px - rect.left) as f64 / w).clamp(0.0, 1.0);
                 let ny = ((py - rect.top) as f64 / h).clamp(0.0, 1.0);
-                let (visible, shape) = query_cursor_shape(None);
-                InputResult::Ok(Some((nx, ny, visible, shape)))
+                let (visible, shape, image) = query_cursor_shape(None, cursor_images);
+                InputResult::Ok(Some(CursorState { x: nx, y: ny, visible, shape, image }))
             }
             RemoteDesktopInputEvent::MouseButton {
                 button,
@@ -2161,6 +2187,17 @@ impl PlatformBackend for WindowsBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_custom_handles_without_setting_the_system_cursor() {
+        use windows::Win32::UI::WindowsAndMessaging::IDC_NO;
+        ensure_mta_com();
+        for id in [IDC_NO, IDC_SIZENESW, IDC_SIZENWSE] {
+            let cursor = unsafe { LoadCursorW(None, id) }.unwrap();
+            assert!(system_cursor_shape(cursor).is_none());
+            assert!(super::super::windows_cursor::native::image(cursor, 96).is_some());
+        }
+    }
 
     #[test]
     fn windows_backend_and_mf_probe_do_not_panic_on_headless_hosts() {

@@ -125,6 +125,7 @@ impl PlatformBackend for SyntheticTestBackend {
         height: u32,
         fps: u32,
         local_cursor: bool,
+        _cursor_images: bool,
     ) -> Result<(Box<dyn CaptureStream>, mpsc::Receiver<CaptureEvent>), String> {
         let stop = Arc::new(AtomicBool::new(false));
         let cfg = Arc::new(Mutex::new(SyntheticConfig {
@@ -185,6 +186,7 @@ impl PlatformBackend for SyntheticTestBackend {
         _display_id: u32,
         event: &RemoteDesktopInputEvent,
         _map_primary_modifier: bool,
+        _cursor_images: bool,
     ) -> InputResult {
         {
             let mut cnt = self.injected_count.lock().unwrap_or_else(|e| e.into_inner());
@@ -201,7 +203,13 @@ impl PlatformBackend for SyntheticTestBackend {
                 let mut c = self.cursor.lock().unwrap_or_else(|e| e.into_inner());
                 c.0 = (c.0 + dx / 1280.0).clamp(0.0, 1.0);
                 c.1 = (c.1 + dy / 720.0).clamp(0.0, 1.0);
-                InputResult::Ok(Some((c.0, c.1, true, CursorShape::Arrow)))
+                InputResult::Ok(Some(crate::cursor::CursorState {
+                    x: c.0,
+                    y: c.1,
+                    visible: true,
+                    shape: CursorShape::Arrow,
+                    image: None,
+                }))
             }
             _ => InputResult::Ok(None),
         }
