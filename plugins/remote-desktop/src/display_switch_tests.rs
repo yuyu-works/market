@@ -32,6 +32,7 @@ const VIDEO: u32 = 4;
 enum Plan {
     Silent,
     Blocked,
+    BlockedThenPicture,
     Fails,
     /// The OS hands over another display's pictures.
     ShowsInstead(u32),
@@ -47,7 +48,10 @@ pub(crate) struct Desk {
     plans: Mutex<HashMap<u32, VecDeque<Plan>>>,
     saver_probes: Mutex<VecDeque<ScreenSaverState>>,
     saver_closed: AtomicBool,
+    pub(crate) inputs: Mutex<Vec<(u32, RemoteDesktopInputEvent)>>,
+    pub(crate) releases: AtomicUsize,
     captures: Mutex<Vec<Capture>>,
+    capture_started: tokio::sync::Notify,
     running: Arc<AtomicUsize>,
     pub(crate) capture_updates: Arc<Mutex<Vec<u32>>>,
     permitted: AtomicBool,
@@ -73,7 +77,7 @@ impl Drop for DeskStream {
     }
 }
 
-fn picture(display_id: u32, timestamp_us: u64) -> CaptureEvent {
+pub(crate) fn picture(display_id: u32, timestamp_us: u64) -> CaptureEvent {
     let (w, h) = (64u32, 36u32);
     CaptureEvent::Frame(CapturedFrame::from_bgra(
         display_id,
@@ -102,7 +106,10 @@ impl Desk {
             plans: Mutex::default(),
             saver_probes: Mutex::default(),
             saver_closed: AtomicBool::new(false),
+            inputs: Mutex::default(),
+            releases: AtomicUsize::new(0),
             captures: Mutex::default(),
+            capture_started: tokio::sync::Notify::new(),
             running: Arc::default(),
             capture_updates: Arc::default(),
             permitted: AtomicBool::new(true),
@@ -116,9 +123,37 @@ impl Desk {
         all.entry(display_id).or_default().extend(plans);
     }
 
+    pub(crate) fn keep_silent(&self, id: u32) {
+        self.plan(id, &[Plan::Silent; 8]);
+    }
+
+    pub(crate) async fn capture(&self, id: u32, n: usize) -> mpsc::Sender<CaptureEvent> {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if let Some(tx) = self
+                    .captures
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|c| c.display_id == id)
+                    .nth(n - 1)
+                    .map(|c| c.tx.clone())
+                {
+                    return tx;
+                }
+                self.capture_started.notified().await;
+            }
+        })
+        .await
+        .expect("capture did not start")
+    }
+
     fn captures_of(&self, display_id: u32) -> usize {
         let captures = self.captures.lock().unwrap();
-        captures.iter().filter(|c| c.display_id == display_id).count()
+        captures
+            .iter()
+            .filter(|c| c.display_id == display_id)
+            .count()
     }
 
     /// A picture from every capture of `display_id` there ever was, also from ended ones.
@@ -236,9 +271,15 @@ impl PlatformBackend for Desk {
             display_id,
             tx: tx.clone(),
         });
+        self.capture_started.notify_one();
         match plan {
             Some(Plan::Fails) => return Err("the display is not there yet".into()),
             Some(Plan::Silent) => {}
+            Some(Plan::BlockedThenPicture) => {
+                tx.try_send(CaptureEvent::Blocked).unwrap();
+                tx.try_send(picture(display_id, stamp(display_id, nth, 1)))
+                    .unwrap();
+            }
             Some(Plan::Blocked) => tx.try_send(CaptureEvent::Blocked).unwrap(),
             Some(Plan::ShowsInstead(other)) => {
                 let _ = tx.try_send(picture(other, stamp(other, nth, 0)));
@@ -272,14 +313,20 @@ impl PlatformBackend for Desk {
     }
     fn inject_input(
         &self,
-        _display_id: u32,
-        _event: &RemoteDesktopInputEvent,
+        display_id: u32,
+        event: &RemoteDesktopInputEvent,
         _map_primary_modifier: bool,
         _cursor_images: bool,
     ) -> InputResult {
+        self.inputs
+            .lock()
+            .unwrap()
+            .push((display_id, event.clone()));
         InputResult::Ok(None)
     }
-    fn release_all_inputs(&self) {}
+    fn release_all_inputs(&self) {
+        self.releases.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -489,7 +536,11 @@ fn assert_starts_with(seen: &[Seen], index: u8, display_id: u32) {
     assert!(matches!(video[1], Seen::Picture(_, true, _)), "{seen:?}");
     for s in video {
         if let Seen::Picture(shown_as, _, ts) = s {
-            assert_eq!((*shown_as, display_of(*ts)), (index, display_id), "{seen:?}");
+            assert_eq!(
+                (*shown_as, display_of(*ts)),
+                (index, display_id),
+                "{seen:?}"
+            );
         }
     }
 }
@@ -546,13 +597,7 @@ async fn display_wait_is_deferred_while_paused_and_ends_at_the_first_picture() {
         .send(HostControlMessage::VideoPause { paused: true })
         .await;
     viewer.select_and_wait(1).await;
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while desk.captures_of(SECOND) < 2 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
+    desk.capture(SECOND, 2).await;
     // Acknowledge all events through the retry while playback is still paused.
     viewer.select_and_wait(1).await;
     assert!(viewer.notices().is_empty());
@@ -583,18 +628,14 @@ async fn display_wait_hidden_by_a_saver_does_not_follow_a_switch() {
         .unwrap()
         .extend([ScreenSaverState::Unprotected, ScreenSaverState::Protected]);
     desk.plan(FIRST, &[Plan::Blocked, Plan::Blocked]);
-    desk.plan(SECOND, &[Plan::Blocked]);
+    // Both events are ready before setup returns. The probe no longer races
+    // a round trip to the test driver against the first-frame deadline.
+    desk.plan(SECOND, &[Plan::BlockedThenPicture]);
     let mut viewer = Viewer::open(desk.clone()).await;
     viewer
         .until("the retry", |s| *s == Seen::Notice(ScreenSaverProtected))
         .await;
     viewer.select(1).await;
-    viewer
-        .until("the new display's probe", |s| {
-            *s == Seen::Notice(ScreenSaverCleared)
-        })
-        .await;
-    desk.late_picture(SECOND, 1);
     viewer.until("the new picture", is_picture_of(SECOND)).await;
     viewer.select_and_wait(1).await;
     assert_eq!(
@@ -614,16 +655,25 @@ async fn a_display_that_is_still_waking_up_is_waited_for_without_the_old_picture
     let mut viewer = Viewer::watching(desk.clone()).await;
     let switched_at = Instant::now();
     viewer.select(1).await;
-    viewer.until("the switch", |s| *s == Seen::Switched(1)).await;
+    viewer
+        .until("the switch", |s| *s == Seen::Switched(1))
+        .await;
     // A client without a picture asks for a keyframe, which repeats the last picture there is.
     viewer.send(HostControlMessage::VideoRequestKeyframe).await;
     viewer
-        .until("the wait", |s| *s == Seen::Notice(NoticeCode::DisplayWaiting))
+        .until("the wait", |s| {
+            *s == Seen::Notice(NoticeCode::DisplayWaiting)
+        })
         .await;
     let waited = switched_at.elapsed();
-    assert!(waited >= Duration::from_millis(950), "told after {waited:?}");
+    assert!(
+        waited >= Duration::from_millis(950),
+        "told after {waited:?}"
+    );
     viewer.send(HostControlMessage::VideoRequestKeyframe).await;
-    viewer.until("the second display", is_picture_of(SECOND)).await;
+    viewer
+        .until("the second display", is_picture_of(SECOND))
+        .await;
     viewer.rest(200).await;
 
     assert_starts_with(viewer.after_switch(1), 1, SECOND);
@@ -644,11 +694,15 @@ async fn pictures_of_the_old_display_that_come_late_are_left_out() {
     desk.late_picture(FIRST, 1);
     tokio::time::sleep(Duration::from_millis(60)).await;
     viewer.select(1).await;
-    viewer.until("the switch", |s| *s == Seen::Switched(1)).await;
+    viewer
+        .until("the switch", |s| *s == Seen::Switched(1))
+        .await;
     desk.late_picture(FIRST, 2);
     viewer.rest(100).await;
     desk.late_picture(FIRST, 3);
-    viewer.until("the second display", is_picture_of(SECOND)).await;
+    viewer
+        .until("the second display", is_picture_of(SECOND))
+        .await;
     desk.late_picture(FIRST, 4);
     viewer.rest(300).await;
 
@@ -662,7 +716,9 @@ async fn another_display_never_stands_in_for_the_chosen_one() {
     desk.plan(SECOND, &[Plan::ShowsInstead(FIRST)]);
     let mut viewer = Viewer::watching(desk.clone()).await;
     viewer.select(1).await;
-    viewer.until("the second display", is_picture_of(SECOND)).await;
+    viewer
+        .until("the second display", is_picture_of(SECOND))
+        .await;
 
     assert_starts_with(viewer.after_switch(1), 1, SECOND);
     assert_eq!(desk.captures_of(SECOND), 2);
@@ -675,8 +731,12 @@ async fn two_quick_switches_end_on_the_last_display() {
     let mut viewer = Viewer::watching(desk.clone()).await;
     viewer.select(1).await;
     viewer.select(0).await;
-    viewer.until("the switch", |s| *s == Seen::Switched(0)).await;
-    viewer.until("the first display", is_picture_of(FIRST)).await;
+    viewer
+        .until("the switch", |s| *s == Seen::Switched(0))
+        .await;
+    viewer
+        .until("the first display", is_picture_of(FIRST))
+        .await;
     desk.late_picture(SECOND, 1);
     viewer.rest(1_200).await;
 
