@@ -1,5 +1,28 @@
 //! Windows cursor positioning and image capture.
 
+use std::time::{Duration, Instant};
+
+/// DXGI reports every animation frame, but DrawIconEx samples frame zero.
+/// Remember a scheme change even when its only report comes during the cooldown.
+pub(super) struct ShapeRefresh {
+    drawn_at: Instant,
+    pending: bool,
+}
+
+impl ShapeRefresh {
+    pub(super) fn new(drawn_at: Instant) -> Self {
+        Self {
+            drawn_at,
+            pending: false,
+        }
+    }
+
+    pub(super) fn due(&mut self, reported: bool, now: Instant) -> bool {
+        self.pending |= reported;
+        self.pending && now.saturating_duration_since(self.drawn_at) >= Duration::from_secs(1)
+    }
+}
+
 /// Normalize a desktop hotspot. Windows display bounds exclude the right and bottom edges.
 pub(super) fn hotspot_position(
     (x, y): (i32, i32),
@@ -266,6 +289,30 @@ mod tests {
         dark[13] = WHITE;
         expected[11] = BLACK;
         assert_eq!(composite(5, &dark, &light), expected);
+    }
+
+    #[test]
+    fn shape_reports_for_the_same_handle_and_dpi_refresh_at_most_once_a_second() {
+        let start = Instant::now();
+        let mut refresh = ShapeRefresh::new(start);
+        let mut redraws = Vec::new();
+        for tick in 1..=60 {
+            let now = start + Duration::from_secs_f64(tick as f64 / 30.0);
+            if refresh.due(true, now) {
+                redraws.push(tick);
+                refresh = ShapeRefresh::new(now);
+            }
+        }
+        assert_eq!(redraws, [30, 60]);
+        assert!(!refresh.due(false, start + Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn one_scheme_change_during_cooldown_is_not_lost() {
+        let start = Instant::now();
+        let mut refresh = ShapeRefresh::new(start);
+        assert!(!refresh.due(true, start + Duration::from_millis(250)));
+        assert!(refresh.due(false, start + Duration::from_secs(1)));
     }
 
     #[test]
