@@ -454,9 +454,11 @@ impl AbrController {
     /// state while the viewer never received this frame, the next frame MUST be an IDR keyframe.
     pub fn on_post_encode_drop(&mut self, now: Instant) {
         self.dropped_frames += 1;
-        self.healthy_acks_streak = 0;
         self.pending_idr_reason = Some(IdrReason::PostEncodeDrop);
-        self.step_down_on_congestion(now, None);
+        if !self.app_controls_rate() {
+            self.healthy_acks_streak = 0;
+            self.step_down_on_congestion(now, None);
+        }
     }
 
     /// Evaluates whether a dirty captured frame should be encoded right now or dropped pre-encode.

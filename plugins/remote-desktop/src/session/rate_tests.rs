@@ -264,3 +264,26 @@ async fn keyframe_request_bypasses_debt_and_replays_the_latest_picture() {
     p.request_keyframe();
     assert!(queue.try_recv().is_err());
 }
+
+#[test]
+fn credit_timeout_recovers_with_idr_without_lowering_the_rate() {
+    let mut abr = AbrController::new(QualityPreset::Auto);
+    let t = Instant::now();
+    let saved = abr.target_bitrate_bps();
+    abr.set_video_rate(Some((6_000_000, 50)), t);
+    abr.on_media_frame_sent(1, 200, true, true, t);
+    let now = t + Duration::from_secs(1);
+    abr.on_post_encode_drop(now);
+    assert!(matches!(
+        abr.on_dirty_frame(now),
+        FrameDecision::Encode {
+            force_keyframe: true,
+            idr_reason: Some(IdrReason::PostEncodeDrop),
+            bitrate_bps: 6_000_000,
+            ..
+        }
+    ));
+    assert_eq!(abr.stats().dropped_frames, 1);
+    abr.set_video_rate(None, now);
+    assert_eq!(abr.target_bitrate_bps(), saved);
+}
