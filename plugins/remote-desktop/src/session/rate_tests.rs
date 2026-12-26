@@ -458,3 +458,45 @@ async fn jitter_and_late_timers_keep_the_sixty_fps_grid() {
     p.flush_pending_frame_at(wake);
     assert_eq!(p.next_due, wake + p.abr.frame_interval());
 }
+
+#[tokio::test]
+async fn sixty_captures_per_second_supply_the_latest_picture_at_30_and_24_fps() {
+    for fps in [30, 24] {
+        let (mut p, mut queue, _) = pipeline();
+        p.set_video_rate(Some((8_000_000, fps)));
+        // Keep captures ahead of the real clock and 1 ms off the timer grid.
+        let start = Instant::now() + Duration::from_secs(1);
+        let capture_at = |i| start + Duration::from_micros(i * 1_000_000 / 60);
+        let first = start + Duration::from_millis(1);
+        let interval = Duration::from_micros(1_000_000 / u64::from(fps));
+        p.next_due = first;
+        let mut sent = 0;
+        for i in 0..60 {
+            p.on_captured_frame(picture(i), false);
+            let due = p.tail_timer_deadline.unwrap();
+            assert!(due >= capture_at(i));
+            if due >= capture_at(i + 1) {
+                assert!(queue.try_recv().is_err());
+                continue;
+            }
+            p.flush_pending_frame_at(due);
+            let EncoderWorkerCmd::Encode {
+                frame,
+                meta,
+                fps: update,
+                ..
+            } = queue.try_recv().unwrap()
+            else {
+                panic!()
+            };
+            assert_eq!(frame.timestamp_us, i);
+            assert_eq!(meta.encode_started_at, first + interval * sent);
+            assert_eq!(update, (sent == 0).then_some(fps));
+            sent += 1;
+            p.encoder_worker.mark_output_received();
+            p.abr
+                .on_media_frame_sent(sent, 1000, sent == 1, sent == 1, due);
+        }
+        assert_eq!(sent, fps);
+    }
+}

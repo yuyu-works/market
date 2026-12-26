@@ -45,22 +45,27 @@ struct Desk {
     plans: Mutex<HashMap<u32, VecDeque<Plan>>>,
     captures: Mutex<Vec<Capture>>,
     running: Arc<AtomicUsize>,
+    capture_updates: Arc<Mutex<Vec<u32>>>,
     permitted: AtomicBool,
     displays_on: AtomicBool,
     encode_time: Duration,
 }
 
-struct DeskStream(Arc<AtomicUsize>);
+struct DeskStream {
+    running: Arc<AtomicUsize>,
+    capture_updates: Arc<Mutex<Vec<u32>>>,
+}
 
 impl CaptureStream for DeskStream {
-    fn reconfigure(&mut self, _w: u32, _h: u32, _fps: u32, _cursor: bool) -> Result<(), String> {
+    fn reconfigure(&mut self, _w: u32, _h: u32, fps: u32, _cursor: bool) -> Result<(), String> {
+        self.capture_updates.lock().unwrap().push(fps);
         Ok(())
     }
 }
 
 impl Drop for DeskStream {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        self.running.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -93,6 +98,7 @@ impl Desk {
             plans: Mutex::default(),
             captures: Mutex::default(),
             running: Arc::default(),
+            capture_updates: Arc::default(),
             permitted: AtomicBool::new(true),
             displays_on: AtomicBool::new(true),
             encode_time,
@@ -225,7 +231,11 @@ impl PlatformBackend for Desk {
             }
         }
         self.running.fetch_add(1, Ordering::SeqCst);
-        Ok((Box::new(DeskStream(Arc::clone(&self.running))), rx))
+        let stream = DeskStream {
+            running: self.running.clone(),
+            capture_updates: self.capture_updates.clone(),
+        };
+        Ok((Box::new(stream), rx))
     }
     fn create_h264_encoder(
         &self,
@@ -592,4 +602,42 @@ async fn resuming_at_an_app_rate_replays_the_pending_picture() {
         viewer.seen.last(),
         Some(&Seen::Picture(0, true, stamp(FIRST, 0, 1)))
     );
+}
+
+#[tokio::test]
+async fn app_rate_changes_leave_capture_at_the_preset_fps() {
+    use rd_protocol::control::VideoRate;
+
+    let desk = Desk::new(Duration::ZERO);
+    let mut viewer = Viewer::watching(desk.clone()).await;
+    viewer
+        .send(HostControlMessage::SessionSetQuality {
+            quality: QualityPreset::Auto,
+        })
+        .await;
+    for fps in [60, 30, 24, 15, 0, 15, 24, 30, 60, 15] {
+        viewer
+            .send(HostControlMessage::VideoRate(VideoRate::App {
+                bitrate_bps: 1_000_000,
+                fps,
+            }))
+            .await;
+    }
+    viewer
+        .send(HostControlMessage::SessionSetLocalCursor {
+            local_cursor: false,
+        })
+        .await;
+    viewer
+        .send(HostControlMessage::SessionSetQuality {
+            quality: QualityPreset::Smooth,
+        })
+        .await;
+    // Selecting the current display acknowledges all preceding commands.
+    viewer.select(0).await;
+    viewer
+        .until("the switch", |s| *s == Seen::Switched(0))
+        .await;
+    // Only the two presets, cursor change and display selection update capture.
+    assert_eq!(*desk.capture_updates.lock().unwrap(), [60, 60, 30, 30]);
 }

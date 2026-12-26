@@ -1216,7 +1216,6 @@ impl ViewerPipeline {
         }
         if fps != previous_fps || mode_changed {
             self.sync_frame_rate();
-            self.apply_capture_target(self.active_display().id);
         }
         if self.abr.is_paused() {
             return;
@@ -1667,7 +1666,12 @@ impl ViewerPipeline {
             display_id,
             width: self.target_w,
             height: self.target_h,
-            fps: self.abr.target_fps().max(1),
+            // App rates pace the encoder. Capture stays at the preset's frame rate.
+            fps: if self.abr.app_controls_rate() {
+                self.abr.profile().target_fps
+            } else {
+                self.abr.target_fps().max(1)
+            },
             local_cursor: self.local_cursor,
             cursor_images: self.cursor_images,
         });
