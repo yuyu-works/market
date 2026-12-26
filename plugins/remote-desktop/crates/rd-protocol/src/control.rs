@@ -237,6 +237,19 @@ fn default_local_cursor() -> bool {
     true
 }
 
+/// Exactly two unsigned integers or an empty object. A malformed update must
+/// never look like a request to return control to the automatic controller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum VideoRate {
+    App {
+        #[serde(rename = "bitrateBps")]
+        bitrate_bps: u32,
+        fps: u32,
+    },
+    Automatic {},
+}
+
 /// Messages sent from the Yuyu Code Host to the plugin over `rd/control`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -273,13 +286,8 @@ pub enum HostControlMessage {
     SessionSetLocalCursor { local_cursor: bool },
     #[serde(rename = "video.pause", rename_all = "camelCase")]
     VideoPause { paused: bool },
-    #[serde(rename = "video.rate", rename_all = "camelCase")]
-    VideoRate {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        bitrate_bps: Option<u32>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        fps: Option<u32>,
-    },
+    #[serde(rename = "video.rate")]
+    VideoRate(VideoRate),
     #[serde(rename = "video.requestKeyframe")]
     VideoRequestKeyframe,
     #[serde(rename = "video.ack", rename_all = "camelCase")]

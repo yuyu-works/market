@@ -22,6 +22,7 @@ use rd_abr::{
     FrameDirtyDetector, IdrReason,
 };
 use rd_ipc::{BusEvent, OpenPayload, StreamBusHandle, StreamSendError};
+use rd_protocol::control::VideoRate;
 use rd_protocol::{
     encode_control_message_bytes, encode_video_packet_bytes, ControlMessageDecoder,
     DisplayInfo, FrameKind, FrameTimingMetrics, HostControlMessage, NoticeCode,
@@ -1916,12 +1917,11 @@ async fn run_viewer_loop(
                                 }
                             }
                         }
-                        HostControlMessage::VideoRate { bitrate_bps, fps } => {
-                            match (bitrate_bps, fps) {
-                                (Some(bps), Some(fps)) => pipeline.set_video_rate(Some((bps, fps))),
-                                (None, None) => pipeline.set_video_rate(None),
-                                _ => {}
-                            }
+                        HostControlMessage::VideoRate(rate) => {
+                            pipeline.set_video_rate(match rate {
+                                VideoRate::App { bitrate_bps, fps } => Some((bitrate_bps, fps)),
+                                VideoRate::Automatic {} => None,
+                            });
                         }
                         HostControlMessage::VideoRequestKeyframe => pipeline.request_keyframe(),
                         HostControlMessage::SessionSetMode { .. }

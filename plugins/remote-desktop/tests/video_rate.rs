@@ -1,4 +1,4 @@
-use rd_protocol::{encode_control_message, HostControlMessage};
+use rd_protocol::{encode_control_message, ControlMessageDecoder, HostControlMessage};
 use serde_json::json;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -53,4 +53,32 @@ fn rate_messages_round_trip_without_changing_the_wire_keys() {
             wire
         );
     }
+}
+
+#[test]
+fn malformed_rates_and_unknown_commands_leave_the_last_valid_rate_in_force() {
+    let set = json!({"type":"video.rate", "bitrateBps":3200000, "fps":30});
+    let key = json!({"type":"video.requestKeyframe"});
+    let messages = [
+        set.clone(),
+        json!({"type":"video.rate", "bitrateBps":200000}),
+        json!({"type":"video.rate", "fps":0}),
+        json!({"type":"video.rate", "bitrateBps":-1, "fps":30}),
+        json!({"type":"video.rate", "bitrateBps":1000000, "fps":-1}),
+        json!({"type":"video.rate", "bitrateBps":1.5, "fps":30}),
+        json!({"type":"video.rate", "bitrateBps":1000000, "fps":3.5}),
+        json!({"type":"video.rate", "bitrateBps":null, "fps":null}),
+        json!({"type":"video.rate", "bitrateBps":"1000000", "fps":24}),
+        json!({"type":"video.future"}),
+        key.clone(),
+    ];
+    let mut decoder = ControlMessageDecoder::new();
+    let wire: Vec<_> = messages
+        .iter()
+        .flat_map(|m| encode_control_message(m).unwrap())
+        .collect();
+    let parsed: Vec<HostControlMessage> = decoder
+        .push_skipping(&wire, |kind, _| kind != "session.start")
+        .unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), json!([set, key]));
 }
