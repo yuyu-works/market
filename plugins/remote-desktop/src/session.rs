@@ -1318,7 +1318,8 @@ impl ViewerPipeline {
         };
         let options = EncodeOptions {
             force_keyframe,
-            quality_refine: quality_refine && !force_keyframe,
+            // Keep the final P-frame, but do not spend the next interaction's budget on it.
+            quality_refine: meta.is_refinement && !self.abr.app_controls_rate(),
         };
 
         let submitted = self.encoder_worker.try_submit_encode(
@@ -1411,8 +1412,12 @@ impl ViewerPipeline {
         }
     }
 
-    /// Emits ONE low-QP static-frame quality refinement P-frame ~300 ms after motion ceases.
+    /// Submit one final P-frame after motion ceases.
     fn trigger_static_refinement(&mut self) {
+        self.trigger_static_refinement_at(Instant::now());
+    }
+
+    fn trigger_static_refinement_at(&mut self, now: Instant) {
         self.static_refine_deadline = None;
         if self.refined_since_last_motion
             || self.codec != VideoCodec::H264
@@ -1424,9 +1429,11 @@ impl ViewerPipeline {
         let Some(frame) = self.last_frame.clone() else {
             return;
         };
-        let now = Instant::now();
-        if self.try_submit_to_encoder(frame, now, true) {
+        let paced = self.abr.app_controls_rate();
+        if (!paced || now >= self.next_due) && self.try_submit_to_encoder(frame, now, true) {
             self.refined_since_last_motion = true;
+        } else if paced {
+            self.static_refine_deadline = Some(self.retry_deadline(now));
         }
     }
 

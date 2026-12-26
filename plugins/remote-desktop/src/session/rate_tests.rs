@@ -287,3 +287,30 @@ fn credit_timeout_recovers_with_idr_without_lowering_the_rate() {
     abr.set_video_rate(None, now);
     assert_eq!(abr.target_bitrate_bps(), saved);
 }
+
+#[tokio::test]
+async fn static_refinement_is_sent_once_without_a_bitrate_boost() {
+    let (mut p, mut queue, _) = pipeline();
+    p.set_video_rate(Some((1_000_000, 30)));
+    p.last_frame = Some(picture(1));
+    p.abr
+        .on_media_frame_sent(1, 100_000, true, true, Instant::now());
+    p.trigger_static_refinement();
+    assert!(queue.try_recv().is_err());
+    let due = p.static_refine_deadline.unwrap();
+    p.trigger_static_refinement_at(due);
+    let EncoderWorkerCmd::Encode {
+        meta,
+        options,
+        bitrate_bps,
+        ..
+    } = queue.try_recv().unwrap()
+    else {
+        panic!()
+    };
+    assert!(meta.is_refinement);
+    assert!(!options.force_keyframe && !options.quality_refine);
+    assert_eq!(bitrate_bps, 1_000_000);
+    p.trigger_static_refinement();
+    assert!(queue.try_recv().is_err());
+}
