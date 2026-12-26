@@ -82,3 +82,40 @@ fn malformed_rates_and_unknown_commands_leave_the_last_valid_rate_in_force() {
         .unwrap();
     assert_eq!(serde_json::to_value(parsed).unwrap(), json!([set, key]));
 }
+
+#[test]
+fn extended_video_rates_ignore_only_unknown_fields() {
+    let messages = [
+        json!({"type":"video.rate", "bitrateBps":3200000, "fps":30}),
+        json!({"type":"video.rate", "bitrateBps":3200000, "fps":0}),
+        json!({"type":"video.rate"}),
+        json!({"type":"video.rate", "bitrateBps":200000}),
+        json!({"type":"video.rate", "fps":0}),
+        json!({"type":"video.rate", "bitrateBps":-1, "fps":30}),
+        json!({"type":"video.rate", "bitrateBps":200000, "fps":1.5}),
+        json!({"type":"video.rate", "bitrateBps":200000, "fps":"30"}),
+        json!({"type":"video.rate", "bitrateBps":null, "fps":null}),
+        json!({"type":"video.rate", "bitrateBps":null}),
+        json!({"type":"video.rate", "fps":null}),
+        json!({"type":"video.rate", "bitrateBps":4294967296_u64, "fps":30}),
+        json!({"type":"video.rate", "bitrateBps":200000, "fps":4294967296_u64}),
+    ];
+    let mut wire = Vec::new();
+    for mut message in messages {
+        message["future"] = json!(1);
+        wire.extend(encode_control_message(&message).unwrap());
+    }
+    wire.extend(encode_control_message(&HostControlMessage::VideoRequestKeyframe).unwrap());
+    let parsed = ControlMessageDecoder::new()
+        .push_skipping::<HostControlMessage>(&wire, |kind, _| kind == "video.rate")
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(parsed).unwrap(),
+        json!([
+            {"type":"video.rate", "bitrateBps":3200000, "fps":30},
+            {"type":"video.rate", "bitrateBps":3200000, "fps":0},
+            {"type":"video.rate"},
+            {"type":"video.requestKeyframe"}
+        ])
+    );
+}

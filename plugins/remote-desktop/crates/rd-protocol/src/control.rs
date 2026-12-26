@@ -237,10 +237,9 @@ fn default_local_cursor() -> bool {
     true
 }
 
-/// Exactly two unsigned integers or an empty object. A malformed update must
-/// never look like a request to return control to the automatic controller.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged, deny_unknown_fields)]
+/// Both rate fields set the rate. Omitting both restores automatic control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
 pub enum VideoRate {
     App {
         #[serde(rename = "bitrateBps")]
@@ -248,6 +247,32 @@ pub enum VideoRate {
         fps: u32,
     },
     Automatic {},
+}
+
+impl<'de> Deserialize<'de> for VideoRate {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // Only a missing field may default to None. Even null must fail if present.
+        fn present<'a, D: Deserializer<'a>>(d: D) -> Result<Option<u32>, D::Error> {
+            u32::deserialize(d).map(Some)
+        }
+
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Fields {
+            #[serde(default, deserialize_with = "present")]
+            bitrate_bps: Option<u32>,
+            #[serde(default, deserialize_with = "present")]
+            fps: Option<u32>,
+        }
+
+        let fields = Fields::deserialize(deserializer)?;
+        match (fields.bitrate_bps, fields.fps) {
+            (Some(bitrate_bps), Some(fps)) => Ok(Self::App { bitrate_bps, fps }),
+            (None, None) => Ok(Self::Automatic {}),
+            (Some(_), None) => Err(serde::de::Error::missing_field("fps")),
+            (None, Some(_)) => Err(serde::de::Error::missing_field("bitrateBps")),
+        }
+    }
 }
 
 /// Messages sent from the Yuyu Code Host to the plugin over `rd/control`.
