@@ -394,7 +394,10 @@ impl AbrController {
             .take(2)
             .filter(|&&delay| delay > QUEUE_DELAY_CONGESTION_MS)
             .count();
-        slow_acks == 2 || self.smoothed_queue_is_congested() || self.queue_stands()
+        // A single slow RTT still limits frames in flight. A rate cut needs more evidence.
+        slow_acks == 2
+            || self.smoothed_queue_is_congested()
+            || (self.rtt_window.len() >= 2 && self.queue_stands())
     }
 
     /// Whether the oldest frame in flight has waited longer than a healthy round trip.
@@ -682,7 +685,9 @@ impl AbrController {
         let resolution_changed = self.observe_decode_time(ack.decode_ms, now);
 
         // Network congestion / BWE adaptation driven strictly by queueing delay + delivery rate.
-        let spike = sample_queue_delay_ms > QUEUE_DELAY_CONGESTION_MS;
+        // After idle the first RTT sets the rolling minimum, hiding a spike from the delay sample.
+        let spike = sample_queue_delay_ms > QUEUE_DELAY_CONGESTION_MS
+            || (self.warmup_acks_left == 0 && self.rtt_window.len() == 1 && self.queue_stands());
         let congested = if self.warmup_acks_left > 0 {
             if matched_entry.is_some() {
                 self.warmup_acks_left -= 1;
@@ -1307,6 +1312,67 @@ mod tests {
         assert!(run(unfiltered(), 1) < initial);
         assert_eq!(run(direct_auto(), 1), initial);
         assert!(run(direct_auto(), 2) < initial);
+    }
+
+    fn after_idle_ack(healthy_acks: u64, rtt_ms: u64) -> (AbrController, Instant) {
+        let mut abr = direct_auto();
+        let start = abr.last_bitrate_step_at;
+        for i in 0..healthy_acks {
+            let sent = start + Duration::from_millis(i * 20);
+            let seq = abr.alloc_seq();
+            abr.on_media_frame_sent(seq, 10_000, i == 0, i == 0, sent);
+            abr.on_ack(seq, None, sent + Duration::from_millis(5));
+        }
+        assert_eq!(abr.warmup_acks_left, 0);
+        assert_eq!(abr.min_rtt_ms(), 5.0);
+
+        let sent = start + Duration::from_secs(11);
+        let seq = abr.alloc_seq();
+        abr.on_media_frame_sent(seq, 10_000, false, false, sent);
+        let ack = sent + Duration::from_millis(rtt_ms);
+        abr.on_ack(seq, None, ack);
+        (abr, ack)
+    }
+
+    #[test]
+    fn first_slow_ack_after_idle_holds_the_rate_until_the_next_ack() {
+        for (next_rtt_ms, expected_bps) in [(5, 10_000_000), (70, 8_500_000)] {
+            let (mut abr, first_ack) = after_idle_ack(8, 70);
+            assert_eq!(abr.in_flight_count(), 0);
+            assert_eq!(abr.rtt_window.len(), 1);
+            // This frame-window guard alone used to trigger a rate cut.
+            assert!(abr.queue_stands());
+            assert_eq!(abr.target_bitrate_bps(), 10_000_000);
+            assert!(!abr.sustained_queue());
+
+            let sent = first_ack + Duration::from_millis(20);
+            let seq = abr.alloc_seq();
+            abr.on_media_frame_sent(seq, 10_000, false, false, sent);
+            abr.on_ack(seq, None, sent + Duration::from_millis(next_rtt_ms));
+            assert_eq!(abr.target_bitrate_bps(), expected_bps);
+        }
+    }
+
+    #[test]
+    fn first_slow_ack_after_idle_does_not_complete_a_recovery_streak() {
+        let (healthy, _) = after_idle_ack(9, 5);
+        assert!(healthy.target_bitrate_bps() > 10_000_000);
+        let (slow, _) = after_idle_ack(9, 70);
+        assert_eq!(slow.target_bitrate_bps(), 10_000_000);
+        assert_eq!(slow.healthy_acks_streak, 0);
+    }
+
+    #[test]
+    fn brief_byte_budget_hit_after_one_slow_idle_ack_only_skips_encoding() {
+        let (mut abr, first_ack) = after_idle_ack(8, 70);
+        let sent = first_ack + Duration::from_millis(20);
+        let seq = abr.alloc_seq();
+        abr.on_media_frame_sent(seq, abr.in_flight_byte_budget(), false, false, sent);
+        assert_eq!(
+            abr.on_dirty_frame(sent + Duration::from_millis(17)),
+            FrameDecision::Drop
+        );
+        assert_eq!(abr.target_bitrate_bps(), 10_000_000);
     }
 
     #[test]
