@@ -44,6 +44,7 @@ fn pipeline() -> (
         last_frame: None,
         feed: CaptureFeed::new(backend, target),
         shown_since: Instant::now(),
+        last_submission: None,
         next_due: Instant::now(),
         tail_timer_deadline: None,
         static_refine_deadline: None,
@@ -140,4 +141,99 @@ fn app_rate_uses_only_decode_feedback_and_needs_no_acks() {
     assert_eq!(abr.min_rtt_ms(), 0.0);
     assert_eq!(abr.target_bitrate_bps(), 3_000_000);
     assert_eq!(abr.stats().sent_frames, 101);
+}
+
+#[test]
+fn fake_clock_steps_down_and_back_without_bursts_or_extra_keyframes() {
+    let mut abr = AbrController::new(QualityPreset::Auto);
+    let t = Instant::now();
+    let mut seq = 0;
+    for (second, bps) in [8_000_000u32, 1_000_000, 1_000_000, 8_000_000, 8_000_000]
+        .into_iter()
+        .enumerate()
+    {
+        let start = t + Duration::from_secs(second as u64);
+        let bytes = bps / 8;
+        let frame = bytes / 25;
+        let mut sent = 0;
+        for ms in 0..1000 {
+            let now = start + Duration::from_millis(ms);
+            if ms % 50 == 0 {
+                abr.set_video_rate(Some((bps, 60)), now);
+            }
+            if let FrameDecision::Encode { force_keyframe, .. } = abr.on_dirty_frame(now) {
+                assert_eq!(force_keyframe, seq == 0);
+                seq += 1;
+                abr.on_media_frame_sent(seq, frame, force_keyframe, force_keyframe, now);
+                sent += frame;
+                assert!(sent <= bytes * (ms as u32 + 60) / 1000 + frame);
+            }
+        }
+        if second != 1 {
+            assert!(
+                sent.abs_diff(bytes) < bytes / 10,
+                "second {second}: {sent} bytes"
+            );
+        }
+    }
+    assert_eq!(abr.stats().dropped_frames, 0);
+}
+
+#[tokio::test]
+async fn large_frame_holds_only_the_newest_picture_until_the_debt_drains() {
+    let (mut p, mut queue, _) = pipeline();
+    p.set_video_rate(Some((1_000_000, 30)));
+    let t = Instant::now();
+    p.abr.on_media_frame_sent(1, 50_000, true, true, t);
+    p.on_captured_frame(picture(1), false);
+    p.on_captured_frame(picture(2), false);
+    assert!(queue.try_recv().is_err());
+    let due = p.tail_timer_deadline.unwrap();
+    assert_eq!(due, t + Duration::from_millis(340));
+    assert!(matches!(
+        p.abr.on_dirty_frame(due - Duration::from_micros(1)),
+        FrameDecision::Drop
+    ));
+    p.flush_pending_frame_at(due);
+    let EncoderWorkerCmd::Encode { frame, options, .. } = queue.try_recv().unwrap() else {
+        panic!()
+    };
+    assert_eq!(frame.timestamp_us, 2);
+    assert!(!options.force_keyframe);
+    assert_eq!(p.abr.stats().dropped_frames, 0);
+    assert!(p.tail_timer_deadline.is_none());
+}
+
+#[test]
+fn changing_rate_drains_elapsed_time_at_the_previous_rate() {
+    let mut abr = AbrController::new(QualityPreset::Auto);
+    let t = Instant::now();
+    abr.set_video_rate(Some((8_000_000, 30)), t);
+    abr.on_media_frame_sent(1, 100_000, true, true, t);
+    abr.set_video_rate(Some((1_000_000, 30)), t + Duration::from_millis(80));
+    assert!(matches!(
+        abr.on_dirty_frame(t + Duration::from_millis(179)),
+        FrameDecision::Drop
+    ));
+    assert!(matches!(
+        abr.on_dirty_frame(t + Duration::from_millis(180)),
+        FrameDecision::Encode { .. }
+    ));
+}
+
+#[tokio::test]
+async fn app_pacing_waits_for_the_previous_encoded_size_and_respects_new_fps() {
+    let (mut p, mut queue, _) = pipeline();
+    p.set_video_rate(Some((1_000_000, 30)));
+    p.on_captured_frame(picture(1), false);
+    assert!(queue.try_recv().is_ok());
+    let next = p.next_due;
+    p.set_video_rate(Some((1_000_000, 10)));
+    assert!(p.next_due >= next + Duration::from_millis(66));
+    p.on_captured_frame(picture(2), false);
+    p.flush_pending_frame_at(p.next_due);
+    assert!(queue.try_recv().is_err());
+    p.encoder_worker.mark_output_received();
+    p.flush_pending_frame_at(p.next_due);
+    assert!(queue.try_recv().is_ok());
 }

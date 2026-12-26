@@ -1178,6 +1178,7 @@ struct ViewerPipeline {
     feed: CaptureFeed,
     /// When the shown display was asked for. Pictures captured before that are of an earlier one.
     shown_since: Instant,
+    last_submission: Option<Instant>,
     next_due: Instant,
     tail_timer_deadline: Option<Instant>,
     static_refine_deadline: Option<Instant>,
@@ -1204,9 +1205,8 @@ impl ViewerPipeline {
             return;
         }
         if fps != previous_fps || mode_changed {
-            self.next_encoder_fps = Some(fps);
+            self.sync_frame_rate();
             self.apply_capture_target(self.active_display().id);
-            self.next_due = self.next_due.min(now + self.abr.frame_interval());
         }
         if self.abr.is_paused() {
             return;
@@ -1218,6 +1218,13 @@ impl ViewerPipeline {
             }
         } else if self.pending_frame.is_some() {
             self.flush_pending_frame_at(now);
+        }
+    }
+
+    fn sync_frame_rate(&mut self) {
+        self.next_encoder_fps = Some(self.abr.target_fps().max(1));
+        if let Some(last) = self.last_submission {
+            self.next_due = last + self.abr.frame_interval();
         }
     }
 
@@ -1275,7 +1282,9 @@ impl ViewerPipeline {
         if self.abr.is_paused() {
             return false;
         }
-        if self.encoder_worker.current_in_flight() >= MAX_ENCODER_IN_FLIGHT {
+        // At app rates the next decision needs the actual size of this frame.
+        let capacity = if self.abr.app_controls_rate() { 1 } else { MAX_ENCODER_IN_FLIGHT };
+        if self.encoder_worker.current_in_flight() >= capacity {
             return false;
         }
 
@@ -1319,10 +1328,25 @@ impl ViewerPipeline {
             self.next_encoder_fps = None;
             self.last_frame = Some(frame);
             if !quality_refine {
-                self.next_due = (self.next_due + self.abr.frame_interval()).max(now);
+                self.last_submission = Some(now);
+                self.next_due = if self.abr.app_controls_rate() {
+                    now + self.abr.frame_interval()
+                } else {
+                    (self.next_due + self.abr.frame_interval()).max(now)
+                };
             }
         }
         submitted
+    }
+
+    fn retry_deadline(&self, now: Instant) -> Instant {
+        let due = self.abr.pacing_deadline().unwrap_or(self.next_due).max(self.next_due);
+        if due > now {
+            due
+        } else {
+            // A busy encoder normally wakes us on completion, but it may skip a frame.
+            now + self.abr.frame_interval()
+        }
     }
 
     /// Handles a newly captured frame using deadline scheduling + single-slot latest-frame overwrite.
@@ -1344,7 +1368,7 @@ impl ViewerPipeline {
         if !force_dirty && now < self.next_due {
             // Arrived ahead of deadline: overwrite single-slot cache (never queued) and arm tail timer.
             self.pending_frame = Some(frame);
-            self.tail_timer_deadline = Some(self.next_due);
+            self.tail_timer_deadline = Some(self.retry_deadline(now));
             return;
         }
 
@@ -1354,7 +1378,7 @@ impl ViewerPipeline {
         } else {
             // Gated by ABR budget or encoder busy: retain latest frame so tail/ACK immediately flushes it.
             self.pending_frame = Some(frame);
-            self.tail_timer_deadline = Some(now + self.abr.frame_interval());
+            self.tail_timer_deadline = Some(self.retry_deadline(now));
         }
     }
 
@@ -1370,7 +1394,7 @@ impl ViewerPipeline {
         };
         if now < self.next_due {
             self.pending_frame = Some(frame);
-            self.tail_timer_deadline = Some(self.next_due);
+            self.tail_timer_deadline = Some(self.retry_deadline(now));
             return;
         }
         if self.try_submit_to_encoder(Arc::clone(&frame), now, false) {
@@ -1378,7 +1402,7 @@ impl ViewerPipeline {
         } else {
             // Still paced by ABR or encoder busy — keep single-slot cache without forcing IDR.
             self.pending_frame = Some(frame);
-            self.tail_timer_deadline = Some(now + self.abr.frame_interval());
+            self.tail_timer_deadline = Some(self.retry_deadline(now));
         }
     }
 
@@ -1582,7 +1606,10 @@ impl ViewerPipeline {
         self.abr.request_keyframe_with_reason(true, reason);
 
         if self.abr.app_controls_rate() {
-            self.next_encoder_fps = Some(self.abr.target_fps().max(1));
+            self.sync_frame_rate();
+            if self.pending_frame.is_some() {
+                self.tail_timer_deadline = Some(Instant::now());
+            }
         }
         self.apply_capture_target(disp.id);
         if dims_changed && self.codec == VideoCodec::H264 {
@@ -1783,6 +1810,7 @@ async fn run_viewer_loop(
         last_frame: None,
         feed,
         shown_since,
+        last_submission: None,
         next_due: Instant::now(),
         tail_timer_deadline: None,
         static_refine_deadline: None,

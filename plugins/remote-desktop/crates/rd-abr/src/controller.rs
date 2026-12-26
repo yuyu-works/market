@@ -132,6 +132,30 @@ struct DeliverySample {
     bytes: u32,
 }
 
+/// Keep fractional bits across frequent rate changes. Debt has units of bits times
+/// nanoseconds, so draining it requires only elapsed nanoseconds times bits/second.
+#[derive(Debug, Clone, Copy)]
+struct AppRate {
+    bitrate_bps: u32,
+    fps: u32,
+    debt: u128,
+    updated: Instant,
+}
+
+impl AppRate {
+    fn drain(&mut self, now: Instant, bps: u32) {
+        let elapsed = now.saturating_duration_since(self.updated).as_nanos();
+        self.debt = self.debt.saturating_sub(elapsed * u128::from(bps));
+        self.updated = now;
+    }
+
+    fn deadline(&self, bps: u32) -> Option<Instant> {
+        let bps = u128::from(bps);
+        let excess = self.debt.saturating_sub(60_000_000 * bps);
+        (excess > 0).then(|| self.updated + Duration::from_nanos(excess.div_ceil(bps) as u64))
+    }
+}
+
 /// Per-viewer adaptive bitrate, queueing-delay BWE, and IDR recovery state machine.
 #[derive(Debug)]
 pub struct AbrController {
@@ -139,7 +163,7 @@ pub struct AbrController {
     transport_hint: Option<TransportHint>,
     paused: bool,
     /// Uncapped request, so switching quality can raise the limits again.
-    app_rate: Option<(u32, u32)>,
+    app_rate: Option<AppRate>,
     estimated_bwe_bps: f64,
     target_bitrate_bps: u32,
     target_fps: u32,
@@ -233,8 +257,8 @@ impl AbrController {
     }
 
     pub fn target_bitrate_bps(&self) -> u32 {
-        self.app_rate.map_or(self.target_bitrate_bps, |(bps, _)| {
-            bps.clamp(200_000, self.profile.max_bitrate_bps)
+        self.app_rate.map_or(self.target_bitrate_bps, |rate| {
+            rate.bitrate_bps.clamp(200_000, self.profile.max_bitrate_bps)
         })
     }
 
@@ -243,19 +267,37 @@ impl AbrController {
     }
 
     pub fn target_fps(&self) -> u32 {
-        self.app_rate.map_or(self.target_fps, |(_, fps)| fps.min(self.profile.target_fps))
+        self.app_rate.map_or(self.target_fps, |rate| rate.fps.min(self.profile.target_fps))
     }
 
     pub fn app_controls_rate(&self) -> bool {
         self.app_rate.is_some()
     }
 
-    pub fn set_video_rate(&mut self, rate: Option<(u32, u32)>, _now: Instant) {
+    pub fn set_video_rate(&mut self, rate: Option<(u32, u32)>, now: Instant) {
         if self.app_rate.is_none() && rate.is_some() {
             self.in_flight.clear();
             self.in_flight_bytes = 0;
         }
-        self.app_rate = rate;
+        self.drain_debt(now);
+        self.app_rate = rate.map(|(bitrate_bps, fps)| AppRate {
+            bitrate_bps,
+            fps,
+            debt: self.app_rate.map_or(0, |previous| previous.debt),
+            updated: now,
+        });
+    }
+
+    fn drain_debt(&mut self, now: Instant) {
+        let bps = self.target_bitrate_bps();
+        if let Some(rate) = &mut self.app_rate {
+            rate.drain(now, bps);
+        }
+    }
+
+    /// Earliest time a new picture fits within 60 ms of outstanding video.
+    pub fn pacing_deadline(&self) -> Option<Instant> {
+        self.app_rate?.deadline(self.target_bitrate_bps())
     }
 
     pub fn recommended_max_height(&self) -> Option<u32> {
@@ -351,6 +393,7 @@ impl AbrController {
     /// Updates quality preset while preserving `transport_hint`, resetting target
     /// bitrate/FPS/decode-cap and requesting fresh config + IDR.
     pub fn set_preset(&mut self, preset: QualityPreset) {
+        self.drain_debt(Instant::now());
         self.profile = preset_profile_for(preset, self.transport_hint);
         self.estimated_bwe_bps = (self.profile.initial_bitrate_bps as f64) / TARGET_BWE_UTILIZATION;
         self.target_bitrate_bps = self.profile.initial_bitrate_bps;
@@ -411,7 +454,7 @@ impl AbrController {
     ///
     /// Pre-encode drops NEVER set `force_keyframe` because the encoder never sees the skipped frame.
     pub fn on_dirty_frame(&mut self, now: Instant) -> FrameDecision {
-        if self.is_paused() {
+        if self.is_paused() || self.pacing_deadline().is_some_and(|due| now < due) {
             return FrameDecision::Drop;
         }
 
@@ -452,7 +495,11 @@ impl AbrController {
         emitted_config: bool,
         now: Instant,
     ) {
-        if !self.app_controls_rate() {
+        let bps = self.target_bitrate_bps();
+        if let Some(rate) = &mut self.app_rate {
+            rate.drain(now, bps);
+            rate.debt += u128::from(wire_bytes) * 8_000_000_000;
+        } else {
             let tracked_bytes = wire_bytes.max(1);
             self.in_flight.push_back(InFlightEntry {
                 seq,
