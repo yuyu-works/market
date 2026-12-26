@@ -406,6 +406,28 @@ mod tests {
     }
 
     #[test]
+    fn zoom_repairs_missing_begin_and_ends_once_on_disconnect() {
+        use rd_protocol::ZoomPhase::{Begin, Change, End};
+        let mut input = MacInput::default();
+        let mut events = Vec::new();
+        let mut record = |phase, amount| {
+            events.push((phase, amount));
+            true
+        };
+        input.zoom(Change, -0.05, &mut record);
+        input.zoom(Change, 0.1, &mut record);
+        input.release_all(&mut record);
+        input.release_all(&mut record);
+        input.zoom(Begin, 0.0, &mut record);
+        input.zoom(End, 0.0, &mut record);
+        input.release_all(&mut record);
+        assert_eq!(
+            events,
+            [(1, 0.0), (2, -0.05), (2, 0.1), (4, 0.0), (1, 0.0), (4, 0.0)]
+        );
+    }
+
+    #[test]
     fn releasing_everything_lets_go_of_keys_and_buttons() {
         let (mut input, mut mac) = (MacInput::default(), FakeMac::default());
         mac.keys(&input.key("MetaLeft", Down, &[Meta], false));

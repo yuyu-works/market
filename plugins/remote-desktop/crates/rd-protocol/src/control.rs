@@ -733,6 +733,50 @@ mod tests {
     }
 
     #[test]
+    fn side_buttons_and_zoom_round_trip_on_the_control_stream() {
+        for event in [
+            r#"{"kind":"mouseButton","button":"back","action":"down"}"#,
+            r#"{"kind":"mouseButton","button":"forward","action":"up","x":0.5,"y":0.2}"#,
+            r#"{"kind":"zoom","phase":"begin","amount":0.0}"#,
+            r#"{"kind":"zoom","phase":"change","amount":0.05,"x":0.25,"y":0.5}"#,
+            r#"{"kind":"zoom","phase":"change","amount":-0.05}"#,
+            r#"{"kind":"zoom","phase":"end","amount":0.0,"x":0.25,"y":0.5}"#,
+        ] {
+            let body = format!(r#"{{"type":"input","event":{event}}}"#);
+            let decoded = ControlMessageDecoder::new()
+                .push::<HostControlMessage>(&framed(&body))
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(&decoded[0]).unwrap(),
+                serde_json::from_str::<serde_json::Value>(&body).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_zoom_does_not_break_the_next_input() {
+        let wire: Vec<u8> = [
+            r#"{"type":"input","event":{"kind":"zoom","phase":"unknown","amount":0}}"#,
+            r#"{"type":"input","event":{"kind":"zoom","phase":"change","amount":"0.05"}}"#,
+            r#"{"type":"input","event":{"kind":"zoom","phase":"end","amount":0}}"#,
+            r#"{"type":"input.releaseAll"}"#,
+        ]
+        .iter()
+        .flat_map(|body| framed(body))
+        .collect();
+        let decoded = ControlMessageDecoder::new()
+            .push_skipping::<HostControlMessage>(&wire, |kind, _| kind == "input")
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(decoded).unwrap(),
+            serde_json::json!([
+                {"type":"input","event":{"kind":"zoom","phase":"end","amount":0.0}},
+                {"type":"input.releaseAll"}
+            ])
+        );
+    }
+
+    #[test]
     fn skips_messages_and_values_of_a_newer_host_and_keeps_those_around_them() {
         let wire: Vec<u8> = [
             r#"{"type":"video.requestKeyframe"}"#,

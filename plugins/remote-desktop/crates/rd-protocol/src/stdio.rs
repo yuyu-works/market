@@ -234,10 +234,14 @@ mod tests {
             env!("CARGO_PKG_VERSION").split('+').next().unwrap()
         );
         assert_eq!(v["protocolVersion"], 4);
-        assert_eq!(
-            v["capabilities"],
-            serde_json::json!(["input.releaseAll", "control.skipUnknown", "input.clicks", "cursor.image", "video.rate"])
-        );
+        let mut expected = vec![
+            "input.releaseAll", "control.skipUnknown", "input.clicks", "cursor.image", "video.rate",
+            "input.sideButtons",
+        ];
+        if cfg!(target_os = "macos") {
+            expected.push("input.zoom");
+        }
+        assert_eq!(v["capabilities"], serde_json::json!(expected));
         assert_eq!(v["hardwareEncoder"], true);
         assert_eq!(v["permissions"]["screenRecording"], true);
         assert_eq!(v["permissions"]["accessibility"], false);

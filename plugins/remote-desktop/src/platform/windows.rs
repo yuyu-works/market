@@ -2194,6 +2194,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn side_buttons_use_x_flags_and_keep_their_data_on_release() {
+        for (button, data) in [(MouseButton::Back, XBUTTON1), (MouseButton::Forward, XBUTTON2)] {
+            let (down, up) = mouse_button_inputs(button);
+            let (down, up) = unsafe { (down.Anonymous.mi, up.Anonymous.mi) };
+            assert_eq!(down.dwFlags, MOUSEEVENTF_XDOWN);
+            assert_eq!(up.dwFlags, MOUSEEVENTF_XUP);
+            assert_eq!(down.mouseData, u32::from(data));
+            assert_eq!(up.mouseData, down.mouseData);
+        }
+    }
+
+    #[test]
     fn reads_custom_handles_without_setting_the_system_cursor() {
         use windows::Win32::UI::WindowsAndMessaging::IDC_NO;
         ensure_mta_com();

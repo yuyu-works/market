@@ -1176,6 +1176,17 @@ mod tests {
     use super::*;
     use rd_protocol::parse_avcc_config;
 
+    #[test]
+    fn side_buttons_keep_their_number_for_drags_and_releases() {
+        let mut input = MacInput::default();
+        for (button, number) in [(MouseButton::Back, 3), (MouseButton::Forward, 4)] {
+            input.mouse_button(button, MouseButtonAction::Down, &[], false, None);
+            assert_eq!(input.held_button().map(button_index), Some(number));
+        }
+        let (_, buttons) = input.release_all(|_, _| panic!("unexpected zoom"));
+        assert_eq!(buttons.into_iter().map(button_index).collect::<Vec<_>>(), [4, 3]);
+    }
+
     fn synthetic_bgra(w: u32, h: u32, tick: u32) -> Vec<u8> {
         let mut buf = vec![0u8; (w as usize) * (h as usize) * 4];
         for y in 0..h as usize {

@@ -583,6 +583,38 @@ mod tests {
     const KEY_Q: WindowsKeySpec = WindowsKeySpec { vk: b'Q' as u16, extended: false };
 
     #[test]
+    fn side_buttons_drag_and_release_in_reverse_order() {
+        use MouseButton::{Back, Forward};
+        let mut tracker = WindowsInputTracker::new();
+        for button in [Back, Forward] {
+            tracker.plan_mouse_button(button, MouseButtonAction::Down, &[], false);
+            assert_eq!(tracker.held_mouse_button(), Some(button));
+        }
+        assert_eq!(tracker.release_all().mouse_ups, [Forward, Back]);
+        assert_eq!(tracker.held_mouse_button(), None);
+        assert!(tracker.release_all().is_empty());
+    }
+
+    #[test]
+    fn wheel_carries_fractions_separately_until_a_pause_reversal_or_release() {
+        use std::time::{Duration, Instant};
+        let mut tracker = WindowsInputTracker::new();
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        assert_eq!(tracker.plan_wheel(0.25, -0.25, at(0)), (0, 0));
+        assert_eq!(tracker.plan_wheel(0.0, -0.75, at(100)), (0, -1));
+        assert_eq!(tracker.plan_wheel(0.75, 0.0, at(199)), (1, 0));
+
+        assert_eq!(tracker.plan_wheel(0.25, -0.25, at(200)), (0, 0));
+        assert_eq!(tracker.plan_wheel(-0.25, -0.25, at(210)), (0, -1));
+        assert_eq!(tracker.plan_wheel(-0.375, -0.5, at(220)), (-1, 0));
+        assert_eq!(tracker.plan_wheel(0.25, 0.25, at(230)), (0, 0));
+        assert_eq!(tracker.plan_wheel(0.375, 0.375, at(430)), (0, 0));
+        tracker.release_all();
+        assert_eq!(tracker.plan_wheel(0.25, 0.25, at(440)), (0, 0));
+    }
+
+    #[test]
     fn meta_left_smart_mapping_press_and_release_never_sticks_ctrl_or_win() {
         // Regression test for KettuAI/Kettu#6069:
         // Pressing MetaLeft (Cmd on macOS) with `map_primary_modifier = true` previously injected
