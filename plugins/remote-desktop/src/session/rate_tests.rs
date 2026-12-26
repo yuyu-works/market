@@ -347,3 +347,53 @@ async fn stats_use_the_effective_rate_and_no_network_history() {
     assert_eq!(decode_ms, 8.0);
     assert_eq!(p.abr.stats().target_fps, 60);
 }
+
+#[test]
+fn handback_preserves_the_learned_rate_but_forgets_old_network_samples() {
+    let mut abr = AbrController::new(QualityPreset::Auto);
+    let t = Instant::now() + Duration::from_secs(1);
+    abr.on_media_frame_sent(1, 1000, true, true, t);
+    abr.on_ack(1, None, t + Duration::from_millis(30));
+    abr.on_post_encode_drop(t + Duration::from_secs(1));
+    let saved = (abr.target_bitrate_bps(), abr.estimated_bandwidth_bps());
+    assert!(saved.0 < 5_000_000);
+    abr.on_media_frame_sent(2, 500, true, true, t);
+    let now = t + Duration::from_secs(2);
+    abr.set_video_rate(Some((9_000_000, 30)), now);
+    abr.set_preset(QualityPreset::Crisp);
+    abr.set_video_rate(Some((500_000, 15)), now);
+    abr.on_media_frame_sent(3, 700, false, false, now);
+    abr.set_video_rate(None, now);
+    assert_eq!(
+        (abr.target_bitrate_bps(), abr.estimated_bandwidth_bps()),
+        saved
+    );
+    assert_eq!(
+        (
+            abr.in_flight_count(),
+            abr.min_rtt_ms(),
+            abr.stats().ewma_rtt_ms
+        ),
+        (0, 0.0, 0.0)
+    );
+    abr.on_media_frame_sent(4, 900, false, false, now);
+    abr.on_ack(4, None, now + Duration::from_millis(100));
+    assert_eq!(abr.min_rtt_ms(), 100.0);
+    assert_eq!(abr.in_flight_count(), 0);
+}
+
+#[test]
+fn handback_before_any_autonomous_send_starts_conservatively() {
+    for (last, expected) in [(500_000, 500_000), (9_000_000, 5_000_000)] {
+        let mut abr = AbrController::new(QualityPreset::Auto);
+        let t = Instant::now();
+        abr.set_video_rate(Some((last, 30)), t);
+        abr.on_media_frame_sent(1, 10_000, true, true, t);
+        abr.set_video_rate(None, t);
+        assert_eq!(abr.target_bitrate_bps(), expected);
+        assert_eq!(
+            abr.estimated_bandwidth_bps(),
+            (expected as f64 / rd_abr::controller::TARGET_BWE_UTILIZATION).round() as u32
+        );
+    }
+}
