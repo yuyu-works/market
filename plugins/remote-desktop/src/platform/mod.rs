@@ -13,9 +13,13 @@ pub mod windows;
 #[cfg(target_os = "windows")]
 mod windows_saver;
 
+#[cfg(any(target_os = "windows", test))]
+mod windows_cursor;
+
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub mod stub;
 
+use crate::cursor::CursorState;
 use crate::encoder::{AsyncEncodedOutput, VideoEncoder};
 use crate::screen_saver::ScreenSaverState;
 use crate::uipi::ForegroundAccess;
@@ -92,12 +96,7 @@ impl CapturedFrame {
 #[derive(Debug)]
 pub enum CaptureEvent {
     Frame(Arc<CapturedFrame>),
-    CursorState {
-        x: f64,
-        y: f64,
-        visible: bool,
-        shape: CursorShape,
-    },
+    CursorState(CursorState),
     PermissionLost(String),
     /// The desktop cannot be captured for now. Repeats about once a second until it can.
     #[allow(dead_code)]
@@ -127,7 +126,7 @@ pub trait CaptureStream: Send {
 #[allow(dead_code)]
 pub enum InputResult {
     /// Event injected successfully, with optional updated normalized cursor state.
-    Ok(Option<(f64, f64, bool, CursorShape)>),
+    Ok(Option<CursorState>),
     /// Event blocked by Windows UIPI against an elevated foreground process.
     UipiBlocked(String),
     /// Event skipped because OS accessibility permission is missing.
@@ -150,6 +149,7 @@ pub trait PlatformBackend: Send + Sync {
         height: u32,
         fps: u32,
         local_cursor: bool,
+        cursor_images: bool,
     ) -> Result<(Box<dyn CaptureStream>, mpsc::Receiver<CaptureEvent>), String>;
 
     /// Creates a platform-native hardware H.264 encoder when available, or returns `None` to fall
@@ -187,6 +187,7 @@ pub trait PlatformBackend: Send + Sync {
         display_id: u32,
         event: &RemoteDesktopInputEvent,
         map_primary_modifier: bool,
+        cursor_images: bool,
     ) -> InputResult;
 
     /// Whether the foreground window takes injected input, for ending a `UipiBlocked` restriction.

@@ -1481,7 +1481,7 @@ private struct CursorPixels: Hashable {
         height = size.height
         hotX = cursor.hotSpot.x
         hotY = cursor.hotSpot.y
-        let w = Int(ceil(width * 2)), h = Int(ceil(height * 2))
+        let w = Int(width.rounded()) * 2, h = Int(height.rounded()) * 2
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
                                       bytesPerRow: w * 4, space: space,
@@ -1496,10 +1496,44 @@ private struct CursorPixels: Hashable {
     }
 }
 
+struct CursorReading {
+    let standard: UInt8?
+    let shape: UInt8
+    let visible = true
+    fileprivate let pixels: CursorPixels?
+
+    /// Send point geometry and prefer a Retina PNG. The receiver checks the entire framed message.
+    func offerImage(_ accept: (UInt8, UInt8, UInt8, UInt8, Data) -> Bool) {
+        guard let p = pixels, (1...128).contains(p.width), (1...128).contains(p.height),
+              p.hotX >= 0, p.hotX < p.width, p.hotY >= 0, p.hotY < p.height,
+              let provider = CGDataProvider(data: p.bytes as CFData),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return }
+        let w = Int(p.width.rounded()), h = Int(p.height.rounded())
+        let x = min(Int(p.hotX.rounded()), w - 1), y = min(Int(p.hotY.rounded()), h - 1)
+        let alpha = CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let retina = CGImage(width: w * 2, height: h * 2, bitsPerComponent: 8,
+                                   bitsPerPixel: 32, bytesPerRow: w * 8, space: space,
+                                   bitmapInfo: CGBitmapInfo(rawValue: alpha), provider: provider,
+                                   decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return }
+        func send(_ image: CGImage) -> Bool {
+            guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            else { return false }
+            return accept(UInt8(w), UInt8(h), UInt8(x), UInt8(y), png)
+        }
+        if send(retina) { return }
+        guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: w * 4, space: space, bitmapInfo: alpha) else { return }
+        context.interpolationQuality = .high
+        context.draw(retina, in: CGRect(x: 0, y: 0, width: w, height: h))
+        if let small = context.makeImage() { _ = send(small) }
+    }
+}
+
 /// The system cursor may be a different object even when it looks exactly like a stock cursor.
 final class CursorMatcher: NSObject {
     static let shared = CursorMatcher()
     private var standards = [CursorPixels: UInt8]()
+    private var fallbacks = [CursorPixels: UInt8]()
 
     override init() {
         super.init()
@@ -1513,6 +1547,7 @@ final class CursorMatcher: NSObject {
 
     @objc private func invalidate() {
         standards.removeAll()
+        fallbacks.removeAll()
     }
 
     private func rebuild() {
@@ -1522,6 +1557,11 @@ final class CursorMatcher: NSObject {
                 if let key = CursorPixels(cursor) { standards[key] = id }
             }
         }
+        func fallback(_ id: UInt8, _ cursor: NSCursor) {
+            if let key = CursorPixels(cursor) { fallbacks[key] = id }
+        }
+        fallback(2, .openHand)
+        fallback(2, .closedHand)
         add(0, .arrow)
         add(1, .iBeam, .iBeamCursorForVerticalLayout)
         add(2, .pointingHand)
@@ -1532,6 +1572,9 @@ final class CursorMatcher: NSObject {
             add(4, .columnResize, .columnResize(directions: .left), .columnResize(directions: .right))
             add(5, .rowResize, .rowResize(directions: .up), .rowResize(directions: .down))
             for direction: NSCursor.FrameResizeDirection.Set in [.inward, .outward, [.inward, .outward]] {
+                for corner: NSCursor.FrameResizePosition in [.topLeft, .topRight, .bottomLeft, .bottomRight] {
+                    fallback(4, .frameResize(position: corner, directions: direction))
+                }
                 add(4, .frameResize(position: .left, directions: direction),
                        .frameResize(position: .right, directions: direction))
                 add(5, .frameResize(position: .top, directions: direction),
@@ -1540,12 +1583,20 @@ final class CursorMatcher: NSObject {
         }
     }
 
-    func read(_ cursor: NSCursor?) -> (visible: Bool, standard: UInt8?) {
-        guard let cursor else { return (true, 0) }
+    func read(_ cursor: NSCursor?) -> CursorReading {
+        // A missing system cursor does not mean the cursor is hidden.
+        guard let cursor else { return CursorReading(standard: 0, shape: 0, pixels: nil) }
         if standards.isEmpty { rebuild() }
-        return (true, CursorPixels(cursor).flatMap { standards[$0] })
+        let pixels = CursorPixels(cursor)
+        let standard = pixels.flatMap { standards[$0] }
+        let shape = standard ?? pixels.flatMap { fallbacks[$0] } ?? 0
+        return CursorReading(standard: standard, shape: shape, pixels: standard == nil ? pixels : nil)
     }
 }
+
+public typealias CursorImageCallback = @convention(c) (
+    UnsafeMutableRawPointer?, UInt8, UInt8, UInt8, UInt8, UnsafePointer<UInt8>?, Int
+) -> Bool
 
 @_cdecl("kettu_rd_macos_cursor_state")
 public func kettu_rd_macos_cursor_state(
@@ -1553,18 +1604,27 @@ public func kettu_rd_macos_cursor_state(
     _ outX: UnsafeMutablePointer<Double>?,
     _ outY: UnsafeMutablePointer<Double>?,
     _ outVisible: UnsafeMutablePointer<Bool>?,
-    _ outShape: UnsafeMutablePointer<UInt8>?
-) -> Bool {
-    let pt = currentCursorPoint()
-    let (nx, ny) = normalizePoint(displayId: displayId, point: pt)
-    let (visible, shape) = runOnMainIfActive {
-        CursorMatcher.shared.read(NSCursor.currentSystem)
-    }
+    _ outShape: UnsafeMutablePointer<UInt8>?,
+    _ context: UnsafeMutableRawPointer?,
+    _ accept: CursorImageCallback?
+) {
+    let (nx, ny) = normalizePoint(displayId: displayId, point: currentCursorPoint())
     outX?.pointee = nx
     outY?.pointee = ny
-    outVisible?.pointee = visible
-    outShape?.pointee = shape ?? 0
-    return true
+    runOnMainIfActive {
+        autoreleasepool {
+            let reading = CursorMatcher.shared.read(NSCursor.currentSystem)
+            outVisible?.pointee = reading.visible
+            outShape?.pointee = reading.shape
+            if let accept {
+                reading.offerImage { w, h, x, y, png in
+                    png.withUnsafeBytes { bytes in
+                        accept(context, w, h, x, y, bytes.bindMemory(to: UInt8.self).baseAddress, png.count)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @_cdecl("kettu_rd_macos_mouse_move")

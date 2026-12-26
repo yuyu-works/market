@@ -256,6 +256,8 @@ pub enum HostControlMessage {
         map_primary_modifier: bool,
         #[serde(default = "default_local_cursor")]
         local_cursor: bool,
+        #[serde(default)]
+        cursor_images: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         transport_hint: Option<TransportHint>,
     },
@@ -316,6 +318,17 @@ pub enum PluginControlMessage {
         y: f64,
         visible: bool,
         shape: CursorShape,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        image: Option<String>,
+    },
+    #[serde(rename = "cursor.image", rename_all = "camelCase")]
+    CursorImage {
+        id: String,
+        width: u8,
+        height: u8,
+        hot_x: u8,
+        hot_y: u8,
+        png: String,
     },
     #[serde(rename = "notice", rename_all = "camelCase")]
     Notice { code: NoticeCode, message: String },
@@ -465,6 +478,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cursor_images_require_an_explicit_opt_in() {
+        for flag in [None, Some(false), Some(true)] {
+            let mut wire = serde_json::json!({"type":"session.start","viewerId":"v"});
+            if let Some(value) = flag {
+                wire["cursorImages"] = value.into();
+            }
+            let start: HostControlMessage = serde_json::from_value(wire).unwrap();
+            let parsed = serde_json::to_value(start).unwrap();
+            assert_eq!(parsed["cursorImages"].as_bool().unwrap_or(false), flag == Some(true));
+        }
+    }
+
+    #[test]
+    fn custom_cursor_messages_keep_the_legacy_shape() {
+        for wire in [
+            serde_json::json!({"type":"cursor.state","x":0.25,"y":0.5,"visible":true,
+                               "shape":"pointingHand"}),
+            serde_json::json!({"type":"cursor.state","x":0.25,"y":0.5,"visible":true,
+                               "shape":"pointingHand","image":"0123456789abcdef"}),
+            serde_json::json!({"type":"cursor.image","id":"0123456789abcdef","width":32,
+                               "height":24,"hotX":5,"hotY":7,"png":"AQID"}),
+        ] {
+            let msg: PluginControlMessage = serde_json::from_value(wire.clone()).unwrap();
+            let bytes = encode_control_message(&msg).unwrap();
+            assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes[4..]).unwrap(), wire);
+        }
+    }
+
+    #[test]
     fn round_trips_all_host_and_plugin_control_messages() {
         let host_msgs = vec![
             HostControlMessage::SessionStart {
@@ -475,6 +517,7 @@ mod tests {
                 display_index: 0,
                 map_primary_modifier: true,
                 local_cursor: true,
+                cursor_images: false,
                 transport_hint: Some(TransportHint::Direct),
             },
             HostControlMessage::SessionStart {
@@ -485,6 +528,7 @@ mod tests {
                 display_index: 0,
                 map_primary_modifier: false,
                 local_cursor: true,
+                cursor_images: false,
                 transport_hint: Some(TransportHint::P2p),
             },
             HostControlMessage::SessionStart {
@@ -495,6 +539,7 @@ mod tests {
                 display_index: 0,
                 map_primary_modifier: true,
                 local_cursor: false,
+                cursor_images: false,
                 transport_hint: Some(TransportHint::Relay),
             },
             HostControlMessage::SessionSetMode { mode: SessionMode::View },
@@ -596,6 +641,7 @@ mod tests {
                 y: 0.5,
                 visible: true,
                 shape: CursorShape::PointingHand,
+                image: None,
             },
             PluginControlMessage::Notice {
                 code: NoticeCode::UipiBlocked,
@@ -773,6 +819,7 @@ mod tests {
             legacy_start,
             HostControlMessage::SessionStart {
                 local_cursor: true,
+                cursor_images: false,
                 transport_hint: None,
                 ..
             }
@@ -792,6 +839,7 @@ mod tests {
                 display_index: 0,
                 map_primary_modifier: true,
                 local_cursor: true,
+                cursor_images: false,
                 transport_hint: Some(hint),
             };
             let json = serde_json::to_value(&msg).unwrap();

@@ -193,6 +193,7 @@ impl PlatformBackend for Desk {
         _height: u32,
         _fps: u32,
         _local_cursor: bool,
+        _cursor_images: bool,
     ) -> Result<(Box<dyn CaptureStream>, mpsc::Receiver<CaptureEvent>), String> {
         let plan = self
             .plans
@@ -247,6 +248,7 @@ impl PlatformBackend for Desk {
         _display_id: u32,
         _event: &RemoteDesktopInputEvent,
         _map_primary_modifier: bool,
+        _cursor_images: bool,
     ) -> InputResult {
         InputResult::Ok(None)
     }
@@ -316,6 +318,7 @@ impl Viewer {
                 display_index: 0,
                 map_primary_modifier: true,
                 local_cursor: true,
+                cursor_images: false,
                 transport_hint: None,
             })
             .await;

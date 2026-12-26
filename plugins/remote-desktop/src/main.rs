@@ -6,6 +6,7 @@
 //! 2. Local `0600` Stream Bus binary socket (`KS` v1) carrying `rd/control` and `rd/video` channels.
 
 mod capture_feed;
+mod cursor;
 #[cfg(test)]
 mod display_switch_tests;
 mod encoder;

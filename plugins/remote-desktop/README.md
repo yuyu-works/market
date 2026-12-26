@@ -36,6 +36,9 @@ Streams multi-display desktop video over Yuyu Code's local `0600` binary Stream 
 # Run Rust workspace unit tests (protocol, Stream Bus, ABR, OpenH264, JPEG, and macOS VideoToolbox smoke test)
 (cd remote-desktop && cargo test --workspace)
 
+# Check macOS cursor recognition and PNG encoding without changing the system cursor
+(cd remote-desktop && mkdir -p target && swiftc -O -parse-as-library native/macos/KettuRDBridge.swift native/macos/CursorTests.swift -o target/cursor-tests && target/cursor-tests)
+
 # Build host release binary (+ isolated macOS Yuyu Code Remote Desktop.app helper bundle on macOS)
 node remote-desktop/build.mjs remote-desktop/out --app-bundle
 
