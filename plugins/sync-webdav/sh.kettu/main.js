@@ -1551,7 +1551,7 @@ async function handleListItems(req) {
 
 /**
  * @param {SyncBackendGetRequest} req
- * @returns {Promise<SyncBackendItem | null>}
+ * @returns {Promise<SyncBackendItem | 'blob_pending' | null>}
  */
 async function handleGetItem(req) {
   const cfg = await readConfig()
@@ -1584,6 +1584,7 @@ async function handleGetItem(req) {
       continue
     }
     if (!stored && !isSettled(meta.updatedAt, MAX_UNSEEN_MS)) {
+      if (req.supportsBlobPending === true) return 'blob_pending'
       throw new Error(
         'The WebDAV server does not show the content of ' +
           req.domain +

@@ -993,6 +993,37 @@ test('sync-webdav: a file that this computer cannot see for a while is not gone'
   assert.equal((await b.hook('sync.deleteItem', removal('theme', '"older"'))).ok, false)
 })
 
+test('sync-webdav: only a caller that can retry one item gets blob_pending', async () => {
+  const { a, b, stored, onItemReads } = twoDevices('checks')
+  const get = (itemId) => b.hook('sync.getItem', { domain: 'settings', itemId, supportsBlobPending: true })
+  const first = upload('theme', 'x'.repeat(150_000))
+  await a.hook('sync.putItem', first)
+  const chunk = contents(stored).find((name) => name.includes('chunk'))
+  const data = stored.get(chunk)
+  assert.ok(data)
+  stored.delete(chunk)
+  const second = upload('other', 'available')
+  await a.hook('sync.putItem', second)
+  assert.equal(await get('theme'), 'blob_pending')
+  assert.equal((await get('other')).ciphertextBase64, second.ciphertextBase64)
+  const absent = { domain: 'settings', itemId: 'absent', supportsBlobPending: true }
+  assert.deepEqual(await b.emit('sync.getItem', absent), [null])
+  await assert.rejects(contentOf(b), /content of settings\/theme to this computer yet/)
+  stored.set(chunk, data)
+  assert.equal((await get('theme')).ciphertextBase64, first.ciphertextBase64)
+
+  onItemReads(() => {
+    throw new Error('connection failed')
+  })
+  await assert.rejects(get('theme'), /connection failed/)
+  onItemReads(null)
+  const file = contents(stored).find((name) => !name.includes('chunk'))
+  const item = stored.get(file)
+  const envelope = JSON.parse(item.body)
+  stored.set(file, { ...item, body: JSON.stringify({ ...envelope, etag: 'wrong' }) })
+  await assert.rejects(get(envelope.itemId), /ETag mismatch/)
+})
+
 test('sync-webdav: a sync stops for content that this computer cannot see yet, and a later one gets it', async () => {
   const { a, b, stored } = twoDevices('ignores')
   await a.hook('sync.putItem', upload('theme', 'v1'))
