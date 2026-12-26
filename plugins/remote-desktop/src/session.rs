@@ -1209,6 +1209,10 @@ impl ViewerPipeline {
         let previous_fps = self.abr.target_fps();
         let mode_changed = rate.is_some() != self.abr.app_controls_rate();
         self.abr.set_video_rate(rate, now);
+        let taking_over = mode_changed && rate.is_some();
+        if taking_over && self.feed.target_fps() != self.abr.profile().target_fps {
+            self.apply_capture_target(self.active_display().id);
+        }
         let fps = self.abr.target_fps();
         if fps == 0 {
             self.pause_encoding();

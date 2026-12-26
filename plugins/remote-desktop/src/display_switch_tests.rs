@@ -41,11 +41,11 @@ struct Capture {
     tx: mpsc::Sender<CaptureEvent>,
 }
 
-struct Desk {
+pub(crate) struct Desk {
     plans: Mutex<HashMap<u32, VecDeque<Plan>>>,
     captures: Mutex<Vec<Capture>>,
     running: Arc<AtomicUsize>,
-    capture_updates: Arc<Mutex<Vec<u32>>>,
+    pub(crate) capture_updates: Arc<Mutex<Vec<u32>>>,
     permitted: AtomicBool,
     displays_on: AtomicBool,
     encode_time: Duration,
@@ -93,7 +93,7 @@ fn display_of(timestamp_us: u64) -> u32 {
 }
 
 impl Desk {
-    fn new(encode_time: Duration) -> Arc<Self> {
+    pub(crate) fn new(encode_time: Duration) -> Arc<Self> {
         Arc::new(Self {
             plans: Mutex::default(),
             captures: Mutex::default(),

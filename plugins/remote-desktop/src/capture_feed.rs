@@ -109,6 +109,10 @@ impl CaptureFeed {
         feed
     }
 
+    pub fn target_fps(&self) -> u32 {
+        self.target.fps
+    }
+
     /// Asks for `target`. Returns whether that is another display, whose first picture is to come.
     pub fn set_target(&mut self, target: CaptureTarget) -> bool {
         let switched = target.display_id != self.target.display_id;

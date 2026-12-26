@@ -1,5 +1,6 @@
 //! Rate control tests with a synthetic capture source and an observable encoder queue.
 use super::*;
+use crate::display_switch_tests::Desk;
 use rd_ipc::StreamBusClient;
 
 fn pipeline() -> (
@@ -7,7 +8,16 @@ fn pipeline() -> (
     mpsc::Receiver<EncoderWorkerCmd>,
     mpsc::Receiver<PluginControlMessage>,
 ) {
-    let backend = crate::platform::create_backend(true);
+    pipeline_with_backend(crate::platform::create_backend(true))
+}
+
+fn pipeline_with_backend(
+    backend: Arc<dyn PlatformBackend>,
+) -> (
+    ViewerPipeline,
+    mpsc::Receiver<EncoderWorkerCmd>,
+    mpsc::Receiver<PluginControlMessage>,
+) {
     let displays = backend.list_displays();
     let (client, _peer) = tokio::io::duplex(1024);
     let (tx, commands) = mpsc::channel(8);
@@ -52,6 +62,55 @@ fn pipeline() -> (
         telemetry: TelemetryTracker::default(),
     };
     (pipeline, commands, controls)
+}
+
+async fn congested_pipeline() -> (ViewerPipeline, Arc<Desk>) {
+    let desk = Desk::new(Duration::ZERO);
+    let (mut p, _, _) = pipeline_with_backend(desk.clone());
+    assert!(matches!(p.feed.next().await, FeedEvent::Frame(_)));
+    let start = Instant::now();
+    for step in 1..=30 {
+        p.abr
+            .on_post_encode_drop(start + Duration::from_millis(500 * step));
+        if p.abr.target_fps() <= 30 {
+            break;
+        }
+    }
+    assert_eq!(p.abr.target_fps(), 30);
+    (p, desk)
+}
+
+async fn check_capture_restore(first_fps: u32) {
+    let (mut p, desk) = congested_pipeline().await;
+    p.local_cursor = false;
+    p.apply_capture_target(p.active_display().id);
+    assert_eq!(*desk.capture_updates.lock().unwrap(), [30]);
+
+    p.set_video_rate(Some((1_000_000, first_fps)));
+    assert_eq!(*desk.capture_updates.lock().unwrap(), [30, 60]);
+    for fps in [24, 0, 15, 60] {
+        p.set_video_rate(Some((1_000_000, fps)));
+    }
+    p.set_video_rate(None);
+    assert_eq!(*desk.capture_updates.lock().unwrap(), [30, 60]);
+}
+
+#[tokio::test]
+async fn app_takeover_restores_reduced_capture_once() {
+    check_capture_restore(60).await;
+}
+
+#[tokio::test]
+async fn app_takeover_restores_reduced_capture_even_at_zero_fps() {
+    check_capture_restore(0).await;
+}
+
+#[tokio::test]
+async fn app_takeover_leaves_capture_at_preset_fps_after_congestion() {
+    let (mut p, desk) = congested_pipeline().await;
+    // Only the encoder slowed down. Capture is still at 60 fps.
+    p.set_video_rate(Some((1_000_000, 60)));
+    assert!(desk.capture_updates.lock().unwrap().is_empty());
 }
 
 fn picture(timestamp_us: u64) -> Arc<CapturedFrame> {
