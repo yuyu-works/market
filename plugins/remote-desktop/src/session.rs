@@ -1336,10 +1336,14 @@ impl ViewerPipeline {
             self.last_frame = Some(frame);
             if !quality_refine {
                 self.last_submission = Some(now);
-                self.next_due = if self.abr.app_controls_rate() {
-                    now + self.abr.frame_interval()
+                // Keep small timer delays out of the next deadline. After an idle
+                // interval, start a new cadence so two frames cannot run back to back.
+                let interval = self.abr.frame_interval();
+                let scheduled = self.next_due + interval;
+                self.next_due = if self.abr.app_controls_rate() && scheduled <= now {
+                    now + interval
                 } else {
-                    (self.next_due + self.abr.frame_interval()).max(now)
+                    scheduled.max(now)
                 };
             }
         }

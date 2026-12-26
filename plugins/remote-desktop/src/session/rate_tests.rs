@@ -397,3 +397,64 @@ fn handback_before_any_autonomous_send_starts_conservatively() {
         );
     }
 }
+
+#[tokio::test]
+async fn jitter_and_late_timers_keep_the_sixty_fps_grid() {
+    let (mut p, mut queue, _) = pipeline();
+    p.set_video_rate(Some((8_000_000, 60)));
+    let origin = Instant::now() + Duration::from_millis(3);
+    p.next_due = origin;
+    let mut seed = 12345_u32;
+    let mut jitter = |range| {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        u64::from(seed) % range
+    };
+    let mut sent = 0;
+    let mut delay = Duration::ZERO;
+    let captures: Vec<_> = (0..=600)
+        .map(|i| {
+            let offset = Duration::from_micros(i * 1_000_000 / 60 + jitter(4001));
+            origin + offset - Duration::from_millis(2)
+        })
+        .collect();
+    for (i, pair) in captures.windows(2).enumerate() {
+        let i = i as u64;
+        let captured = pair[0];
+        // A pending picture is overwritten if the next capture beats its timer.
+        p.pending_frame = Some(picture(i));
+        p.flush_pending_frame_at(captured);
+        let mut submitted = captured;
+        if let Some(deadline) = p.tail_timer_deadline {
+            submitted = deadline + Duration::from_micros(jitter(1001));
+            if submitted >= pair[1] {
+                continue;
+            }
+            p.flush_pending_frame_at(submitted);
+        }
+        let EncoderWorkerCmd::Encode { frame, .. } = queue.try_recv().unwrap() else {
+            panic!()
+        };
+        assert_eq!(frame.timestamp_us, i);
+        sent += 1;
+        delay += submitted - captured;
+        p.encoder_worker.mark_output_received();
+        p.abr
+            .on_media_frame_sent(sent, 1000, sent == 1, sent == 1, submitted);
+    }
+    eprintln!("sent {sent} of 600, mean delay {:?}", delay / sent.max(1));
+    assert!(
+        sent >= 599,
+        "sent {sent} of 600, mean delay {:?}",
+        delay / sent.max(1)
+    );
+    assert!(
+        delay / sent < Duration::from_millis(2),
+        "mean delay {:?}",
+        delay / sent
+    );
+
+    let wake = origin + Duration::from_secs(20);
+    p.pending_frame = Some(picture(601));
+    p.flush_pending_frame_at(wake);
+    assert_eq!(p.next_due, wake + p.abr.frame_interval());
+}
