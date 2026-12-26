@@ -38,7 +38,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { openClient, withTransformTypes } from './lib/client.mjs'
 import { readSource, withCredit } from './lib/community.mjs'
-import { AVATAR_SAMPLES, listingPreviews, renderAvatarPreviews } from './lib/listing-previews.mjs'
+import { AVATAR_SAMPLES, listingImages, listingPreviews, renderAvatarPreviews } from './lib/listing-previews.mjs'
 import { createMarketHandler } from './lib/market-handler.mjs'
 import { parseUniqueJSON, pluginReader } from './lib/plugin-json.mjs'
 import { tarFolder } from './lib/tar.mjs'
@@ -958,8 +958,7 @@ function writePackage(dir, entries, lock, skipped) {
     write(`listings/${id}.json`, { listing })
     write(`versions/${id}/${version}.json`, { files: entry.files })
     for (const [sha256, data] of entry.data) blobs.set(sha256, data)
-    if (entry.icon) icons[entry.icon.sha256] = entry.icon.type
-    for (const image of Object.values(entry.previews ?? {})) icons[image.sha256] = image.type
+    for (const [, image] of listingImages(listing)) icons[image.sha256] = image.type
   }
   for (const [sha256, data] of [...blobs].sort(([a], [b]) => (a < b ? -1 : 1))) write(`blobs/${sha256}`, data)
   const order = (a, b) => {

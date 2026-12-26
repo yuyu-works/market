@@ -190,28 +190,60 @@ The client ignores fields it does not know. A package with skills or avatar pack
 
 ### Listing previews
 
-Both directory items and individual listings can include `previews`. Each value is a WebP image served through the icon endpoint. Its dimensions are in pixels and its SHA-256 covers the exact bytes in `blobs/`. For example, a light-only theme has the following field.
+Both directory items and individual listings can include `previews`. Each image uses the icon endpoint. Its dimensions are in pixels and its SHA-256 covers the exact WebP bytes in `blobs/`.
+
+Themes have one landscape screenshot per language and supported appearance (`light` or `dark`). An empty `theme.modes` means both. English is the default. For each appearance, use `previews.locales?.[locale]?.[mode] ?? previews[mode]`. For example, a light-only theme has these screenshots.
 
 ```json
 {
   "previews": {
     "light": {
-      "url": "/api/v1/marketplace/icons/<sha256>.webp",
-      "sha256": "<sha256>",
+      "url": "/api/v1/marketplace/icons/<en-sha256>.webp",
+      "sha256": "<en-sha256>",
       "type": "image/webp",
       "width": 720,
       "height": 435
+    },
+    "locales": {
+      "zh-CN": {
+        "light": {
+          "url": "/api/v1/marketplace/icons/<zh-sha256>.webp",
+          "sha256": "<zh-sha256>",
+          "type": "image/webp",
+          "width": 720,
+          "height": 435
+        }
+      }
     }
   }
 }
 ```
 
-- Themes use `light` and/or `dark` according to `theme.modes`. An empty list inherits both appearances. Keep one real application screenshot with sample content per appearance in `previews/themes/<mode>/<slug>.webp`. Check the colors after theme updates.
-- Avatar packs use `avatars`. The sheet has four columns in `avatarPack.sample` order and five rows of 144 px squares, top to bottom: `idle`, `working`, `needs`, `paused`, `done`. Show the first row for a static card. Missing expressions use the same face's idle image. Apply the sample's palette behind tinted faces.
+Avatar packs have one 576 × 720 sheet for all languages. `previews.avatars.faces` identifies the four columns from left to right. Only tinted faces have a `palette` for the background, using the pack's `defaultPalette` or the client's default of `indigo`. The five rows of 144 px squares show `idle`, `working`, `needs`, `paused` and `done`, in that order. Show the first row for a static card. Missing expressions use the same face's idle image.
+
+```json
+{
+  "previews": {
+    "avatars": {
+      "url": "/api/v1/marketplace/icons/<sha256>.webp",
+      "sha256": "<sha256>",
+      "type": "image/webp",
+      "width": 576,
+      "height": 720,
+      "faces": [
+        { "id": "whale", "palette": "plum" },
+        { "id": "turtle", "palette": "sage" },
+        { "id": "penguin", "palette": "cyan" },
+        { "id": "owl", "palette": "indigo" }
+      ]
+    }
+  }
+}
+```
 
 Each image must fit the 512 KiB icon limit. Previews live outside the installed files and leave the version, lock file, `theme` and `avatarPack` unchanged. Readers of earlier packages can fall back to `theme.preview` and `avatarPack.sample`.
 
-After changing sampled artwork, run `node scripts/pack.mjs --render-avatars`. It uses the client's installed PDF renderer dependency (`@napi-rs/canvas`) to resize and arrange validated assets. Commit the WebP sheets and `previews/avatars.json` together. The file pins the SHA-256 of the ordered grid of source digests and of the resulting WebP. Native rasterization can vary by CPU, so regular packs verify and reuse the committed bytes. Use Linux x64 to reproduce these sheets.
+Choose the columns in [faces.json](../previews/faces.json). Packs without an entry use the first four avatars in manifest order. After changing a selection or its artwork, run `node scripts/pack.mjs --render-avatars`. It uses the client's installed PDF renderer dependency (`@napi-rs/canvas`) to resize and arrange validated assets. Commit the WebP sheets and `previews/avatars.json` together. The file pins the SHA-256 of the ordered grid of source digests and of the resulting WebP. Native rasterization can vary by CPU, so regular packs verify and reuse the committed bytes. Use Linux x64 to reproduce these sheets.
 
 The sheets retain each [pack's license and attribution](../LICENSE.md). Keep the author, source and license from the listing's localized `about` with the artwork, including for [Fun Emoji](../avatar-packs/packs/fun-emoji/LICENSE) and [Micah](../avatar-packs/packs/micah/LICENSE) under CC BY 4.0. Indicate that the images were resized and combined.
 

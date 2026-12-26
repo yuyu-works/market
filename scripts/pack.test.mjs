@@ -165,6 +165,36 @@ test('a plugin with a long English text needs a Chinese one, which leaves its ow
   update()
 })
 
+const featuredFaces = {
+  origami: ['whale', 'turtle', 'penguin', 'owl'],
+  'fluent-3d': ['octopus', 'robot', 'frog', 'penguin'],
+  'fun-emoji': ['sunny', 'coral', 'sky', 'mint'],
+  'kawaii-buddies': ['astronaut', 'cat', 'mug', 'ghost'],
+  'clay-buddies': ['cloud', 'ember', 'mochi', 'orbit'],
+  'pixel-bots': ['robo-frog', 'mecha-duck', 'bento-bot', 'terminal-cat'],
+  'open-peeps': ['claire', 'theo', 'suki', 'tobias'],
+  'plush-blobs': ['octopus', 'triangle', 'circle', 'hexagon'],
+}
+
+function checkFaces({ slug, previews, avatarPack }, files) {
+  const { avatars } = JSON.parse(readFileSync(path.join(repo, 'avatar-packs/packs', slug, 'avatars.json')))
+  const ids = featuredFaces[slug] ?? avatars.slice(0, 4).map(({ id }) => id)
+  const columns = ids.map((id) => avatars.find((face) => face.id === id))
+  const expected = columns.map(({ id, mode, defaultPalette }) =>
+    mode === 'tinted' ? { id, palette: defaultPalette ?? 'indigo' } : { id },
+  )
+  assert.deepEqual(previews.avatars.faces, expected, slug)
+  assert.deepEqual(avatarPack.sample.map(({ id }) => id), avatars.slice(0, 4).map(({ id }) => id), slug)
+
+  // Match the columns to the ordered source digests pinned with this exact WebP.
+  const grid = ['idle', 'working', 'needs', 'paused', 'done'].map((state) =>
+    columns.map(({ states }) => files.find((file) => file.path === (states[state] ?? states.idle)).sha256),
+  )
+  const pin = JSON.parse(readFileSync(path.join(repo, 'previews/avatars.json')))[slug]
+  assert.equal(pin.sources, createHash('sha256').update(JSON.stringify(grid)).digest('hex'), slug)
+  assert.equal(pin.sheet, previews.avatars.sha256, slug)
+}
+
 test('every theme and avatar pack has reproducible listing previews outside its version', async (t) => {
   const out = mkdtempSync(path.join(os.tmpdir(), 'market-previews-'))
   t.after(() => rmSync(out, { recursive: true, force: true }))
@@ -189,10 +219,26 @@ test('every theme and avatar pack has reproducible listing previews outside its 
     assert.ok(details.length <= 256 * 1024, slug)
     assert.deepEqual(JSON.parse(details).listing.previews, previews, slug)
     const { files } = read(`versions/${id}/${version}.json`)
-    const modes = item.theme?.modes
-    const expected = item.kind === 'avatar-pack' ? ['avatars'] : modes.length ? modes : ['light', 'dark']
-    assert.deepEqual(Object.keys(previews), expected, slug)
-    for (const { url, sha256, type, width, height } of Object.values(previews)) {
+    const images = []
+    if (item.theme) {
+      const modes = item.theme.modes.length ? item.theme.modes : ['light', 'dark']
+      assert.deepEqual(Object.keys(previews), [...modes, 'locales'], slug)
+      const chinese = previews.locales['zh-CN']
+      assert.deepEqual(Object.keys(chinese), modes, slug)
+      for (const mode of modes) {
+        assert.notEqual(chinese[mode].sha256, previews[mode].sha256, slug)
+        for (const [folder, image] of [['', previews[mode]], ['zh-CN', chinese[mode]]]) {
+          const data = readFileSync(path.join(repo, 'previews/themes', folder, mode, `${slug}.webp`))
+          assert.equal(image.sha256, createHash('sha256').update(data).digest('hex'), slug)
+          images.push(image)
+        }
+      }
+    } else {
+      assert.deepEqual(Object.keys(previews), ['avatars'], slug)
+      checkFaces(item, files)
+      images.push(previews.avatars)
+    }
+    for (const { url, sha256, type, width, height } of images) {
       assert.equal(url, `/api/v1/marketplace/icons/${sha256}.webp`)
       assert.equal(type, 'image/webp')
       assert.equal(icons[sha256], type)
@@ -222,27 +268,58 @@ test('missing, oversized and mistyped previews stop the pack and name the theme'
   pack(/nord\.json: .*dark.*WebP/)
 })
 
-test('a single-mode theme needs only its own preview', (t) => {
+test('localized previews require each mode and a landscape screenshot', (t) => {
+  const { file, update, pack } = fixture(t)
+  update()
+  const light = file('previews/themes/zh-CN/light/nord.webp')
+  rmSync(light, { force: true })
+  pack(/nord\.json: .*zh-CN\/light.*missing/)
+  cpSync(file('previews/avatars/origami.webp'), light)
+  pack(/nord\.json: .*zh-CN\/light.*landscape/)
+})
+
+test('a single-mode theme needs only its own preview in each language', (t) => {
   const { file, read, write, update, pack } = fixture(t)
   const nord = read(theme)
   delete nord.dark
   delete nord.options
   write(theme, nord)
   rmSync(file('previews/themes/dark/nord.webp'))
+  rmSync(file('previews/themes/zh-CN/dark/nord.webp'), { force: true })
   const { id } = update().listings[theme]
   pack()
-  assert.deepEqual(Object.keys(read(`dist/marketplace/listings/${id}.json`).listing.previews), ['light'])
+  const { previews } = read(`dist/marketplace/listings/${id}.json`).listing
+  assert.deepEqual(Object.keys(previews), ['light', 'locales'])
+  assert.deepEqual(Object.keys(previews.locales['zh-CN']), ['light'])
 })
 
-test('avatar previews track the sampled faces and regenerate byte for byte', (t) => {
-  const { file, read, update, pack, translate } = fixture(t)
+function avatarFixture(t) {
+  const setup = fixture(t)
+  const { file, update, translate } = setup
   for (const name of ['avatar-packs/LICENSE', avatars]) cpSync(path.join(repo, name), file(name), { recursive: true })
   translate({ [avatars]: translations[avatars] })
-  const manifest = read(`${avatars}/avatars.json`)
-  manifest.avatars.reverse()
-  // Pretty-printing the rig data alone would exceed the manifest size limit.
-  writeFileSync(file(`${avatars}/avatars.json`), JSON.stringify(manifest))
   update()
+  return setup
+}
+
+test('avatar previews reject unknown faces and repeated columns', (t) => {
+  const { write, pack } = avatarFixture(t)
+  write('previews/faces.json', { origami: ['whale', 'turtle', 'penguin', 'missing-face'] })
+  pack(/origami: .*missing-face/)
+  write('previews/faces.json', { origami: ['whale', 'turtle', 'penguin', 'whale'] })
+  pack(/origami: .*four distinct avatars/)
+})
+
+test('avatar previews reject sheets of the wrong size', (t) => {
+  const { file, pack } = avatarFixture(t)
+  cpSync(file('previews/themes/light/nord.webp'), file('previews/avatars/origami.webp'))
+  pack(/origami: .*576x720/)
+})
+
+test('avatar previews follow the chosen column order and regenerate byte for byte', (t) => {
+  const { file, read, write, pack } = avatarFixture(t)
+  const ids = [...featuredFaces.origami].reverse()
+  write('previews/faces.json', { origami: ids })
   pack(/origami: avatar preview is stale/)
   const sheet = file('previews/avatars/origami.webp')
   rmSync(sheet)
@@ -256,7 +333,10 @@ test('avatar previews track the sampled faces and regenerate byte for byte', (t)
   rmSync(sheet)
   assert.ok(first.equals(render()))
   pack()
-  writeFileSync(sheet, readFileSync(file('previews/themes/light/nord.webp')))
+  const { id } = read().listings[avatars]
+  const { previews } = read(`dist/marketplace/listings/${id}.json`).listing
+  assert.deepEqual(previews.avatars.faces.map((face) => face.id), ids)
+  cpSync(file('previews/avatars/micah.webp'), sheet)
   pack(/origami: avatar preview is stale/)
 })
 
@@ -289,6 +369,7 @@ test('an avatar pack lists what its card shows, with the license it inherits', a
   assert.deepEqual([count, modes], [12, ['tinted']])
   assert.deepEqual(states, ['idle', 'working', 'needs', 'paused', 'done'])
   assert.deepEqual(sample.map((avatar) => avatar.id), manifest.avatars.slice(0, 4).map((avatar) => avatar.id))
+  assert.deepEqual(listing.previews.avatars.faces.map(({ id }) => id), featuredFaces.origami)
   const base = `/api/v1/marketplace/listings/${id}/versions/${version}/files/`
   for (const [index, avatar] of sample.entries()) {
     assert.deepEqual(Object.keys(avatar.states), states)

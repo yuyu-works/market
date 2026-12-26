@@ -10,6 +10,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { listingImages } from './listing-previews.mjs'
 
 /**
  * Problems with what `fetch` answers at `base`, whose listings should be `expected` by id with
@@ -262,8 +263,7 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
     } catch (error) {
       say(key, `it would not install: ${error.message}`)
     }
-    const images = listing.icon ? { icon: listing.icon } : listing.previews ?? {}
-    for (const [name, image] of Object.entries(images)) {
+    for (const [name, image] of listingImages(listing)) {
       try {
         if (iconPath(image.url) === null) throw new Error(`${image.url} is not a Marketplace path`)
         const { bytes, sha256 } = await anonymous.icon(image.url)
