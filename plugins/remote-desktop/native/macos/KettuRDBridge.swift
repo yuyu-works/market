@@ -1468,16 +1468,83 @@ private func currentCursorPoint() -> CGPoint {
     CGEvent(source: nil)?.location ?? .zero
 }
 
-/// Maps `NSCursor.currentSystem` to wire shape ID:
-/// 0=arrow, 1=ibeam, 2=pointingHand, 3=crosshair, 4=resizeHorizontal, 5=resizeVertical.
-private func detectCursorShape() -> UInt8 {
-    guard let cur = NSCursor.currentSystem else { return 0 }
-    if cur == NSCursor.iBeam || cur == NSCursor.iBeamCursorForVerticalLayout { return 1 }
-    if cur == NSCursor.pointingHand { return 2 }
-    if cur == NSCursor.crosshair { return 3 }
-    if cur == NSCursor.resizeLeftRight || cur == NSCursor.resizeLeft || cur == NSCursor.resizeRight { return 4 }
-    if cur == NSCursor.resizeUpDown || cur == NSCursor.resizeUp || cur == NSCursor.resizeDown { return 5 }
-    return 0
+/// Normalize AppKit representations to the same sRGB bitmap before comparing them.
+private struct CursorPixels: Hashable {
+    let width, height, hotX, hotY: CGFloat
+    let bytes: Data
+
+    init?(_ cursor: NSCursor) {
+        let image = cursor.image
+        let size = image.size
+        guard size.width > 0, size.height > 0, size.width <= 512, size.height <= 512 else { return nil }
+        width = size.width
+        height = size.height
+        hotX = cursor.hotSpot.x
+        hotY = cursor.hotSpot.y
+        let w = Int(ceil(width * 2)), h = Int(ceil(height * 2))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: w * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = context.data else { return nil }
+        context.scaleBy(x: CGFloat(w) / width, y: CGFloat(h) / height)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        image.draw(in: CGRect(origin: .zero, size: size))
+        NSGraphicsContext.restoreGraphicsState()
+        bytes = Data(bytes: data, count: w * h * 4)
+    }
+}
+
+/// The system cursor may be a different object even when it looks exactly like a stock cursor.
+final class CursorMatcher: NSObject {
+    static let shared = CursorMatcher()
+    private var standards = [CursorPixels: UInt8]()
+
+    override init() {
+        super.init()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(invalidate),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(invalidate), name: NSColor.systemColorsDidChangeNotification, object: nil)
+        rebuild()
+    }
+
+    @objc private func invalidate() {
+        standards.removeAll()
+    }
+
+    private func rebuild() {
+        // Wire IDs: arrow, I-beam, hand, crosshair, horizontal and vertical resize.
+        func add(_ id: UInt8, _ cursors: NSCursor...) {
+            for cursor in cursors {
+                if let key = CursorPixels(cursor) { standards[key] = id }
+            }
+        }
+        add(0, .arrow)
+        add(1, .iBeam, .iBeamCursorForVerticalLayout)
+        add(2, .pointingHand)
+        add(3, .crosshair)
+        add(4, .resizeLeftRight, .resizeLeft, .resizeRight)
+        add(5, .resizeUpDown, .resizeUp, .resizeDown)
+        if #available(macOS 15, *) {
+            add(4, .columnResize, .columnResize(directions: .left), .columnResize(directions: .right))
+            add(5, .rowResize, .rowResize(directions: .up), .rowResize(directions: .down))
+            for direction: NSCursor.FrameResizeDirection.Set in [.inward, .outward, [.inward, .outward]] {
+                add(4, .frameResize(position: .left, directions: direction),
+                       .frameResize(position: .right, directions: direction))
+                add(5, .frameResize(position: .top, directions: direction),
+                       .frameResize(position: .bottom, directions: direction))
+            }
+        }
+    }
+
+    func read(_ cursor: NSCursor?) -> (visible: Bool, standard: UInt8?) {
+        guard let cursor else { return (false, 0) }
+        if standards.isEmpty { rebuild() }
+        return (true, CursorPixels(cursor).flatMap { standards[$0] })
+    }
 }
 
 @_cdecl("kettu_rd_macos_cursor_state")
@@ -1491,12 +1558,12 @@ public func kettu_rd_macos_cursor_state(
     let pt = currentCursorPoint()
     let (nx, ny) = normalizePoint(displayId: displayId, point: pt)
     let (visible, shape) = runOnMainIfActive {
-        (NSCursor.currentSystem != nil, detectCursorShape())
+        CursorMatcher.shared.read(NSCursor.currentSystem)
     }
     outX?.pointee = nx
     outY?.pointee = ny
     outVisible?.pointee = visible
-    outShape?.pointee = shape
+    outShape?.pointee = shape ?? 0
     return true
 }
 
