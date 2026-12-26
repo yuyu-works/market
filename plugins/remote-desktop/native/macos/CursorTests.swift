@@ -68,6 +68,57 @@ struct CursorTests {
             check(false, "standard cursor must not offer an image")
             return false
         }
+        var draws = 0
+        let drawing = NSImage(size: NSSize(width: 12, height: 15), flipped: false) { rect in
+            draws += 1
+            NSColor.red.setFill()
+            rect.fill()
+            return true
+        }
+        drawing.cacheMode = .never
+        let custom = NSCursor(image: drawing, hotSpot: .zero)
+        _ = matcher.read(custom)
+        let revision = matcher.revision
+        let initial = draws
+        for _ in 0..<100 { _ = matcher.read(custom) }
+        check(initial > 0 && draws == initial, "an unchanged cursor was rasterized again")
+        check(matcher.revision == revision, "unchanged cursor should retain its encoded image")
+        NSWorkspace.shared.notificationCenter.post(
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        _ = matcher.read(custom)
+        check(draws > initial, "a display preference change should invalidate the cache")
+        let renewed = matcher.revision
+        let replacement = NSImage(size: drawing.size, flipped: false) { rect in
+            NSColor.blue.setFill()
+            rect.fill()
+            return true
+        }
+        let changed = matcher.read(NSCursor(image: replacement, hotSpot: .zero))
+        check(renewed != matcher.revision, "new pixels at the same hotspot must replace the cached image")
+        var encoded = 0
+        changed.offerImage { w, h, x, y, png in
+            encoded += 1
+            check(w == 12 && h == 15 && x == 0 && y == 0, "custom point geometry")
+            check(NSBitmapImageRep(data: png)?.pixelsWide == 24, "custom Retina image")
+            return true
+        }
+        check(encoded == 1, "accepted custom PNG should not be encoded twice")
+        // Count system reads without moving the actual pointer. Even a parked pointer
+        // can change shape, so updates must resume promptly at the same location.
+        var reads = 0
+        func source(_ cursor: NSCursor) -> NSCursor {
+            reads += 1
+            return cursor
+        }
+        let idle = CursorMatcher()
+        for tick in 0...40 {
+            _ = idle.systemReading(at: .zero, now: Double(tick) * 0.016, cursor: source(.arrow))
+        }
+        check(reads < 34, "stationary polling should skip redundant system reads")
+        let hand = idle.systemReading(at: .zero, now: 0.700, cursor: source(.pointingHand))
+        check(hand.standard == 2, "a stationary cursor can still change shape")
+        let moved = idle.systemReading(at: CGPoint(x: 1, y: 1), now: 0.701, cursor: source(.iBeam))
+        check(moved.standard == 1, "movement should refresh the cursor immediately")
         let missing = matcher.read(nil)
         check(missing.visible && missing.standard == 0, "missing system cursor must be a visible arrow")
         print("\(cases.count) system cursors, \(failures) failures")

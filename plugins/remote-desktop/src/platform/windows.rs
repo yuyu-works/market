@@ -112,8 +112,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorInfo, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId,
-    LoadCursorW, CURSORINFO, CURSOR_SHOWING, HCURSOR, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_IBEAM, IDC_SIZENS,
-    IDC_SIZEWE, SM_CXDOUBLECLK, SM_CXVIRTUALSCREEN, SM_CYDOUBLECLK, SM_CYVIRTUALSCREEN,
+    LoadCursorW, CURSORINFO, CURSOR_SHOWING, HCURSOR, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_IBEAM,
+    IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, SM_CXDOUBLECLK, SM_CXVIRTUALSCREEN, SM_CYDOUBLECLK, SM_CYVIRTUALSCREEN,
     SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WHEEL_DELTA,
 };
 
@@ -842,16 +842,54 @@ fn query_cursor_shape(
         return (true, fallback_cursor_shape(pointer_shape), None);
     }
     let visible = (info.flags.0 & CURSOR_SHOWING.0) != 0;
-    if let Some(shape) = system_cursor_shape(info.hCursor) {
-        return (visible, shape, None);
+    struct CachedCursor {
+        handle: HCURSOR,
+        dpi: u32,
+        shape: CursorShape,
+        image: Option<Arc<CursorImage>>,
     }
-    let image = if images && visible && !info.hCursor.0.is_null() {
-        ensure_mta_com();
-        super::windows_cursor::native::image(info.hCursor, info.ptScreenPos)
-    } else {
-        None
-    };
-    (visible, fallback_cursor_shape(pointer_shape), image)
+
+    thread_local! {
+        static LAST: std::cell::RefCell<Option<CachedCursor>> = const { std::cell::RefCell::new(None) };
+    }
+
+    LAST.with_borrow_mut(|last| {
+        let dpi = if images && visible {
+            super::windows_cursor::native::dpi_at(info.ptScreenPos)
+        } else {
+            0
+        };
+        if let Some(cached) = last {
+            // A DXGI shape update can invalidate even a reused handle.
+            if pointer_shape.is_none() && cached.handle == info.hCursor && cached.dpi == dpi {
+                return (visible, cached.shape, cached.image.clone());
+            }
+        }
+
+        let standard = system_cursor_shape(info.hCursor);
+        let shape = standard.unwrap_or_else(|| {
+            if [IDC_SIZENESW, IDC_SIZENWSE].into_iter().any(|id| {
+                unsafe { LoadCursorW(None, id) }.ok() == Some(info.hCursor)
+            }) {
+                CursorShape::ResizeHorizontal
+            } else {
+                fallback_cursor_shape(pointer_shape)
+            }
+        });
+        let image = if standard.is_none() && dpi != 0 && !info.hCursor.0.is_null() {
+            ensure_mta_com();
+            super::windows_cursor::native::image(info.hCursor, dpi)
+        } else {
+            None
+        };
+        *last = Some(CachedCursor {
+            handle: info.hCursor,
+            dpi,
+            shape,
+            image: image.clone(),
+        });
+        (visible, shape, image)
+    })
 }
 
 struct WinCaptureConfig {
@@ -2144,6 +2182,17 @@ impl PlatformBackend for WindowsBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_custom_handles_without_setting_the_system_cursor() {
+        use windows::Win32::UI::WindowsAndMessaging::IDC_NO;
+        ensure_mta_com();
+        for id in [IDC_NO, IDC_SIZENESW, IDC_SIZENWSE] {
+            let cursor = unsafe { LoadCursorW(None, id) }.unwrap();
+            assert!(system_cursor_shape(cursor).is_none());
+            assert!(super::super::windows_cursor::native::image(cursor, 96).is_some());
+        }
+    }
 
     #[test]
     fn windows_backend_and_mf_probe_do_not_panic_on_headless_hosts() {

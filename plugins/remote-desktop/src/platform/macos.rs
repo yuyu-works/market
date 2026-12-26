@@ -137,9 +137,10 @@ extern "C" {
         out_y: *mut f64,
         out_visible: *mut bool,
         out_shape: *mut u8,
+        previous: u64,
         context: *mut c_void,
         accept: Option<extern "C" fn(*mut c_void, u8, u8, u8, u8, *const u8, usize) -> bool>,
-    );
+    ) -> u64;
     fn kettu_rd_macos_mouse_move(
         display_id: u32,
         norm_x: f64,
@@ -853,8 +854,13 @@ fn shape_from_u8(v: u8) -> CursorShape {
 }
 
 extern "C" fn accept_cursor_png(
-    context: *mut c_void, width: u8, height: u8, hot_x: u8, hot_y: u8,
-    bytes: *const u8, len: usize,
+    context: *mut c_void,
+    width: u8,
+    height: u8,
+    hot_x: u8,
+    hot_y: u8,
+    bytes: *const u8,
+    len: usize,
 ) -> bool {
     // The bridge lends the bytes and calls back synchronously before the query returns.
     let out = unsafe { &mut *context.cast::<Option<Arc<CursorImage>>>() };
@@ -864,19 +870,41 @@ extern "C" fn accept_cursor_png(
 }
 
 fn query_macos_cursor(display_id: u32, images: bool) -> CursorState {
-    let mut x = 0.0;
-    let mut y = 0.0;
-    let mut visible = true;
-    let mut shape = 0u8;
-    let mut image: Option<Arc<CursorImage>> = None;
-    unsafe {
-        kettu_rd_macos_cursor_state(
-            display_id, &mut x, &mut y, &mut visible, &mut shape,
-            std::ptr::from_mut(&mut image).cast(),
-            if images { Some(accept_cursor_png) } else { None },
-        )
-    };
-    CursorState { x, y, visible, shape: shape_from_u8(shape), image }
+    // Both the capture and input threads can poll. Each keeps the last bridge revision
+    // for which it has already accepted (or rejected) an image.
+    thread_local! {
+        static LAST_IMAGE: std::cell::RefCell<(u64, Option<Arc<CursorImage>>)> =
+            const { std::cell::RefCell::new((0, None)) };
+    }
+    LAST_IMAGE.with_borrow_mut(|last| {
+        let mut x = 0.0;
+        let mut y = 0.0;
+        let mut visible = true;
+        let mut shape = 0u8;
+        let mut image: Option<Arc<CursorImage>> = None;
+        let revision = unsafe {
+            kettu_rd_macos_cursor_state(
+                display_id,
+                &mut x,
+                &mut y,
+                &mut visible,
+                &mut shape,
+                last.0,
+                std::ptr::from_mut(&mut image).cast(),
+                if images { Some(accept_cursor_png) } else { None },
+            )
+        };
+        if revision != last.0 {
+            *last = (revision, image);
+        }
+        CursorState {
+            x,
+            y,
+            visible,
+            shape: shape_from_u8(shape),
+            image: last.1.clone(),
+        }
+    })
 }
 
 impl PlatformBackend for MacOsBackend {

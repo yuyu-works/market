@@ -59,13 +59,19 @@ pub mod native {
         DrawIconEx, GetIconInfo, DI_NORMAL, HCURSOR, ICONINFO,
     };
 
-    pub fn image(cursor: HCURSOR, pos: POINT) -> Option<Arc<CursorImage>> {
-        let mut icon = ICONINFO::default();
-        let mut bitmap = BITMAP::default();
+    pub fn dpi_at(pos: POINT) -> u32 {
         let (mut dpi, mut dpi_y) = (96, 96);
         unsafe {
             let monitor = MonitorFromPoint(pos, MONITOR_DEFAULTTONEAREST);
             let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+        }
+        dpi
+    }
+
+    pub fn image(cursor: HCURSOR, dpi: u32) -> Option<Arc<CursorImage>> {
+        let mut icon = ICONINFO::default();
+        let mut bitmap = BITMAP::default();
+        unsafe {
             GetIconInfo(cursor, &mut icon).ok()?;
             // Only the bitmaps returned by GetIconInfo belong to us.
             let fetched = GetObjectW(
