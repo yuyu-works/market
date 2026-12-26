@@ -235,12 +235,13 @@ test('a single-mode theme needs only its own preview', (t) => {
 })
 
 test('avatar previews track the sampled faces and regenerate byte for byte', (t) => {
-  const { file, read, write, update, pack, translate } = fixture(t)
+  const { file, read, update, pack, translate } = fixture(t)
   for (const name of ['avatar-packs/LICENSE', avatars]) cpSync(path.join(repo, name), file(name), { recursive: true })
   translate({ [avatars]: translations[avatars] })
   const manifest = read(`${avatars}/avatars.json`)
   manifest.avatars.reverse()
-  write(`${avatars}/avatars.json`, manifest)
+  // Pretty-printing the rig data alone would exceed the manifest size limit.
+  writeFileSync(file(`${avatars}/avatars.json`), JSON.stringify(manifest))
   update()
   pack(/origami: avatar preview is stale/)
   const sheet = file('previews/avatars/origami.webp')
