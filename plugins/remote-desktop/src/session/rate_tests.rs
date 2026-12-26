@@ -237,3 +237,30 @@ async fn app_pacing_waits_for_the_previous_encoded_size_and_respects_new_fps() {
     p.flush_pending_frame_at(p.next_due);
     assert!(queue.try_recv().is_ok());
 }
+
+#[tokio::test]
+async fn keyframe_request_bypasses_debt_and_replays_the_latest_picture() {
+    let (mut p, mut queue, _) = pipeline();
+    p.set_video_rate(Some((1_000_000, 30)));
+    p.abr
+        .on_media_frame_sent(1, 100_000, true, true, Instant::now());
+    p.last_frame = Some(picture(1));
+    p.on_captured_frame(picture(2), false);
+    assert!(queue.try_recv().is_err());
+    p.request_keyframe();
+    let EncoderWorkerCmd::Encode {
+        frame,
+        options,
+        meta,
+        ..
+    } = queue.try_recv().unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(frame.timestamp_us, 2);
+    assert!(options.force_keyframe && meta.emit_config);
+    assert!(p.pending_frame.is_none());
+    p.set_video_rate(Some((1_000_000, 0)));
+    p.request_keyframe();
+    assert!(queue.try_recv().is_err());
+}

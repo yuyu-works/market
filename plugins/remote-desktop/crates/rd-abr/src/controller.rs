@@ -297,6 +297,10 @@ impl AbrController {
 
     /// Earliest time a new picture fits within 60 ms of outstanding video.
     pub fn pacing_deadline(&self) -> Option<Instant> {
+        if self.pending_idr_reason == Some(IdrReason::ViewerRequest) {
+            // A delta already in the encoder can finish after the request.
+            return None;
+        }
         self.app_rate?.deadline(self.target_bitrate_bps())
     }
 
@@ -432,6 +436,11 @@ impl AbrController {
 
     /// Schedules an immediate keyframe with an explicit diagnostic reason.
     pub fn request_keyframe_with_reason(&mut self, with_config: bool, reason: IdrReason) {
+        if reason == IdrReason::ViewerRequest {
+            if let Some(rate) = &mut self.app_rate {
+                rate.debt = 0;
+            }
+        }
         if self.pending_idr_reason.is_none() || matches!(reason, IdrReason::Reconfigure | IdrReason::Initial) {
             self.pending_idr_reason = Some(reason);
         }

@@ -1232,7 +1232,12 @@ impl ViewerPipeline {
         self.abr.request_keyframe_with_reason(true, IdrReason::ViewerRequest);
         self.dirty.reset();
         self.next_due = Instant::now();
-        if let Some(cached) = self.last_frame.clone() {
+        let latest = if self.abr.app_controls_rate() {
+            self.pending_frame.take().or_else(|| self.last_frame.clone())
+        } else {
+            self.last_frame.clone()
+        };
+        if let Some(cached) = latest {
             self.on_captured_frame(cached, true);
         }
     }
