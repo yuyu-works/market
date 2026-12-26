@@ -39,7 +39,7 @@ function fixture(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const file = (name) => path.join(root, name)
   execFileSync('git', ['clone', '-q', '--local', '--shared', '--no-checkout', repo, root])
-  for (const name of ['scripts', 'plugins/LICENSE', 'workflows/LICENSE', held, plugin, workflow, theme]) {
+  for (const name of ['scripts', 'previews', 'plugins/LICENSE', 'workflows/LICENSE', held, plugin, workflow, theme]) {
     cpSync(path.join(repo, name), file(name), { recursive: true })
   }
   // The copy holds one item back, whatever HELD has here.
@@ -163,6 +163,100 @@ test('a plugin with a long English text needs a Chinese one, which leaves its ow
   short.description = short.extensions['sh.kettu'].description.en = 'Short.'
   write(`${plugin}/plugin.json`, short)
   update()
+})
+
+test('every theme and avatar pack has reproducible listing previews outside its version', async (t) => {
+  const out = mkdtempSync(path.join(os.tmpdir(), 'market-previews-'))
+  t.after(() => rmSync(out, { recursive: true, force: true }))
+  const pack = () => {
+    execFileSync(process.execPath, ['scripts/pack.mjs', '--client', client, '--out', out, '--allow-dirty'], { cwd: repo })
+    return readFileSync(path.join(out, 'marketplace.tar'))
+  }
+  const first = pack()
+  assert.ok(first.length <= 64 * 1024 * 1024, 'archive exceeds the service limit')
+  const dir = path.join(out, 'marketplace')
+  const read = (name) => JSON.parse(readFileSync(path.join(dir, name)))
+  const { icons } = read('manifest.json')
+  const handle = createMarketHandler(dir)
+  for (const item of read('directory.json').items) {
+    const { id, slug, version, previews } = item
+    if (!['theme', 'avatar-pack'].includes(item.kind)) {
+      assert.equal(previews, undefined, slug)
+      continue
+    }
+    assert.ok(previews, `${slug} has no listing previews`)
+    const details = readFileSync(path.join(dir, 'listings', `${id}.json`))
+    assert.ok(details.length <= 256 * 1024, slug)
+    assert.deepEqual(JSON.parse(details).listing.previews, previews, slug)
+    const { files } = read(`versions/${id}/${version}.json`)
+    const modes = item.theme?.modes
+    const expected = item.kind === 'avatar-pack' ? ['avatars'] : modes.length ? modes : ['light', 'dark']
+    assert.deepEqual(Object.keys(previews), expected, slug)
+    for (const { url, sha256, type, width, height } of Object.values(previews)) {
+      assert.equal(url, `/api/v1/marketplace/icons/${sha256}.webp`)
+      assert.equal(type, 'image/webp')
+      assert.equal(icons[sha256], type)
+      assert.ok(!files.some((file) => file.sha256 === sha256), slug)
+      const response = await handle(new Request(`http://market.test${url}`))
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('content-type'), type)
+      const data = Buffer.from(await response.arrayBuffer())
+      assert.ok(data.length > 0 && data.length <= 512 * 1024)
+      assert.equal(createHash('sha256').update(data).digest('hex'), sha256)
+      if (item.theme) assert.ok(width > height && height > 0, slug)
+      else assert.deepEqual([width, height], [4 * 144, 5 * 144], slug)
+    }
+  }
+  assert.ok(first.equals(pack()), 'the second archive differs')
+})
+
+test('missing, oversized and mistyped previews stop the pack and name the theme', (t) => {
+  const { file, update, pack } = fixture(t)
+  update()
+  const dark = file('previews/themes/dark/nord.webp')
+  rmSync(dark)
+  pack(/nord\.json: .*dark.*missing/)
+  writeFileSync(dark, Buffer.alloc(512 * 1024 + 1))
+  pack(/nord\.json: .*dark.*512/)
+  writeFileSync(dark, readFileSync(file(`${plugin}/assets/icon.png`)))
+  pack(/nord\.json: .*dark.*WebP/)
+})
+
+test('a single-mode theme needs only its own preview', (t) => {
+  const { file, read, write, update, pack } = fixture(t)
+  const nord = read(theme)
+  delete nord.dark
+  delete nord.options
+  write(theme, nord)
+  rmSync(file('previews/themes/dark/nord.webp'))
+  const { id } = update().listings[theme]
+  pack()
+  assert.deepEqual(Object.keys(read(`dist/marketplace/listings/${id}.json`).listing.previews), ['light'])
+})
+
+test('avatar previews track the sampled faces and regenerate byte for byte', (t) => {
+  const { file, read, write, update, pack, translate } = fixture(t)
+  for (const name of ['avatar-packs/LICENSE', avatars]) cpSync(path.join(repo, name), file(name), { recursive: true })
+  translate({ [avatars]: translations[avatars] })
+  const manifest = read(`${avatars}/avatars.json`)
+  manifest.avatars.reverse()
+  write(`${avatars}/avatars.json`, manifest)
+  update()
+  pack(/origami: avatar preview is stale/)
+  const sheet = file('previews/avatars/origami.webp')
+  rmSync(sheet)
+  pack(/origami: .*origami\.webp is missing/)
+  const render = () => {
+    execFileSync(process.execPath, ['scripts/pack.mjs', '--client', client, '--render-avatars'], { cwd: file('.') })
+    return readFileSync(sheet)
+  }
+  const first = render()
+  assert.ok(!first.equals(readFileSync(path.join(repo, 'previews/avatars/origami.webp'))))
+  rmSync(sheet)
+  assert.ok(first.equals(render()))
+  pack()
+  writeFileSync(sheet, readFileSync(file('previews/themes/light/nord.webp')))
+  pack(/origami: avatar preview is stale/)
 })
 
 test('an avatar pack lists what its card shows, with the license it inherits', async (t) => {

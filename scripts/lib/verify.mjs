@@ -67,15 +67,24 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
   // Each listing as the client parses it is what the package says, field by field.
   for (const { key, listing } of all) {
     let parsed
+    const wrote = { ...listing, mine: false }
     try {
       parsed = await anonymous.listing(listing.id)
+      // Clients that omit the website's previews still need a service that returns them.
+      if (listing.previews && !Object.hasOwn(parsed, 'previews')) {
+        const response = await fetch(`${base}/api/v1/marketplace/listings/${listing.id}`)
+        const raw = await response.json()
+        if (!response.ok || !isDeepStrictEqual(raw.listing?.previews, listing.previews)) {
+          say(key, 'its listing previews differ')
+        }
+        delete wrote.previews
+      }
     } catch (error) {
       say(key, `the client cannot read its listing: ${error.message}`)
       continue
     }
     // Since 0.2.9 the client gives a language's title as its name too.
     for (const text of Object.values(parsed.locales ?? {})) if (text.name === text.title) delete text.name
-    const wrote = { ...listing, mine: false }
     for (const field of new Set([...Object.keys(wrote), ...Object.keys(parsed)])) {
       if (!isDeepStrictEqual(parsed[field], wrote[field])) {
         say(
@@ -253,17 +262,22 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
     } catch (error) {
       say(key, `it would not install: ${error.message}`)
     }
-    if (listing.icon) {
+    const images = listing.icon ? { icon: listing.icon } : listing.previews ?? {}
+    for (const [name, image] of Object.entries(images)) {
       try {
-        if (iconPath(listing.icon.url) === null) throw new Error(`${listing.icon.url} is not a Marketplace path`)
-        const { bytes, sha256 } = await anonymous.icon(listing.icon.url)
+        if (iconPath(image.url) === null) throw new Error(`${image.url} is not a Marketplace path`)
+        const { bytes, sha256 } = await anonymous.icon(image.url)
         const actual = createHash('sha256').update(bytes).digest('hex')
-        if (actual !== listing.icon.sha256 || sha256 !== actual) throw new Error('its SHA-256 does not match')
-        const checked = icons.checkIcon(Buffer.from(bytes), listing.icon.type)
+        if (actual !== image.sha256 || sha256 !== actual) throw new Error('its SHA-256 does not match')
+        const check = name === 'icon' ? icons.checkIcon : icons.checkPreviewImage
+        const checked = check(Buffer.from(bytes), image.type)
         if (!checked.ok) throw new Error(checked.reason)
+        if (name !== 'icon' && (checked.width !== image.width || checked.height !== image.height)) {
+          throw new Error('its size differs')
+        }
         read.icons++
       } catch (error) {
-        say(key, `its icon would not show: ${error.message}`)
+        say(key, `its ${name} would not show: ${error.message}`)
       }
     }
     // An avatar pack's card shows its first avatars, fetched on their own before any install.
