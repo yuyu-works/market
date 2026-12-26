@@ -16,7 +16,7 @@ node scripts/pack.mjs --lock    # updates marketplace.lock.json after items chan
 
 `--out <folder>` replaces `dist/`. The script does this, in order:
 
-1. Copies the files git tracks, or would track, to a temporary folder, and stops on a symbolic link. It does not pack while `plugins/`, `skills/`, `workflows/`, `themes/`, `avatar-packs/`, `community/`, `locales/`, `scripts/` or the lock file have uncommitted changes. `--allow-dirty` skips that check and records `dirty: true` in the manifest; such a package cannot be made again from a commit and should not go live.
+1. Copies the files git tracks, or would track, to a temporary folder, and stops on a symbolic link. It does not pack while `plugins/`, `skills/`, `workflows/`, `themes/`, `avatar-packs/`, `community/`, `locales/`, `previews/`, `scripts/` or the lock file have uncommitted changes. `--allow-dirty` skips that check and records `dirty: true` in the manifest; such a package cannot be made again from a commit and should not go live.
 2. Finds the items. `plugins/<name>/` with a `plugin.json` is a sandboxed plugin (`agent-plugin`); one with a `native-plugin.json` is a native plugin and is not packed. `skills/<name>/` with a `SKILL.md` is a skill (`skill`). `workflows/<name>/` with a `workflow.yaml` is a workflow (`workflow`). `themes/themes/<name>.json` is a theme (`theme`), put in a folder of its own as `theme.json`, which is the package the client makes when it publishes a theme; `themes/packages/<name>/` is a theme package as it is. `avatar-packs/packs/<name>/` with an `avatars.json` is a Bot avatar pack (`avatar-pack`); nothing else under `avatar-packs/` is packed. `community/<kind>/<name>/` is a community item, with a `LICENSE` and a `SOURCE.md`. `SOURCE.md` is not packed; the author, license and source in it go in the listing, see "Community items" in the README. Plugins, skills, workflows and avatar packs keep their own `LICENSE` or get a copy of the one in `plugins/`, `skills/`, `workflows/` or `avatar-packs/`. A theme package may only hold `theme.json`, `theme.css` and `assets/`, so themes get none.
 3. Checks each item with the client's publish check (`checkFolder` in `src/agent-host/marketplace/publish-check.ts`). The app version is the one in the client's `package.json`, against which a plugin's `extensions["sh.kettu"].kettu` range is checked; `--app-version <version>` packs for another.
 4. Compares the items with `marketplace.lock.json`, see "The lock file".
@@ -126,7 +126,7 @@ The JSON files are UTF-8, indented by two spaces, with one line end at the end.
 - `source`: the commit of this repository the package was made from. A package with `dirty` set should not go live.
 - `client`: the client commit and app version it was checked with, for tracing only.
 - `listings`: each item's path and listing id, sorted by path, for looking into problems; no endpoint needs it. A community item also has `origin`, `{"author", "license", "source"}`, from its `SOURCE.md`. The service checks community items with it and does not return it.
-- `icons`: each icon's SHA-256 and MIME type (`image/png`, `image/webp` or `image/jpeg`).
+- `icons`: the SHA-256 and MIME type of each icon and listing preview (`image/png`, `image/webp` or `image/jpeg`).
 - `held`, `skipped`: the items that were not packed, those `HELD` names and the native plugins, each with its `key` and `reason`.
 
 ### directory.json
@@ -175,6 +175,7 @@ The service takes two kinds of item. Official: its path is not under `community/
 | `icon` | object or null | Plugins only: `{"url": "/api/v1/marketplace/icons/<sha256>.png", "sha256": "...", "type": "image/png"}` |
 | `theme` | object, optional | Themes only: `{modes, preview, parts, contrast, css}`, from which the theme card is drawn without downloading the package |
 | `avatarPack` | object, optional | Avatar packs only, see "Avatar packs" |
+| `previews` | object, optional | Theme screenshots or an avatar sheet, see "Listing previews" |
 | `adds` | `{label, items}[]`, optional | What installing it adds. Skills: `skills`, with the name in `SKILL.md`. Avatar packs: `avatars`, with their names. Workflows: `steps`, `waits`, `servers`, `skills`. Plugins: `skills`, `servers`, `commands`, `roles`, `workflows`, `themes`, `templates`, and `script` (the permissions its script asks for) when there is one |
 | `installs` | integer | 0 in the package; the service may put its own count here (see "Counting") |
 | `updatedAt` | string | ISO 8601 UTC, from the lock file |
@@ -186,6 +187,65 @@ A plugin's title and one-line description come from its `plugin.json` in every l
 The pack makes the one-line `description` itself, from the whole text: up to 120 characters stay as they are, and a longer text gives its first sentence, or is cut at a word, with the whole in `about`. The client's publish check cuts new lines at 50 characters since Yuyu Code 0.2.7; the pack does not follow it, because that would rewrite the listings already published.
 
 The client ignores fields it does not know. A package with skills or avatar packs is still format 1, so check that the service takes the kinds `skill` and `avatar-pack` before loading one. Neither has an `icon` (it is `null`) or a `runtimeTier`.
+
+### Listing previews
+
+Both directory items and individual listings can include `previews`. Each image uses the icon endpoint. Its dimensions are in pixels and its SHA-256 covers the exact WebP bytes in `blobs/`.
+
+Themes have one landscape screenshot per language and supported appearance (`light` or `dark`). An empty `theme.modes` means both. English is the default. For each appearance, use `previews.locales?.[locale]?.[mode] ?? previews[mode]`. For example, a light-only theme has these screenshots.
+
+```json
+{
+  "previews": {
+    "light": {
+      "url": "/api/v1/marketplace/icons/<en-sha256>.webp",
+      "sha256": "<en-sha256>",
+      "type": "image/webp",
+      "width": 720,
+      "height": 435
+    },
+    "locales": {
+      "zh-CN": {
+        "light": {
+          "url": "/api/v1/marketplace/icons/<zh-sha256>.webp",
+          "sha256": "<zh-sha256>",
+          "type": "image/webp",
+          "width": 720,
+          "height": 435
+        }
+      }
+    }
+  }
+}
+```
+
+Avatar packs have one 576 × 720 sheet for all languages. `previews.avatars.faces` identifies the four columns from left to right. Only tinted faces have a `palette` for the background, using the pack's `defaultPalette` or the client's default of `indigo`. The five rows of 144 px squares show `idle`, `working`, `needs`, `paused` and `done`, in that order. Show the first row for a static card. Missing expressions use the same face's idle image.
+
+```json
+{
+  "previews": {
+    "avatars": {
+      "url": "/api/v1/marketplace/icons/<sha256>.webp",
+      "sha256": "<sha256>",
+      "type": "image/webp",
+      "width": 576,
+      "height": 720,
+      "faces": [
+        { "id": "whale", "palette": "plum" },
+        { "id": "turtle", "palette": "sage" },
+        { "id": "penguin", "palette": "cyan" },
+        { "id": "owl", "palette": "indigo" }
+      ]
+    }
+  }
+}
+```
+
+Each image must fit the 512 KiB icon limit. Previews live outside the installed files and leave the version, lock file, `theme` and `avatarPack` unchanged. Readers of earlier packages can fall back to `theme.preview` and `avatarPack.sample`.
+
+Choose the columns in [faces.json](../previews/faces.json). Packs without an entry use the first four avatars in manifest order. After changing a selection or its artwork, run `node scripts/pack.mjs --render-avatars`. It uses the client's installed PDF renderer dependency (`@napi-rs/canvas`) to resize and arrange validated assets. Commit the WebP sheets and `previews/avatars.json` together. The file pins the SHA-256 of the ordered grid of source digests and of the resulting WebP. Native rasterization can vary by CPU, so regular packs verify and reuse the committed bytes. Use Linux x64 to reproduce these sheets.
+
+The sheets retain each [pack's license and attribution](../LICENSE.md). Keep the author, source and license from the listing's localized `about` with the artwork, including for [Fun Emoji](../avatar-packs/packs/fun-emoji/LICENSE) and [Micah](../avatar-packs/packs/micah/LICENSE) under CC BY 4.0. Indicate that the images were resized and combined.
 
 ### Avatar packs
 

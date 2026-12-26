@@ -6,6 +6,7 @@
 //
 //   node scripts/pack.mjs [--client <yuyu-code checkout>] [--out <folder>] [--app-version <v>]
 //   node scripts/pack.mjs --lock [--client <yuyu-code checkout>]
+//   node scripts/pack.mjs --render-avatars [--client <yuyu-code checkout>]
 //
 // The client checkout defaults to $YUYU_CODE_DIR, else ../yuyu-code beside this repository; it
 // needs its node_modules. A pack reads the files git tracks or would track, and refuses to pack
@@ -37,6 +38,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { openClient, withTransformTypes } from './lib/client.mjs'
 import { readSource, withCredit } from './lib/community.mjs'
+import { AVATAR_SAMPLES, listingImages, listingPreviews, renderAvatarPreviews } from './lib/listing-previews.mjs'
 import { createMarketHandler } from './lib/market-handler.mjs'
 import { parseUniqueJSON, pluginReader } from './lib/plugin-json.mjs'
 import { tarFolder } from './lib/tar.mjs'
@@ -50,13 +52,12 @@ const FORMAT_VERSION = 1
 const REPOSITORY = 'yuyu-works/market'
 const PUBLISHER = 'yuyu-works'
 const LOCK_FILE = 'marketplace.lock.json'
-const SOURCES = ['plugins', 'skills', 'workflows', 'themes', 'avatar-packs', 'community', 'locales']
+const SOURCES = ['plugins', 'skills', 'workflows', 'themes', 'avatar-packs', 'community', 'locales', 'previews']
 const API = '/api/v1/marketplace'
 const ICON_BASE = `${API}/icons`
 const ICON_EXTENSIONS = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' }
 /** The kinds with names and lines of their own in each language, and the file that has them. */
 const MANIFESTS = { 'agent-plugin': 'plugin.json', 'avatar-pack': 'avatars.json' }
-const AVATAR_SAMPLES = 4
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 
 /**
@@ -120,7 +121,8 @@ const HELD = {
 }
 
 const usage = `Usage: node scripts/pack.mjs [--client <dir>] [--out <dir>] [--app-version <v>] [--allow-dirty]
-       node scripts/pack.mjs --lock [--client <dir>]`
+       node scripts/pack.mjs --lock [--client <dir>]
+       node scripts/pack.mjs --render-avatars [--client <dir>]`
 
 let args
 try {
@@ -130,6 +132,7 @@ try {
       out: { type: 'string', default: path.join(REPO, 'dist') },
       'app-version': { type: 'string' },
       lock: { type: 'boolean', default: false },
+      'render-avatars': { type: 'boolean', default: false },
       'allow-dirty': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -157,7 +160,11 @@ const client = openClient(
 )
 const appVersion = args['app-version'] ?? client.version
 const source = sourceOf()
-if (!args.lock && source.dirty && !args['allow-dirty']) {
+if (args.lock && args['render-avatars']) {
+  console.error(usage)
+  process.exit(2)
+}
+if (!args.lock && !args['render-avatars'] && source.dirty && !args['allow-dirty']) {
   console.error(
     `The repository has uncommitted changes under ${SOURCES.join('/, ')}/, scripts/ or the lock.\n` +
       'Commit them, or pass --allow-dirty for a package that names no commit it can be made from again.',
@@ -273,6 +280,10 @@ for (const [key, reason] of Object.entries(HELD)) {
   held.push(`Held: ${key}, ${reason}.${refused.length === 0 ? ' This client takes it.' : ''}`)
 }
 stop()
+if (args['render-avatars']) {
+  await renderAvatarPreviews(client, checked, path.join(REPO, 'previews'))
+  process.exit(0)
+}
 const lock = readLock()
 stop()
 const next = reconcile(checked, lock)
@@ -290,6 +301,15 @@ if (args.lock) {
   for (const { key, reason } of skipped) console.log(`Not packed: ${key}, ${reason}.`)
   process.exit(0)
 }
+for (const entry of checked) {
+  if (!entry.theme && !entry.avatars) continue
+  try {
+    entry.previews = listingPreviews(path.join(stage, 'previews'), entry, ICON_BASE, pluginIcons.checkPreviewImage)
+  } catch (error) {
+    fail(entry.key, error.message)
+  }
+}
+stop()
 const out = path.resolve(args.out)
 const dir = path.join(out, 'marketplace')
 const listings = writePackage(dir, checked, next.listings, skipped)
@@ -929,6 +949,7 @@ function writePackage(dir, entries, lock, skipped) {
       icon: entry.icon,
       ...(entry.theme ? { theme: entry.theme } : {}),
       ...(entry.avatars ? { avatarPack: avatarSummary(entry, `${API}/listings/${id}/versions/${version}/files`) } : {}),
+      ...(entry.previews ? { previews: entry.previews } : {}),
       ...(entry.adds.length > 0 ? { adds: entry.adds } : {}),
       installs: 0,
       updatedAt,
@@ -937,7 +958,7 @@ function writePackage(dir, entries, lock, skipped) {
     write(`listings/${id}.json`, { listing })
     write(`versions/${id}/${version}.json`, { files: entry.files })
     for (const [sha256, data] of entry.data) blobs.set(sha256, data)
-    if (entry.icon) icons[entry.icon.sha256] = entry.icon.type
+    for (const [, image] of listingImages(listing)) icons[image.sha256] = image.type
   }
   for (const [sha256, data] of [...blobs].sort(([a], [b]) => (a < b ? -1 : 1))) write(`blobs/${sha256}`, data)
   const order = (a, b) => {
