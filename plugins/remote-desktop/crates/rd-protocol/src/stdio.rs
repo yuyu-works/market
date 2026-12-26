@@ -14,8 +14,7 @@ pub const PLUGIN_PROTOCOL_VERSION: u32 = 4;
 /// served at all; whatever can be done without is a capability instead.
 pub const PLUGIN_MIN_PROTOCOL_VERSION: u32 = 4;
 
-/// What this binary can do beyond protocol 4, as `rd.ready` reports it. A host sends nothing
-/// outside protocol 4 that is not named here. Never rename or drop an entry.
+/// Baseline capabilities shared with protocol 4 hosts. Never rename or drop an entry.
 pub const PLUGIN_CAPABILITIES: [&str; 4] = [
     // Takes `input.releaseAll` on `rd/control`.
     "input.releaseAll",
@@ -26,6 +25,15 @@ pub const PLUGIN_CAPABILITIES: [&str; 4] = [
     // Sends custom cursor PNGs only after session.start opts in.
     "cursor.image",
 ];
+
+/// Include the rate controller supported by this binary in the handshake.
+pub fn ready_capabilities() -> Vec<String> {
+    PLUGIN_CAPABILITIES
+        .into_iter()
+        .chain(["video.rate"])
+        .map(String::from)
+        .collect()
+}
 
 /// Version compiled from workspace `Cargo.toml`, as `rd.ready` reports it: without the build number.
 /// Yuyu Code sends no `input.releaseAll` to a binary that reports "1.1.2+2".

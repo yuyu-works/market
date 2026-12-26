@@ -101,6 +101,7 @@ extern "C" {
         out_is_hardware: *mut bool,
     ) -> *mut c_void;
     fn kettu_rd_macos_vt_update_bitrate(handle: *mut c_void, bitrate_bps: u32);
+    fn kettu_rd_macos_vt_update_fps(handle: *mut c_void, fps: u32);
     fn kettu_rd_macos_vt_encode_pixel_buffer(
         handle: *mut c_void,
         pixel_buffer: *mut c_void,
@@ -459,6 +460,10 @@ impl VideoEncoder for VideoToolboxH264Encoder {
 
     fn dimensions(&self) -> (u32, u32) {
         (self.width, self.height)
+    }
+
+    fn update_fps(&mut self, fps: u32) {
+        unsafe { kettu_rd_macos_vt_update_fps(self.handle, fps) };
     }
 
     fn update_bitrate(&mut self, bitrate_bps: u32) {

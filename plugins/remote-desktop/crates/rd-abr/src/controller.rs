@@ -138,6 +138,8 @@ pub struct AbrController {
     profile: QualityProfile,
     transport_hint: Option<TransportHint>,
     paused: bool,
+    /// Uncapped request, so switching quality can raise the limits again.
+    app_rate: Option<(u32, u32)>,
     estimated_bwe_bps: f64,
     target_bitrate_bps: u32,
     target_fps: u32,
@@ -185,6 +187,7 @@ impl AbrController {
             profile,
             transport_hint: transport,
             paused: false,
+            app_rate: None,
             estimated_bwe_bps: initial_bwe,
             target_bitrate_bps: profile.initial_bitrate_bps,
             target_fps: profile.target_fps,
@@ -230,7 +233,9 @@ impl AbrController {
     }
 
     pub fn target_bitrate_bps(&self) -> u32 {
-        self.target_bitrate_bps
+        self.app_rate.map_or(self.target_bitrate_bps, |(bps, _)| {
+            bps.clamp(200_000, self.profile.max_bitrate_bps)
+        })
     }
 
     pub fn estimated_bandwidth_bps(&self) -> u32 {
@@ -238,7 +243,15 @@ impl AbrController {
     }
 
     pub fn target_fps(&self) -> u32 {
-        self.target_fps
+        self.app_rate.map_or(self.target_fps, |(_, fps)| fps.min(self.profile.target_fps))
+    }
+
+    pub fn app_controls_rate(&self) -> bool {
+        self.app_rate.is_some()
+    }
+
+    pub fn set_video_rate(&mut self, rate: Option<(u32, u32)>, _now: Instant) {
+        self.app_rate = rate;
     }
 
     pub fn recommended_max_height(&self) -> Option<u32> {
@@ -246,7 +259,7 @@ impl AbrController {
     }
 
     pub fn frame_interval(&self) -> Duration {
-        let fps = self.target_fps.max(1) as u64;
+        let fps = self.target_fps().max(1) as u64;
         Duration::from_micros(1_000_000 / fps)
     }
 
@@ -313,7 +326,7 @@ impl AbrController {
     }
 
     pub fn is_paused(&self) -> bool {
-        self.paused
+        self.paused || self.target_fps() == 0
     }
 
     pub fn min_rtt_ms(&self) -> f64 {
@@ -394,7 +407,7 @@ impl AbrController {
     ///
     /// Pre-encode drops NEVER set `force_keyframe` because the encoder never sees the skipped frame.
     pub fn on_dirty_frame(&mut self, now: Instant) -> FrameDecision {
-        if self.paused {
+        if self.is_paused() {
             return FrameDecision::Drop;
         }
 
@@ -419,7 +432,7 @@ impl AbrController {
         FrameDecision::Encode {
             force_keyframe,
             emit_config,
-            bitrate_bps: self.target_bitrate_bps,
+            bitrate_bps: self.target_bitrate_bps(),
             jpeg_quality: self.jpeg_quality,
             idr_reason,
         }

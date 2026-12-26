@@ -775,6 +775,7 @@ enum EncoderWorkerCmd {
     Encode {
         frame: Arc<CapturedFrame>,
         options: EncodeOptions,
+        fps: Option<u32>,
         bitrate_bps: u32,
         jpeg_quality: u8,
         meta: FrameEncodeMeta,
@@ -883,6 +884,7 @@ impl EncoderWorkerHandle {
                         EncoderWorkerCmd::Encode {
                             frame,
                             options,
+                            fps,
                             bitrate_bps,
                             jpeg_quality,
                             mut meta,
@@ -913,6 +915,10 @@ impl EncoderWorkerHandle {
                                         dec_in_flight(&in_flight_worker);
                                         continue;
                                     };
+                                    if let Some(fps) = fps {
+                                        target_fps = fps;
+                                        enc.update_fps(fps);
+                                    }
                                     enc.update_bitrate(bitrate_bps);
 
                                     match enc.submit_captured(&frame, options, meta) {
@@ -1055,6 +1061,7 @@ impl EncoderWorkerHandle {
         &self,
         frame: Arc<CapturedFrame>,
         options: EncodeOptions,
+        fps: Option<u32>,
         bitrate_bps: u32,
         jpeg_quality: u8,
         meta: FrameEncodeMeta,
@@ -1065,6 +1072,7 @@ impl EncoderWorkerHandle {
             .try_send(EncoderWorkerCmd::Encode {
                 frame,
                 options,
+                fps,
                 bitrate_bps,
                 jpeg_quality,
                 meta,
@@ -1160,6 +1168,8 @@ struct ViewerPipeline {
     abr: AbrController,
     dirty: FrameDirtyDetector,
     encoder_worker: EncoderWorkerHandle,
+    /// Apply only the last FPS change when the next picture reaches the encoder.
+    next_encoder_fps: Option<u32>,
     last_sent_avcc: Option<Vec<u8>>,
     /// Single-slot latest-frame cache for frames arriving before `next_due` or while encoder/ABR is busy.
     pending_frame: Option<Arc<CapturedFrame>>,
@@ -1176,6 +1186,50 @@ struct ViewerPipeline {
 }
 
 impl ViewerPipeline {
+    fn set_video_rate(&mut self, rate: Option<(u32, u32)>) {
+        if rate.is_none() && !self.abr.app_controls_rate() {
+            return;
+        }
+        let now = Instant::now();
+        let previous_fps = self.abr.target_fps();
+        let mode_changed = rate.is_some() != self.abr.app_controls_rate();
+        self.abr.set_video_rate(rate, now);
+        let fps = self.abr.target_fps();
+        if fps == 0 {
+            if let Some(latest) = self.pending_frame.take() {
+                self.last_frame = Some(latest);
+            }
+            self.tail_timer_deadline = None;
+            self.static_refine_deadline = None;
+            return;
+        }
+        if fps != previous_fps || mode_changed {
+            self.next_encoder_fps = Some(fps);
+            self.apply_capture_target(self.active_display().id);
+            self.next_due = self.next_due.min(now + self.abr.frame_interval());
+        }
+        if self.abr.is_paused() {
+            return;
+        }
+        if previous_fps == 0 {
+            self.next_due = now;
+            if let Some(frame) = self.last_frame.clone() {
+                self.on_captured_frame(frame, true);
+            }
+        } else if self.pending_frame.is_some() {
+            self.flush_pending_frame_at(now);
+        }
+    }
+
+    fn request_keyframe(&mut self) {
+        self.abr.request_keyframe_with_reason(true, IdrReason::ViewerRequest);
+        self.dirty.reset();
+        self.next_due = Instant::now();
+        if let Some(cached) = self.last_frame.clone() {
+            self.on_captured_frame(cached, true);
+        }
+    }
+
     fn active_display(&self) -> DisplayInfo {
         self.displays
             .iter()
@@ -1256,11 +1310,13 @@ impl ViewerPipeline {
         let submitted = self.encoder_worker.try_submit_encode(
             Arc::clone(&frame),
             options,
+            self.next_encoder_fps,
             bitrate_bps,
             jpeg_quality,
             meta,
         );
         if submitted {
+            self.next_encoder_fps = None;
             self.last_frame = Some(frame);
             if !quality_refine {
                 self.next_due = (self.next_due + self.abr.frame_interval()).max(now);
@@ -1304,11 +1360,14 @@ impl ViewerPipeline {
 
     /// Attempts to flush the single-slot cached latest frame (called on `tail_timer` or after `video.ack`).
     fn flush_pending_frame(&mut self) {
+        self.flush_pending_frame_at(Instant::now());
+    }
+
+    fn flush_pending_frame_at(&mut self, now: Instant) {
         let Some(frame) = self.pending_frame.take() else {
             self.tail_timer_deadline = None;
             return;
         };
-        let now = Instant::now();
         if now < self.next_due {
             self.pending_frame = Some(frame);
             self.tail_timer_deadline = Some(self.next_due);
@@ -1349,6 +1408,9 @@ impl ViewerPipeline {
         self.encoder_worker.mark_output_received();
 
         if self.abr.is_paused() {
+            if self.abr.target_fps() == 0 && out.frame.is_some() {
+                self.abr.request_keyframe_with_reason(true, IdrReason::Initial);
+            }
             return true;
         }
 
@@ -1519,6 +1581,9 @@ impl ViewerPipeline {
         self.last_sent_avcc = None;
         self.abr.request_keyframe_with_reason(true, reason);
 
+        if self.abr.app_controls_rate() {
+            self.next_encoder_fps = Some(self.abr.target_fps().max(1));
+        }
         self.apply_capture_target(disp.id);
         if dims_changed && self.codec == VideoCodec::H264 {
             let (reply_tx, reply_rx) = oneshot::channel();
@@ -1529,7 +1594,7 @@ impl ViewerPipeline {
                     codec: self.codec,
                     width: self.target_w,
                     height: self.target_h,
-                    fps: self.abr.target_fps(),
+                    fps: self.abr.target_fps().max(1),
                     bitrate_bps: self.abr.target_bitrate_bps(),
                     reply: Some(reply_tx),
                 })
@@ -1549,7 +1614,7 @@ impl ViewerPipeline {
             display_id,
             width: self.target_w,
             height: self.target_h,
-            fps: self.abr.target_fps(),
+            fps: self.abr.target_fps().max(1),
             local_cursor: self.local_cursor,
             cursor_images: self.cursor_images,
         });
@@ -1712,6 +1777,7 @@ async fn run_viewer_loop(
         abr,
         dirty: FrameDirtyDetector::new(),
         encoder_worker,
+        next_encoder_fps: None,
         last_sent_avcc: None,
         pending_frame: None,
         last_frame: None,
@@ -1810,14 +1876,14 @@ async fn run_viewer_loop(
                                 }
                             }
                         }
-                        HostControlMessage::VideoRequestKeyframe => {
-                            pipeline.abr.request_keyframe_with_reason(true, IdrReason::ViewerRequest);
-                            pipeline.dirty.reset();
-                            pipeline.next_due = Instant::now();
-                            if let Some(cached) = pipeline.last_frame.clone() {
-                                pipeline.on_captured_frame(cached, true);
+                        HostControlMessage::VideoRate { bitrate_bps, fps } => {
+                            match (bitrate_bps, fps) {
+                                (Some(bps), Some(fps)) => pipeline.set_video_rate(Some((bps, fps))),
+                                (None, None) => pipeline.set_video_rate(None),
+                                _ => {}
                             }
                         }
+                        HostControlMessage::VideoRequestKeyframe => pipeline.request_keyframe(),
                         HostControlMessage::SessionSetMode { .. }
                         | HostControlMessage::SessionSetModifierMap { .. }
                         | HostControlMessage::VideoAck { .. }
@@ -1947,6 +2013,9 @@ async fn run_viewer_loop(
     let _ = input_tx.try_send(InputTaskCommand::Stop);
     let _ = pipeline.encoder_worker.tx.try_send(EncoderWorkerCmd::Stop);
 }
+
+#[cfg(test)]
+mod rate_tests;
 
 #[cfg(test)]
 mod tests {

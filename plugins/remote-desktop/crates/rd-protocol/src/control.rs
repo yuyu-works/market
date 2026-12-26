@@ -273,6 +273,13 @@ pub enum HostControlMessage {
     SessionSetLocalCursor { local_cursor: bool },
     #[serde(rename = "video.pause", rename_all = "camelCase")]
     VideoPause { paused: bool },
+    #[serde(rename = "video.rate", rename_all = "camelCase")]
+    VideoRate {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bitrate_bps: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fps: Option<u32>,
+    },
     #[serde(rename = "video.requestKeyframe")]
     VideoRequestKeyframe,
     #[serde(rename = "video.ack", rename_all = "camelCase")]
