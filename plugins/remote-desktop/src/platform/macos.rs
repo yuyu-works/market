@@ -838,6 +838,8 @@ fn button_index(button: MouseButton) -> u8 {
         MouseButton::Left => 0,
         MouseButton::Right => 1,
         MouseButton::Middle => 2,
+        MouseButton::Back => 3,
+        MouseButton::Forward => 4,
     }
 }
 

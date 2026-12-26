@@ -1718,6 +1718,22 @@ public func kettu_rd_macos_cursor_state(
     }
 }
 
+private func pointerMove(to pt: CGPoint, draggingButton: Int32) -> CGEvent? {
+    let (eventType, mouseBtn): (CGEventType, CGMouseButton) = {
+        switch draggingButton {
+        case 0: return (.leftMouseDragged, .left)
+        case 1: return (.rightMouseDragged, .right)
+        case 2...4: return (.otherMouseDragged, .center)
+        default: return (.mouseMoved, .left)
+        }
+    }()
+    let ev = CGEvent(mouseEventSource: nil, mouseType: eventType, mouseCursorPosition: pt, mouseButton: mouseBtn)
+    if draggingButton == 3 || draggingButton == 4 {
+        ev?.setIntegerValueField(.mouseEventButtonNumber, value: Int64(draggingButton))
+    }
+    return ev
+}
+
 @_cdecl("kettu_rd_macos_mouse_move")
 public func kettu_rd_macos_mouse_move(
     _ displayId: UInt32,
@@ -1727,17 +1743,7 @@ public func kettu_rd_macos_mouse_move(
 ) -> Bool {
     guard AXIsProcessTrusted() else { return false }
     let pt = displayPoint(displayId: displayId, normX: normX, normY: normY)
-    let (eventType, mouseBtn): (CGEventType, CGMouseButton) = {
-        switch draggingButton {
-        case 0: return (.leftMouseDragged, .left)
-        case 1: return (.rightMouseDragged, .right)
-        case 2: return (.otherMouseDragged, .center)
-        default: return (.mouseMoved, .left)
-        }
-    }()
-    guard let ev = CGEvent(mouseEventSource: nil, mouseType: eventType, mouseCursorPosition: pt, mouseButton: mouseBtn) else {
-        return false
-    }
+    guard let ev = pointerMove(to: pt, draggingButton: draggingButton) else { return false }
     ev.post(tap: .cghidEventTap)
     return true
 }
@@ -1758,17 +1764,7 @@ public func kettu_rd_macos_mouse_move_rel(
     let nextY = min(max(cur.y + dy, bounds.minY), bounds.maxY - 1.0)
     let pt = CGPoint(x: nextX, y: nextY)
 
-    let (eventType, mouseBtn): (CGEventType, CGMouseButton) = {
-        switch draggingButton {
-        case 0: return (.leftMouseDragged, .left)
-        case 1: return (.rightMouseDragged, .right)
-        case 2: return (.otherMouseDragged, .center)
-        default: return (.mouseMoved, .left)
-        }
-    }()
-    guard let ev = CGEvent(mouseEventSource: nil, mouseType: eventType, mouseCursorPosition: pt, mouseButton: mouseBtn) else {
-        return false
-    }
+    guard let ev = pointerMove(to: pt, draggingButton: draggingButton) else { return false }
     ev.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx.rounded()))
     ev.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy.rounded()))
     ev.post(tap: .cghidEventTap)
@@ -1787,7 +1783,7 @@ private func postInput(_ ev: CGEvent, modifierFlags: UInt64) {
     ev.post(tap: .cghidEventTap)
 }
 
-/// `button`: 0=left, 1=right, 2=middle.
+/// `button`: 0=left, 1=right, 2=middle, 3=back, 4=forward.
 /// `action`: 0=down, 1=up, 2=click, 3=doubleClick.
 /// `clickState`: which click in a row it is, from 1. A doubleClick is always the first and the second.
 @_cdecl("kettu_rd_macos_mouse_button")
@@ -1807,7 +1803,7 @@ public func kettu_rd_macos_mouse_button(
     let (downType, upType, cgBtn): (CGEventType, CGEventType, CGMouseButton) = {
         switch button {
         case 1: return (.rightMouseDown, .rightMouseUp, .right)
-        case 2: return (.otherMouseDown, .otherMouseUp, .center)
+        case 2...4: return (.otherMouseDown, .otherMouseUp, .center)
         default: return (.leftMouseDown, .leftMouseUp, .left)
         }
     }()
@@ -1815,6 +1811,9 @@ public func kettu_rd_macos_mouse_button(
     func post(_ type: CGEventType, clickState: Int64) -> Bool {
         guard let ev = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: pt, mouseButton: cgBtn) else {
             return false
+        }
+        if button == 3 || button == 4 {
+            ev.setIntegerValueField(.mouseEventButtonNumber, value: Int64(button))
         }
         if clickState > 0 {
             ev.setIntegerValueField(.mouseEventClickState, value: clickState)

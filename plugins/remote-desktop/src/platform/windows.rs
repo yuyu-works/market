@@ -108,13 +108,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MAPVK_VK_TO_VSC, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN,
     MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL,
-    MOUSEINPUT, VIRTUAL_KEY,
+    MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorInfo, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId,
     LoadCursorW, CURSORINFO, CURSOR_SHOWING, HCURSOR, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_IBEAM,
     IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, SM_CXDOUBLECLK, SM_CXVIRTUALSCREEN, SM_CYDOUBLECLK, SM_CYVIRTUALSCREEN,
-    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WHEEL_DELTA,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WHEEL_DELTA, XBUTTON1, XBUTTON2,
 };
 
 /// How often a viewer hears that the desktop still cannot be captured.
@@ -1677,6 +1677,17 @@ fn mouse_input(
     }
 }
 
+fn mouse_button_inputs(button: MouseButton) -> (INPUT, INPUT) {
+    let (down, up, data) = match button {
+        MouseButton::Left => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, 0),
+        MouseButton::Right => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, 0),
+        MouseButton::Middle => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, 0),
+        MouseButton::Back => (MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, u32::from(XBUTTON1)),
+        MouseButton::Forward => (MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, u32::from(XBUTTON2)),
+    };
+    (mouse_input(0, 0, data, down), mouse_input(0, 0, data, up))
+}
+
 fn key_input(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     INPUT {
         r#type: INPUT_KEYBOARD,
@@ -1770,12 +1781,8 @@ impl WindowsBackend {
             batch.push(win_key_event_to_input(ev));
         }
         for button in plan.mouse_ups {
-            let up_flag = match button {
-                MouseButton::Left => MOUSEEVENTF_LEFTUP,
-                MouseButton::Right => MOUSEEVENTF_RIGHTUP,
-                MouseButton::Middle => MOUSEEVENTF_MIDDLEUP,
-            };
-            batch.push(mouse_input(0, 0, 0, up_flag));
+            let (_, up) = mouse_button_inputs(button);
+            batch.push(up);
         }
         send_inputs(&batch);
     }
@@ -2069,11 +2076,7 @@ impl PlatformBackend for WindowsBackend {
                     let _ = unsafe { GetCursorPos(&mut pt) };
                     (pt.x, pt.y)
                 };
-                let (down_flag, up_flag) = match button {
-                    MouseButton::Left => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
-                    MouseButton::Right => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
-                    MouseButton::Middle => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
-                };
+                let (down, up) = mouse_button_inputs(*button);
                 let mut last_clicks = self.clicks.lock().unwrap_or_else(|e| e.into_inner());
                 match action {
                     MouseButtonAction::Down | MouseButtonAction::Click => {
@@ -2092,25 +2095,21 @@ impl PlatformBackend for WindowsBackend {
                             batch.push(move_to(px, point.1));
                         }
                         if plan.click_before {
-                            batch.push(mouse_input(0, 0, 0, down_flag));
-                            batch.push(mouse_input(0, 0, 0, up_flag));
+                            batch.extend([down, up]);
                         }
-                        batch.push(mouse_input(0, 0, 0, down_flag));
+                        batch.push(down);
                         if *action == MouseButtonAction::Click {
-                            batch.push(mouse_input(0, 0, 0, up_flag));
+                            batch.push(up);
                             // Taps in a row would walk the pointer away otherwise.
                             if plan.x.is_some() {
                                 batch.push(move_to(point.0, point.1));
                             }
                         }
                     }
-                    MouseButtonAction::Up => batch.push(mouse_input(0, 0, 0, up_flag)),
+                    MouseButtonAction::Up => batch.push(up),
                     MouseButtonAction::DoubleClick => {
                         last_clicks.double_click(*button, point, Instant::now());
-                        batch.push(mouse_input(0, 0, 0, down_flag));
-                        batch.push(mouse_input(0, 0, 0, up_flag));
-                        batch.push(mouse_input(0, 0, 0, down_flag));
-                        batch.push(mouse_input(0, 0, 0, up_flag));
+                        batch.extend([down, up, down, up]);
                     }
                 }
                 for ev in key_plan.post_keys {
