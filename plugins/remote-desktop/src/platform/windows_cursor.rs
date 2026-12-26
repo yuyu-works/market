@@ -15,13 +15,13 @@ pub(super) fn hotspot_position(
 
 /// Recover straight BGRA from the same cursor drawn over black and white.
 /// XOR cannot be represented by a transparent PNG. Give it a contrasting outline.
-fn composite(width: usize, dark: &[[u8; 4]], light: &[[u8; 4]], mono: bool) -> Vec<[u8; 4]> {
+fn composite(width: usize, dark: &[[u8; 4]], light: &[[u8; 4]]) -> Vec<[u8; 4]> {
     let mut pixels = vec![[0; 4]; dark.len()];
     let mut outline = Vec::new();
     for (i, (black, white)) in dark.iter().zip(light).enumerate() {
         let inverted = (0..3).any(|c| black[c] > white[c]);
         let alpha = 255 - white[0].saturating_sub(black[0]);
-        if inverted || (mono && alpha > 0) {
+        if inverted {
             pixels[i] = [0, 0, 0, 255];
             outline.push(i);
         } else if alpha > 0 {
@@ -122,7 +122,7 @@ pub mod native {
         let scale = if dpi > 96 { 2 } else { 1 };
         for factor in (1..=scale).rev() {
             let (pw, ph) = (w * factor, h * factor);
-            if let Some(png) = draw(cursor, pw, ph, mono).and_then(|p| encode(pw, ph, &p)) {
+            if let Some(png) = draw(cursor, pw, ph).and_then(|p| encode(pw, ph, &p)) {
                 if let Some(image) = CursorImage::from_png(w as u8, h as u8, x, y, &png) {
                     return Some(image);
                 }
@@ -131,7 +131,7 @@ pub mod native {
         None
     }
 
-    fn draw(cursor: HCURSOR, width: u32, height: u32, mono: bool) -> Option<Vec<[u8; 4]>> {
+    fn draw(cursor: HCURSOR, width: u32, height: u32) -> Option<Vec<[u8; 4]>> {
         let (w, h) = (width as i32, height as i32);
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
@@ -170,7 +170,7 @@ pub mod native {
                     return None;
                 }
                 let (dark, light) = std::slice::from_raw_parts(data, count * 2).split_at(count);
-                Some(composite(width as usize, dark, light, mono))
+                Some(composite(width as usize, dark, light))
             })();
             let _ = SelectObject(dc, old);
             let _ = DeleteObject(dib);
@@ -236,23 +236,36 @@ mod tests {
     }
 
     #[test]
-    fn monochrome_and_xor_cursors_keep_transparency_and_a_white_edge() {
-        for (mono, black, white) in [
-            (true, BLACK, BLACK),
-            (true, WHITE, WHITE),
-            (true, WHITE, BLACK),
-            (false, WHITE, BLACK),
-        ] {
-            let mut dark = [BLACK; 25];
-            let mut light = [WHITE; 25];
-            dark[12] = black;
-            light[12] = white;
-            let pixels = composite(5, &dark, &light, mono);
-            assert_eq!(pixels[12], BLACK);
-            assert_eq!(pixels[11], WHITE);
-            assert_eq!(pixels[7], WHITE);
-            assert_eq!(pixels[0], [0; 4]);
+    fn monochrome_black_and_white_keep_their_color_without_an_outline() {
+        for color in [WHITE, BLACK] {
+            let mut dark = [BLACK; 9];
+            let mut light = [WHITE; 9];
+            dark[4] = color;
+            light[4] = color;
+            let mut expected = [[0; 4]; 9];
+            expected[4] = color;
+            assert_eq!(composite(3, &dark, &light), expected);
         }
+    }
+
+    #[test]
+    fn inverted_pixels_get_a_white_outline_only_on_transparent_neighbors() {
+        let mut dark = [BLACK; 25];
+        let mut light = [WHITE; 25];
+        dark[12] = WHITE;
+        light[12] = BLACK;
+        let mut expected = [[0; 4]; 25];
+        for i in [6, 7, 8, 11, 13, 16, 17, 18] {
+            expected[i] = WHITE;
+        }
+        expected[12] = BLACK;
+        assert_eq!(composite(5, &dark, &light), expected);
+
+        // A black border and white center next to an inverted pixel.
+        light[11] = BLACK;
+        dark[13] = WHITE;
+        expected[11] = BLACK;
+        assert_eq!(composite(5, &dark, &light), expected);
     }
 
     #[test]
@@ -261,7 +274,6 @@ mod tests {
             2,
             &[[0, 0, 128, 255], BLACK],
             &[[127, 127, 255, 255], WHITE],
-            false,
         );
         assert_eq!(rgba, [[0, 0, 255, 128], [0; 4]]);
     }
