@@ -1687,7 +1687,19 @@ public func kettu_rd_macos_cursor_state(
     outX?.pointee = nx
     outY?.pointee = ny
     return runOnMainIfActive {
-        autoreleasepool {
+        // Check after dispatch so a concurrent stop cannot run the matcher inline.
+        if !Thread.isMainThread {
+            let state = MainRunLoopState.shared
+            state.lock.lock()
+            let stopped = state.stopped
+            state.lock.unlock()
+            if stopped {
+                outVisible?.pointee = true
+                outShape?.pointee = 0
+                return previous
+            }
+        }
+        return autoreleasepool {
             let matcher = CursorMatcher.shared
             let reading = matcher.systemReading(at: point, now: ProcessInfo.processInfo.systemUptime,
                                                 cursor: NSCursor.currentSystem)

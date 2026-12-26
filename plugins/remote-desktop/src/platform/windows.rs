@@ -850,6 +850,7 @@ fn query_cursor_shape(
     struct CachedCursor {
         handle: HCURSOR,
         dpi: u32,
+        refresh: super::windows_cursor::ShapeRefresh,
         shape: CursorShape,
         image: Option<Arc<CursorImage>>,
     }
@@ -865,8 +866,10 @@ fn query_cursor_shape(
             0
         };
         if let Some(cached) = last {
-            // A DXGI shape update can invalidate even a reused handle.
-            if pointer_shape.is_none() && cached.handle == info.hCursor && cached.dpi == dpi {
+            if cached.handle == info.hCursor
+                && cached.dpi == dpi
+                && !cached.refresh.due(pointer_shape.is_some(), Instant::now())
+            {
                 return (visible, cached.shape, cached.image.clone());
             }
         }
@@ -890,6 +893,7 @@ fn query_cursor_shape(
         *last = Some(CachedCursor {
             handle: info.hCursor,
             dpi,
+            refresh: super::windows_cursor::ShapeRefresh::new(Instant::now()),
             shape,
             image: image.clone(),
         });
