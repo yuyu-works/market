@@ -1541,7 +1541,7 @@ final class CursorMatcher: NSObject {
     }
 
     func read(_ cursor: NSCursor?) -> (visible: Bool, standard: UInt8?) {
-        guard let cursor else { return (false, 0) }
+        guard let cursor else { return (true, 0) }
         if standards.isEmpty { rebuild() }
         return (true, CursorPixels(cursor).flatMap { standards[$0] })
     }

@@ -44,6 +44,8 @@ struct CursorTests {
             check(matcher.read(NSCursor(image: original.image, hotSpot: offset)).standard == nil,
                   "different hotspot matched shape \(shape)")
         }
+        let missing = matcher.read(nil)
+        check(missing.visible && missing.standard == 0, "missing system cursor must be a visible arrow")
         print("\(cases.count) system cursors, \(failures) failures")
         if failures > 0 { exit(1) }
     }
