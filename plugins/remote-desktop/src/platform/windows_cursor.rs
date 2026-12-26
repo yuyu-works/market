@@ -1,6 +1,20 @@
-//! Recover straight BGRA from the same cursor drawn over black and white.
-//! XOR cannot be represented by a transparent PNG. Give it a contrasting outline.
+//! Windows cursor positioning and image capture.
 
+/// Normalize a desktop hotspot. Windows display bounds exclude the right and bottom edges.
+pub(super) fn hotspot_position(
+    (x, y): (i32, i32),
+    (left, top, right, bottom): (i32, i32, i32, i32),
+) -> (f64, f64, bool) {
+    let inside = (left..right).contains(&x) && (top..bottom).contains(&y);
+    let normalize = |pos: i32, start: i32, end: i32| {
+        let size = (f64::from(end) - f64::from(start)).max(1.0);
+        ((f64::from(pos) - f64::from(start)) / size).clamp(0.0, 1.0)
+    };
+    (normalize(x, left, right), normalize(y, top, bottom), inside)
+}
+
+/// Recover straight BGRA from the same cursor drawn over black and white.
+/// XOR cannot be represented by a transparent PNG. Give it a contrasting outline.
 fn composite(width: usize, dark: &[[u8; 4]], light: &[[u8; 4]], mono: bool) -> Vec<[u8; 4]> {
     let mut pixels = vec![[0; 4]; dark.len()];
     let mut outline = Vec::new();
@@ -207,6 +221,19 @@ mod tests {
 
     const BLACK: [u8; 4] = [0, 0, 0, 255];
     const WHITE: [u8; 4] = [255; 4];
+
+    #[test]
+    fn hotspot_position_on_offset_display() {
+        let rect = (-1600, 100, -600, 900);
+        let at = |x, y| hotspot_position((x, y), rect);
+        assert_eq!(at(-1350, 500), (0.25, 0.5, true));
+        assert_eq!(at(-1600, 100), (0.0, 0.0, true));
+        assert_eq!(at(-601, 899), (0.999, 0.99875, true));
+        assert_eq!(at(-600, 500), (1.0, 0.5, false));
+        assert_eq!(at(-1100, 900), (0.5, 1.0, false));
+        assert_eq!(at(30, 500), (1.0, 0.5, false));
+        assert_eq!(at(-1601, 99), (0.0, 0.0, false));
+    }
 
     #[test]
     fn monochrome_and_xor_cursors_keep_transparency_and_a_white_edge() {

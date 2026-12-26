@@ -839,7 +839,7 @@ fn query_cursor_shape(
         ..Default::default()
     };
     if unsafe { GetCursorInfo(&mut info) }.is_err() {
-        return (true, fallback_cursor_shape(pointer_shape), None);
+        return (false, fallback_cursor_shape(pointer_shape), None);
     }
     let visible = (info.flags.0 & CURSOR_SHOWING.0) != 0;
     struct CachedCursor {
@@ -889,6 +889,29 @@ fn query_cursor_shape(
             image: image.clone(),
         });
         (visible, shape, image)
+    })
+}
+
+// DXGI reports the image origin and can deliver a shape without a position.
+// Sample the desktop hotspot for both frame updates and polling.
+fn query_cursor_state(
+    rect: RECT,
+    pointer_shape: Option<&DXGI_OUTDUPL_POINTER_SHAPE_INFO>,
+    images: bool,
+) -> Option<CursorState> {
+    let mut pt = POINT::default();
+    unsafe { GetCursorPos(&mut pt) }.ok()?;
+    let (x, y, inside) = super::windows_cursor::hotspot_position(
+        (pt.x, pt.y),
+        (rect.left, rect.top, rect.right, rect.bottom),
+    );
+    let (showing, shape, image) = query_cursor_shape(pointer_shape, images && inside);
+    Some(CursorState {
+        x,
+        y,
+        visible: showing && inside,
+        shape,
+        image,
     })
 }
 
@@ -1285,15 +1308,7 @@ impl DxgiDupSession {
             }
         }
 
-        let (sys_visible, shape, image) =
-            query_cursor_shape(shape_info_opt.as_ref(), self.cursor_images);
-
-        let disp_w = (self.display_rect.right - self.display_rect.left).max(1) as f64;
-        let disp_h = (self.display_rect.bottom - self.display_rect.top).max(1) as f64;
-        let visible = frame_info.PointerPosition.Visible.as_bool() && sys_visible;
-        let nx = (frame_info.PointerPosition.Position.x as f64 / disp_w).clamp(0.0, 1.0);
-        let ny = (frame_info.PointerPosition.Position.y as f64 / disp_h).clamp(0.0, 1.0);
-        Some(CursorState { x: nx, y: ny, visible, shape, image })
+        query_cursor_state(self.display_rect, shape_info_opt.as_ref(), self.cursor_images)
     }
 
     fn capture_once(
@@ -1890,15 +1905,10 @@ impl PlatformBackend for WindowsBackend {
                             break;
                         }
                         if let Some(ref session) = dup {
-                            let mut pt = POINT::default();
-                            if unsafe { GetCursorPos(&mut pt) }.is_ok() {
-                                let rect = session.display_rect;
-                                let w = (rect.right - rect.left).max(1) as f64;
-                                let h = (rect.bottom - rect.top).max(1) as f64;
-                                let nx = ((pt.x - rect.left) as f64 / w).clamp(0.0, 1.0);
-                                let ny = ((pt.y - rect.top) as f64 / h).clamp(0.0, 1.0);
-                                let (visible, shape, image) = query_cursor_shape(None, cursor_images);
-                                emit_cursor_if_changed(CursorState { x: nx, y: ny, visible, shape, image });
+                            if let Some(cursor) =
+                                query_cursor_state(session.display_rect, None, cursor_images)
+                            {
+                                emit_cursor_if_changed(cursor);
                             }
                         }
                         let rem = next_due.saturating_duration_since(now);
@@ -1941,17 +1951,8 @@ impl PlatformBackend for WindowsBackend {
     }
 
     fn cursor_state(&self, display_id: u32) -> Option<(f64, f64, bool, CursorShape)> {
-        let mut pt = POINT::default();
-        if unsafe { GetCursorPos(&mut pt) }.is_err() {
-            return None;
-        }
-        let rect = display_rect_for(display_id);
-        let w = (rect.right - rect.left).max(1) as f64;
-        let h = (rect.bottom - rect.top).max(1) as f64;
-        let nx = ((pt.x - rect.left) as f64 / w).clamp(0.0, 1.0);
-        let ny = ((pt.y - rect.top) as f64 / h).clamp(0.0, 1.0);
-        let (visible, shape, _) = query_cursor_shape(None, false);
-        Some((nx, ny, visible, shape))
+        let cursor = query_cursor_state(display_rect_for(display_id), None, false)?;
+        Some((cursor.x, cursor.y, cursor.visible, cursor.shape))
     }
 
     fn foreground_access(&self) -> ForegroundAccess {
