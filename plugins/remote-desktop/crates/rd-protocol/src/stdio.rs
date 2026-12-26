@@ -29,6 +29,9 @@ pub const PLUGIN_CAPABILITIES: &[&str] = &[
     "video.rate",
     // Accepts back and forward on mouseButton events.
     "input.sideButtons",
+    // Only macOS can deliver native magnification gestures.
+    #[cfg(target_os = "macos")]
+    "input.zoom",
 ];
 
 /// Version compiled from workspace `Cargo.toml`, as `rd.ready` reports it: without the build number.

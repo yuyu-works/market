@@ -174,6 +174,7 @@ extern "C" {
         norm_x: f64,
         norm_y: f64,
     ) -> bool;
+    fn kettu_rd_macos_zoom(phase: i64, amount: f64) -> bool;
     fn kettu_rd_macos_key(keycode: u16, is_down: bool, modifier_flags: u64) -> bool;
     fn kettu_rd_macos_text(utf16_ptr: *const u16, utf16_len: usize, modifier_flags: u64) -> bool;
 }
@@ -843,6 +844,10 @@ fn button_index(button: MouseButton) -> u8 {
     }
 }
 
+fn post_zoom(phase: i64, amount: f64) -> bool {
+    unsafe { kettu_rd_macos_zoom(phase, amount) }
+}
+
 fn post_keys(events: &[MacKeyEvent]) {
     for event in events {
         unsafe { kettu_rd_macos_key(event.keycode, !event.is_up, event.flags) };
@@ -1049,7 +1054,7 @@ impl PlatformBackend for MacOsBackend {
     }
 
     fn release_all_inputs(&self) {
-        let (keys, buttons) = self.input().release_all();
+        let (keys, buttons) = self.input().release_all(post_zoom);
         post_keys(&keys);
         for button in buttons {
             // Up, where the pointer is.
@@ -1133,6 +1138,13 @@ impl PlatformBackend for MacOsBackend {
                     )
                 };
                 post_keys(&plan.keys.after);
+                InputResult::Ok(None)
+            }
+            RemoteDesktopInputEvent::Zoom { phase, amount, x, y } => {
+                if let (Some(x), Some(y)) = (x, y) {
+                    unsafe { kettu_rd_macos_mouse_move(display_id, *x, *y, self.dragging_button()) };
+                }
+                self.input().zoom(*phase, *amount, post_zoom);
                 InputResult::Ok(None)
             }
             RemoteDesktopInputEvent::Wheel {

@@ -1839,6 +1839,23 @@ public func kettu_rd_macos_mouse_button(
     }
 }
 
+/// Core Graphics gesture type and fields for an AppKit magnify event.
+@_cdecl("kettu_rd_macos_zoom")
+public func kettu_rd_macos_zoom(_ phase: Int64, _ amount: Double) -> Bool {
+    guard AXIsProcessTrusted(),
+          let ev = CGEvent(source: nil),
+          let gesture = CGEventType(rawValue: 29),
+          let subtype = CGEventField(rawValue: 110),
+          let gesturePhase = CGEventField(rawValue: 132),
+          let magnification = CGEventField(rawValue: 113) else { return false }
+    ev.type = gesture
+    ev.setIntegerValueField(subtype, value: 8)
+    ev.setIntegerValueField(gesturePhase, value: phase)
+    ev.setDoubleValueField(magnification, value: amount)
+    ev.post(tap: .cghidEventTap)
+    return true
+}
+
 @_cdecl("kettu_rd_macos_wheel")
 public func kettu_rd_macos_wheel(
     _ displayId: UInt32,

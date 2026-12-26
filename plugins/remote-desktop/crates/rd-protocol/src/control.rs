@@ -112,6 +112,14 @@ pub enum MouseButtonAction {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum ZoomPhase {
+    Begin,
+    Change,
+    End,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum KeyAction {
     Down,
     Up,
@@ -130,7 +138,7 @@ fn deserialize_clicks<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Opti
         .map(|clicks| clicks as u8))
 }
 
-/// All 6 remote desktop input event variants.
+/// Remote desktop input events.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum RemoteDesktopInputEvent {
@@ -160,6 +168,15 @@ pub enum RemoteDesktopInputEvent {
     Wheel {
         delta_x: f64,
         delta_y: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        y: Option<f64>,
+    },
+    Zoom {
+        /// Fractional change since the previous event. Zero at begin and end.
+        amount: f64,
+        phase: ZoomPhase,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         x: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

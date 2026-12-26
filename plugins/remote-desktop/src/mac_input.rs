@@ -12,7 +12,7 @@ use crate::keymap::{
     macos_key_flags, macos_modifier_family, w3c_code_to_macos_keycode, MAC_COMMAND_LEFT,
     MAC_COMMAND_RIGHT, MAC_CONTROL_LEFT, MAC_OPTION_LEFT, MAC_SHIFT_LEFT,
 };
-use rd_protocol::{KeyAction, ModifierKey, MouseButton, MouseButtonAction};
+use rd_protocol::{KeyAction, ModifierKey, MouseButton, MouseButtonAction, ZoomPhase};
 
 /// The keys of macOS, by `CGKeyCode`.
 #[derive(Debug)]
@@ -100,6 +100,7 @@ pub struct MacInput {
     modifiers: Vec<u16>,
     /// Which click in a row the buttons that are down were pressed as.
     pressed_as: Vec<(MouseButton, u8)>,
+    zoom_active: bool,
 }
 
 impl MacInput {
@@ -179,8 +180,37 @@ impl MacInput {
         self.tracker.held_mouse_button()
     }
 
-    /// The key events that let go of every key, and the mouse buttons to let go of.
-    pub fn release_all(&mut self) -> (Vec<MacKeyEvent>, Vec<MouseButton>) {
+    /// A change can be the first event after control resumes. Start the gesture at
+    /// the same point before applying that delta, and end only a gesture we started.
+    pub fn zoom(
+        &mut self,
+        phase: ZoomPhase,
+        amount: f64,
+        mut post: impl FnMut(i64, f64) -> bool,
+    ) {
+        const BEGAN: i64 = 1;
+        const CHANGED: i64 = 2;
+        const ENDED: i64 = 4;
+        if phase == ZoomPhase::End {
+            if std::mem::take(&mut self.zoom_active) {
+                post(ENDED, 0.0);
+            }
+            return;
+        }
+        if !self.zoom_active {
+            self.zoom_active = post(BEGAN, 0.0);
+        }
+        if self.zoom_active && phase == ZoomPhase::Change {
+            post(CHANGED, amount);
+        }
+    }
+
+    /// End any open gesture and return every key and button to release.
+    pub fn release_all(
+        &mut self,
+        post_zoom: impl FnMut(i64, f64) -> bool,
+    ) -> (Vec<MacKeyEvent>, Vec<MouseButton>) {
+        self.zoom(ZoomPhase::End, 0.0, post_zoom);
         let plan = self.tracker.release_all();
         self.pressed_as.clear();
         (self.with_flags(plan.key_ups), plan.mouse_ups)
@@ -435,7 +465,7 @@ mod tests {
         mac.plan(&click(&mut input, MouseButtonAction::Down, &[Meta]));
         assert_eq!(input.held_button(), Some(MouseButton::Left));
 
-        let (keys, buttons) = input.release_all();
+        let (keys, buttons) = input.release_all(|_, _| panic!("unexpected zoom"));
         mac.keys(&keys);
         let released: Vec<u16> = keys
             .iter()
@@ -447,7 +477,10 @@ mod tests {
         assert_eq!(mac.held, 0);
 
         assert_eq!(input.held_button(), None);
-        assert_eq!(input.release_all(), (Vec::new(), Vec::new()));
+        assert_eq!(
+            input.release_all(|_, _| panic!("unexpected zoom")),
+            (Vec::new(), Vec::new())
+        );
     }
 
     #[test]

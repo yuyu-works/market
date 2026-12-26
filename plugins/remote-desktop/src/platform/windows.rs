@@ -1997,9 +1997,10 @@ impl PlatformBackend for WindowsBackend {
         // Never block pure key-up or mouse-button-up releases on UIPI: if an elevated window
         // took focus while a modifier or button was held, we must still clear tracker state
         // and send the release events so keys never stick pressed.
-        let is_release_event = matches!(
+        // Unsupported zoom events must not trigger a restriction notice either.
+        let bypass_uipi = matches!(
             event,
-            RemoteDesktopInputEvent::Key {
+            RemoteDesktopInputEvent::Zoom { .. } | RemoteDesktopInputEvent::Key {
                 action: KeyAction::Up,
                 ..
             } | RemoteDesktopInputEvent::MouseButton {
@@ -2007,7 +2008,7 @@ impl PlatformBackend for WindowsBackend {
                 ..
             }
         );
-        if !is_release_event && foreground_access(self.self_elevated) == ForegroundAccess::Blocked {
+        if !bypass_uipi && foreground_access(self.self_elevated) == ForegroundAccess::Blocked {
             return InputResult::UipiBlocked(
                 "An elevated administrator window is in the foreground and blocks user-level input injection (UIPI).".into(),
             );
@@ -2018,6 +2019,7 @@ impl PlatformBackend for WindowsBackend {
         let h = (rect.bottom - rect.top).max(1) as f64;
 
         match event {
+            RemoteDesktopInputEvent::Zoom { .. } => InputResult::Ok(None),
             RemoteDesktopInputEvent::MouseMove { x, y } => {
                 let px = rect.left + (x.clamp(0.0, 1.0) * (w - 1.0)).round() as i32;
                 let py = rect.top + (y.clamp(0.0, 1.0) * (h - 1.0)).round() as i32;
