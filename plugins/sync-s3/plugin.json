@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sync-s3",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Keep Yuyu Code Cloud Sync in AWS S3, Cloudflare R2, MinIO, Aliyun OSS, Tencent COS, or any S3-compatible bucket. The content of every item is encrypted on your computer before it is uploaded. The manifest that lists the items is not encrypted: it shows their names, such as project folder names and plugin IDs, with sizes and times.",
   "author": {
     "name": "Kettu"
