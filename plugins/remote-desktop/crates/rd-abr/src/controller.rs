@@ -251,6 +251,10 @@ impl AbrController {
     }
 
     pub fn set_video_rate(&mut self, rate: Option<(u32, u32)>, _now: Instant) {
+        if self.app_rate.is_none() && rate.is_some() {
+            self.in_flight.clear();
+            self.in_flight_bytes = 0;
+        }
         self.app_rate = rate;
     }
 
@@ -448,13 +452,15 @@ impl AbrController {
         emitted_config: bool,
         now: Instant,
     ) {
-        let tracked_bytes = wire_bytes.max(1);
-        self.in_flight.push_back(InFlightEntry {
-            seq,
-            sent_at: now,
-            bytes: tracked_bytes,
-        });
-        self.in_flight_bytes = self.in_flight_bytes.saturating_add(tracked_bytes);
+        if !self.app_controls_rate() {
+            let tracked_bytes = wire_bytes.max(1);
+            self.in_flight.push_back(InFlightEntry {
+                seq,
+                sent_at: now,
+                bytes: tracked_bytes,
+            });
+            self.in_flight_bytes = self.in_flight_bytes.saturating_add(tracked_bytes);
+        }
         self.sent_frames += 1;
         if was_keyframe {
             if let Some(reason) = self.pending_idr_reason.take() {
@@ -500,6 +506,9 @@ impl AbrController {
     /// Processes a `video.ack { seq, decodeMs?, recvAtUs?, bytes? }` message from the viewer.
     /// Returns `true` if `decode_ms` pressure changed `recommended_max_height()`.
     pub fn on_ack_sample(&mut self, ack: AckSample, now: Instant) -> bool {
+        if self.app_controls_rate() {
+            return self.observe_decode_time(ack.decode_ms, now);
+        }
         if ack.seq <= self.last_acked_seq {
             return false;
         }
@@ -552,22 +561,9 @@ impl AbrController {
             );
         }
 
-        // 1. Decoupled decode pressure: ONLY adjusts resolution cap, NEVER collapses bitrate.
-        let resolution_changed = if let Some(dms) = ack
-            .decode_ms
-            .filter(|v| v.is_finite() && *v >= 0.0)
-        {
-            self.ewma_decode_ms = if self.ewma_decode_ms == 0.0 {
-                dms
-            } else {
-                0.8 * self.ewma_decode_ms + 0.2 * dms
-            };
-            self.update_decode_resolution_cap(now)
-        } else {
-            false
-        };
+        let resolution_changed = self.observe_decode_time(ack.decode_ms, now);
 
-        // 2. Network congestion / BWE adaptation driven strictly by queueing delay + delivery rate.
+        // Network congestion / BWE adaptation driven strictly by queueing delay + delivery rate.
         let delay_trend_ms = self.queue_delay_trend_ms();
         let congested = sample_queue_delay_ms > QUEUE_DELAY_CONGESTION_MS
             || self.queue_delay_ms > QUEUE_DELAY_CONGESTION_MS
@@ -598,6 +594,19 @@ impl AbrController {
         }
 
         resolution_changed
+    }
+
+    fn observe_decode_time(&mut self, decode_ms: Option<f64>, now: Instant) -> bool {
+        if let Some(dms) = decode_ms.filter(|v| v.is_finite() && *v >= 0.0) {
+            self.ewma_decode_ms = if self.ewma_decode_ms == 0.0 {
+                dms
+            } else {
+                0.8 * self.ewma_decode_ms + 0.2 * dms
+            };
+            self.update_decode_resolution_cap(now)
+        } else {
+            false
+        }
     }
 
     fn record_rtt_sample(&mut self, rtt_ms: f64, now: Instant) {

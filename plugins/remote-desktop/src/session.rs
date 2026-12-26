@@ -1907,7 +1907,7 @@ async fn run_viewer_loop(
                 if res_changed {
                     pipeline.reconfigure_target(IdrReason::Reconfigure).await;
                 }
-                if pipeline.pending_frame.is_some() {
+                if !pipeline.abr.app_controls_rate() && pipeline.pending_frame.is_some() {
                     pipeline.flush_pending_frame();
                 }
             }

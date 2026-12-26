@@ -106,3 +106,38 @@ async fn app_limits_survive_preset_display_and_pause_changes() {
     p.set_video_rate(Some((1_000_000, 30)));
     assert!(p.abr.is_paused());
 }
+
+#[test]
+fn app_rate_uses_only_decode_feedback_and_needs_no_acks() {
+    let mut abr = AbrController::new(QualityPreset::Auto);
+    let t = Instant::now();
+    abr.on_media_frame_sent(1, 100_000, true, true, t);
+    abr.set_video_rate(Some((3_000_000, 30)), t);
+    for seq in 2..102 {
+        let now = t + Duration::from_millis(40 * seq as u64);
+        assert!(matches!(
+            abr.on_dirty_frame(now),
+            FrameDecision::Encode { .. }
+        ));
+        abr.on_media_frame_sent(seq, 12_000, false, false, now);
+        assert_eq!((abr.in_flight_count(), abr.in_flight_bytes()), (0, 0));
+    }
+    for i in 0..70 {
+        abr.on_ack_sample(
+            AckSample {
+                seq: 1,
+                decode_ms: Some(if i < 6 { 60.0 } else { 1.0 }),
+                recv_at_us: Some(1),
+                bytes: Some(1),
+            },
+            t + Duration::from_millis(5000 + 150 * i),
+        );
+        if i == 5 {
+            assert_eq!(abr.recommended_max_height(), Some(1080));
+        }
+    }
+    assert_eq!(abr.recommended_max_height(), None);
+    assert_eq!(abr.min_rtt_ms(), 0.0);
+    assert_eq!(abr.target_bitrate_bps(), 3_000_000);
+    assert_eq!(abr.stats().sent_frames, 101);
+}
