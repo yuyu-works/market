@@ -5,7 +5,6 @@ import AppKit
 struct CursorTests {
     static func main() {
         kettu_rd_macos_init_main_thread()
-        defer { kettu_rd_macos_stop_main_loop() }
         var failures = 0
         func check(_ condition: Bool, _ message: String) {
             if !condition {
@@ -121,6 +120,21 @@ struct CursorTests {
         check(moved.standard == 1, "movement should refresh the cursor immediately")
         let missing = matcher.read(nil)
         check(missing.visible && missing.standard == 0, "missing system cursor must be a visible arrow")
+        // After shutdown the main loop cannot service a synchronous AppKit read.
+        _ = CursorMatcher.shared
+        kettu_rd_macos_stop_main_loop()
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            var visible = false
+            var shape: UInt8 = 255
+            let previous = UInt64.max
+            let result = kettu_rd_macos_cursor_state(
+                0, nil, nil, &visible, &shape, previous, nil, nil
+            )
+            if visible && shape == 0 && result == previous { done.signal() }
+        }
+        check(done.wait(timeout: .now() + 2) == .success,
+              "background cursor read after shutdown must retain the revision and return a visible arrow")
         print("\(cases.count) system cursors, \(failures) failures")
         if failures > 0 { exit(1) }
     }
