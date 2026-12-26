@@ -23,7 +23,7 @@ mod win_clicks;
 use platform::create_backend;
 use rd_ipc::{read_stdio_lines, BusEvent, StdioWriter, StreamBusClient};
 use rd_protocol::{
-    HostStdioMessage, PluginStdioMessage, PLUGIN_ID, PLUGIN_VERSION,
+    HostStdioMessage, PluginStdioMessage, PLUGIN_CAPABILITIES, PLUGIN_ID, PLUGIN_VERSION,
 };
 use session::SessionManager;
 use std::time::Duration;
@@ -159,7 +159,7 @@ async fn async_main() {
                         let ready = PluginStdioMessage::RdReady {
                             version: PLUGIN_VERSION.to_string(),
                             protocol_version,
-                            capabilities: rd_protocol::stdio::ready_capabilities(),
+                            capabilities: PLUGIN_CAPABILITIES.map(String::from).to_vec(),
                             platform: backend.platform_name().to_string(),
                             hardware_encoder: backend.hardware_encoder_available(),
                             permissions: last_permissions,
