@@ -71,12 +71,14 @@ enum StreamRole {
     },
 }
 
-/// Shared input routing state updated synchronously by `SessionManager` on mode/display/modifier
-/// control messages so the dedicated input thread never observes stale permissions or displays.
+/// Mode and modifier changes are immediate. Display routing follows the last
+/// command accepted by the viewer's video queue, even while it is draining.
 struct InputRoutingState {
     mode: SessionMode,
     displays: Vec<DisplayInfo>,
     active_display_index: u8,
+    /// A selection that did not fit behind a queued command. Indices may change on the next poll.
+    pending_display_id: Option<u32>,
     map_primary_modifier: bool,
 }
 
@@ -88,6 +90,27 @@ impl InputRoutingState {
             .or_else(|| self.displays.first())
             .map(|d| d.id)
             .unwrap_or(1)
+    }
+
+    fn flush_selection(&mut self, commands: &mpsc::Sender<SessionCommand>) {
+        let Some(id) = self.pending_display_id.take() else {
+            return;
+        };
+        let Some(display) = self.displays.iter().find(|d| d.id == id) else {
+            return;
+        };
+        match commands.try_reserve() {
+            Ok(slot) => {
+                self.active_display_index = display.index;
+                slot.send(SessionCommand::Control(
+                    HostControlMessage::SessionSelectDisplay {
+                        display_index: display.index,
+                    },
+                ));
+            }
+            Err(mpsc::error::TrySendError::Full(_)) => self.pending_display_id = Some(id),
+            Err(mpsc::error::TrySendError::Closed(_)) => {}
+        }
     }
 }
 
@@ -164,25 +187,27 @@ impl SessionManager {
         }
     }
 
-    /// Tells each running viewer session whose list of displays is another one.
+    /// Each poll retries missed list changes and selections independently for each viewer.
     pub async fn notify_displays_changed(&self, displays: &[DisplayInfo]) {
         for viewer in self.running.values() {
-            {
-                let mut st = viewer
-                    .input_state
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner());
-                if st.displays == displays {
+            let mut st = viewer.input_state.lock().unwrap_or_else(|e| e.into_inner());
+            if st.displays != displays {
+                // Input follows the tail of the video queue. If it is full, leave both
+                // routes alone and let the next poll supply the latest list.
+                let Ok(slot) = viewer.cmd_tx.try_reserve() else {
                     continue;
-                }
+                };
                 st.displays = displays.to_vec();
-                if !st.displays.iter().any(|d| d.index == st.active_display_index) {
+                if !st
+                    .displays
+                    .iter()
+                    .any(|d| d.index == st.active_display_index)
+                {
                     st.active_display_index = st.displays.first().map(|d| d.index).unwrap_or(0);
                 }
+                slot.send(SessionCommand::DisplaysChanged(displays.to_vec()));
             }
-            let _ = viewer
-                .cmd_tx
-                .try_send(SessionCommand::DisplaysChanged(displays.to_vec()));
+            st.flush_selection(&viewer.cmd_tx);
         }
     }
 
@@ -475,18 +500,14 @@ impl SessionManager {
                     }));
             }
             HostControlMessage::SessionSelectDisplay { display_index } => {
-                {
-                    let mut st = running
-                        .input_state
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
-                    if st.displays.iter().any(|d| d.index == display_index) {
-                        st.active_display_index = display_index;
-                    }
+                let mut st = running
+                    .input_state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                if let Some(display) = st.displays.iter().find(|d| d.index == display_index) {
+                    st.pending_display_id = Some(display.id);
+                    st.flush_selection(&running.cmd_tx);
                 }
-                let _ = running.cmd_tx.try_send(SessionCommand::Control(
-                    HostControlMessage::SessionSelectDisplay { display_index },
-                ));
             }
             HostControlMessage::SessionSetModifierMap {
                 map_primary_modifier,
@@ -576,6 +597,7 @@ impl SessionManager {
             mode: start_params.mode,
             displays: displays.clone(),
             active_display_index,
+            pending_display_id: None,
             map_primary_modifier: start_params.map_primary_modifier,
         }));
 
@@ -1857,11 +1879,15 @@ async fn run_viewer_loop(
     let mut last_cursor_key = None;
     let mut paused = false;
     let mut screen_saver = ScreenSaverGuard::default();
-    // Whether the shown display is late with its picture, and whether the viewer was told so.
-    let mut display_late = false;
     let mut late_told = false;
 
     loop {
+        // Waiting wakes the loop only once. Recheck the current target after a
+        // screen saver clears or playback resumes, before taking another event.
+        if pipeline.feed.first_frame_overdue() && !late_told && !paused && !screen_saver.is_told() {
+            late_told = true;
+            pipeline.notify_display_waiting();
+        }
         let tail_deadline = pipeline.tail_timer_deadline;
         let refine_deadline = pipeline.static_refine_deadline;
 
@@ -1929,10 +1955,6 @@ async fn run_viewer_loop(
                                 pipeline.next_due = Instant::now();
                                 if let Some(cached) = pipeline.last_frame.clone() {
                                     pipeline.on_captured_frame(cached, true);
-                                }
-                                if display_late && !late_told && !screen_saver.is_told() {
-                                    late_told = true;
-                                    pipeline.notify_display_waiting();
                                 }
                             }
                         }
@@ -2003,7 +2025,6 @@ async fn run_viewer_loop(
             ev = pipeline.feed.next() => {
                 match ev {
                     FeedEvent::Frame(frame) => {
-                        display_late = false;
                         if std::mem::take(&mut late_told) {
                             pipeline.notify_display_ready();
                         }
@@ -2049,14 +2070,7 @@ async fn run_viewer_loop(
                             message: msg,
                         });
                     }
-                    FeedEvent::Waiting => {
-                        display_late = true;
-                        // A screen saver that hides the desktop was already given as the reason.
-                        if !paused && !late_told && !screen_saver.is_told() {
-                            late_told = true;
-                            pipeline.notify_display_waiting();
-                        }
-                    }
+                    FeedEvent::Waiting => continue,
                 }
             }
 
@@ -2073,6 +2087,8 @@ async fn run_viewer_loop(
     let _ = pipeline.encoder_worker.tx.try_send(EncoderWorkerCmd::Stop);
 }
 
+#[cfg(test)]
+mod display_tests;
 #[cfg(test)]
 mod rate_tests;
 

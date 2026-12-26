@@ -3,6 +3,7 @@
 
 use crate::encoder::{AsyncEncodedOutput, EncodeOptions, EncodedFrame, VideoEncoder};
 use crate::platform::{CaptureEvent, CaptureStream, CapturedFrame, InputResult, PlatformBackend};
+use crate::screen_saver::ScreenSaverState;
 use crate::session::SessionManager;
 use bytes::Bytes;
 use rd_ipc::{
@@ -30,6 +31,7 @@ const VIDEO: u32 = 4;
 #[derive(Clone, Copy)]
 enum Plan {
     Silent,
+    Blocked,
     Fails,
     /// The OS hands over another display's pictures.
     ShowsInstead(u32),
@@ -43,6 +45,8 @@ struct Capture {
 
 pub(crate) struct Desk {
     plans: Mutex<HashMap<u32, VecDeque<Plan>>>,
+    saver_probes: Mutex<VecDeque<ScreenSaverState>>,
+    saver_closed: AtomicBool,
     captures: Mutex<Vec<Capture>>,
     running: Arc<AtomicUsize>,
     pub(crate) capture_updates: Arc<Mutex<Vec<u32>>>,
@@ -96,6 +100,8 @@ impl Desk {
     pub(crate) fn new(encode_time: Duration) -> Arc<Self> {
         Arc::new(Self {
             plans: Mutex::default(),
+            saver_probes: Mutex::default(),
+            saver_closed: AtomicBool::new(false),
             captures: Mutex::default(),
             running: Arc::default(),
             capture_updates: Arc::default(),
@@ -173,6 +179,16 @@ impl PlatformBackend for Desk {
     fn request_permission(&self, _permission: PermissionKind) -> (bool, PermissionsState) {
         (true, self.probe_permissions())
     }
+    fn screen_saver_state(&self) -> ScreenSaverState {
+        self.saver_probes
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(ScreenSaverState::NotRunning)
+    }
+    fn close_screen_saver(&self) {
+        self.saver_closed.store(true, Ordering::SeqCst);
+    }
     fn list_displays(&self) -> Vec<DisplayInfo> {
         if !self.displays_on.load(Ordering::SeqCst) {
             return Vec::new();
@@ -223,6 +239,7 @@ impl PlatformBackend for Desk {
         match plan {
             Some(Plan::Fails) => return Err("the display is not there yet".into()),
             Some(Plan::Silent) => {}
+            Some(Plan::Blocked) => tx.try_send(CaptureEvent::Blocked).unwrap(),
             Some(Plan::ShowsInstead(other)) => {
                 let _ = tx.try_send(picture(other, stamp(other, nth, 0)));
             }
@@ -286,6 +303,10 @@ struct Viewer {
 
 impl Viewer {
     async fn open(desk: Arc<Desk>) -> Self {
+        Self::open_in_mode(desk, SessionMode::View).await
+    }
+
+    async fn open_in_mode(desk: Arc<Desk>, mode: SessionMode) -> Self {
         let (client_io, io) = tokio::io::duplex(1 << 20);
         let mut client = StreamBusClient::from_async_stream(client_io);
         let mut sessions = SessionManager::new(desk, client.handle.clone());
@@ -322,7 +343,7 @@ impl Viewer {
         viewer
             .send(HostControlMessage::SessionStart {
                 viewer_id: "v".into(),
-                mode: SessionMode::View,
+                mode,
                 quality: QualityPreset::Smooth,
                 codec: VideoCodec::H264,
                 display_index: 0,
@@ -361,6 +382,13 @@ impl Viewer {
 
     async fn select(&mut self, display_index: u8) {
         self.send(HostControlMessage::SessionSelectDisplay { display_index })
+            .await;
+    }
+
+    /// The selection reply follows any earlier notices on the control stream.
+    async fn select_and_wait(&mut self, index: u8) {
+        self.select(index).await;
+        self.until("the selection", |s| *s == Seen::Switched(index))
             .await;
     }
 
@@ -464,6 +492,119 @@ fn assert_starts_with(seen: &[Seen], index: u8, display_id: u32) {
             assert_eq!((*shown_as, display_of(*ts)), (index, display_id), "{seen:?}");
         }
     }
+}
+
+#[tokio::test]
+async fn display_wait_returns_once_when_the_saver_clears_without_a_picture() {
+    use NoticeCode::*;
+    for (mode, saver, notice) in [
+        (
+            SessionMode::View,
+            ScreenSaverState::Unprotected,
+            ScreenSaverViewOnly,
+        ),
+        (
+            SessionMode::Control,
+            ScreenSaverState::Protected,
+            ScreenSaverProtected,
+        ),
+    ] {
+        let desk = Desk::new(Duration::ZERO);
+        desk.saver_probes.lock().unwrap().push_back(saver);
+        // Only the retry can report that the saver is gone. By then the first
+        // capture's one-shot waiting event has already been consumed.
+        desk.plan(FIRST, &[Plan::Blocked, Plan::Blocked]);
+        let mut viewer = Viewer::open_in_mode(desk.clone(), mode).await;
+        viewer
+            .until("the second probe", |s| {
+                *s == Seen::Notice(ScreenSaverCleared)
+            })
+            .await;
+        let tx = desk.captures.lock().unwrap().last().unwrap().tx.clone();
+        tx.send(CaptureEvent::Blocked).await.unwrap();
+        desk.late_picture(FIRST, 1);
+        viewer
+            .until("the recovered display", is_picture_of(FIRST))
+            .await;
+        viewer.select_and_wait(0).await;
+        assert!(!desk.saver_closed.load(Ordering::SeqCst));
+        assert_eq!(
+            viewer.notices(),
+            [notice, ScreenSaverCleared, DisplayWaiting, DisplayReady],
+            "{mode:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn display_wait_is_deferred_while_paused_and_ends_at_the_first_picture() {
+    use NoticeCode::*;
+    let desk = Desk::new(Duration::ZERO);
+    desk.plan(SECOND, &[Plan::Silent, Plan::Silent]);
+    let mut viewer = Viewer::watching(desk.clone()).await;
+    viewer
+        .send(HostControlMessage::VideoPause { paused: true })
+        .await;
+    viewer.select_and_wait(1).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while desk.captures_of(SECOND) < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    // Acknowledge all events through the retry while playback is still paused.
+    viewer.select_and_wait(1).await;
+    assert!(viewer.notices().is_empty());
+    viewer
+        .send(HostControlMessage::VideoPause { paused: false })
+        .await;
+    viewer
+        .until("the wait", |s| *s == Seen::Notice(DisplayWaiting))
+        .await;
+    let tx = desk.captures.lock().unwrap().last().unwrap().tx.clone();
+    desk.late_picture(SECOND, 1);
+    viewer.until("the picture", is_picture_of(SECOND)).await;
+    // An unchanged desktop can stay silent beyond the next retry deadline.
+    assert!(tokio::time::timeout(Duration::from_secs(3), tx.closed())
+        .await
+        .is_err());
+    viewer.select_and_wait(1).await;
+    assert_eq!(desk.captures_of(SECOND), 2);
+    assert_eq!(viewer.notices(), [DisplayWaiting, DisplayReady]);
+}
+
+#[tokio::test]
+async fn display_wait_hidden_by_a_saver_does_not_follow_a_switch() {
+    use NoticeCode::*;
+    let desk = Desk::new(Duration::ZERO);
+    desk.saver_probes
+        .lock()
+        .unwrap()
+        .extend([ScreenSaverState::Unprotected, ScreenSaverState::Protected]);
+    desk.plan(FIRST, &[Plan::Blocked, Plan::Blocked]);
+    desk.plan(SECOND, &[Plan::Blocked]);
+    let mut viewer = Viewer::open(desk.clone()).await;
+    viewer
+        .until("the retry", |s| *s == Seen::Notice(ScreenSaverProtected))
+        .await;
+    viewer.select(1).await;
+    viewer
+        .until("the new display's probe", |s| {
+            *s == Seen::Notice(ScreenSaverCleared)
+        })
+        .await;
+    desk.late_picture(SECOND, 1);
+    viewer.until("the new picture", is_picture_of(SECOND)).await;
+    viewer.select_and_wait(1).await;
+    assert_eq!(
+        viewer.notices(),
+        [
+            ScreenSaverViewOnly,
+            ScreenSaverProtected,
+            ScreenSaverCleared
+        ]
+    );
 }
 
 #[tokio::test]
