@@ -26,6 +26,7 @@ use crate::keymap::{
 use rd_protocol::{KeyAction, ModifierKey, MouseButton, MouseButtonAction};
 use std::collections::HashMap;
 use std::hash::Hash;
+use std::time::{Duration, Instant};
 
 /// The keys of one operating system, for [`InputTracker`].
 pub trait KeyLayout {
@@ -156,6 +157,37 @@ struct TrackedCode<K> {
     reported_in_modifiers: bool,
 }
 
+#[derive(Debug, Default)]
+struct WheelAxis {
+    last: Option<Instant>,
+    negative: bool,
+    remainder: f64,
+}
+
+impl WheelAxis {
+    fn advance(&mut self, delta: f64, now: Instant) -> i32 {
+        if delta == 0.0 {
+            return 0;
+        }
+        // Rounding can leave a remainder opposite to the direction of travel.
+        // Compare the incoming direction with the last actual delta instead.
+        let negative = delta.is_sign_negative();
+        if self.negative != negative
+            || self
+                .last
+                .is_some_and(|last| now.duration_since(last) >= Duration::from_millis(200))
+        {
+            self.remainder = 0.0;
+        }
+        self.last = Some(now);
+        self.negative = negative;
+        let total = (delta + self.remainder).clamp(i32::MIN as f64, i32::MAX as f64);
+        let whole = total.round();
+        self.remainder = total - whole;
+        whole as i32
+    }
+}
+
 /// Stateful per-host input tracker guaranteeing symmetric press/release of every synthetic key and
 /// mouse button.
 #[derive(Debug)]
@@ -164,6 +196,8 @@ pub struct InputTracker<L: KeyLayout> {
     implicit_mods: Vec<(ModifierKey, L::Key)>,
     held_vk_counts: HashMap<L::Key, u32>,
     held_mouse_buttons: Vec<MouseButton>,
+    wheel_x: WheelAxis,
+    wheel_y: WheelAxis,
 }
 
 impl<L: KeyLayout> Default for InputTracker<L> {
@@ -173,6 +207,8 @@ impl<L: KeyLayout> Default for InputTracker<L> {
             implicit_mods: Vec::new(),
             held_vk_counts: HashMap::new(),
             held_mouse_buttons: Vec::new(),
+            wheel_x: WheelAxis::default(),
+            wheel_y: WheelAxis::default(),
         }
     }
 }
@@ -197,6 +233,11 @@ impl<L: KeyLayout> InputTracker<L> {
     /// The mouse button pressed last of those still held.
     pub fn held_mouse_button(&self) -> Option<MouseButton> {
         self.held_mouse_buttons.last().copied()
+    }
+
+    /// Accumulate after converting to native units so both axes retain sub-unit movement.
+    pub fn plan_wheel(&mut self, dx: f64, dy: f64, now: Instant) -> (i32, i32) {
+        (self.wheel_x.advance(dx, now), self.wheel_y.advance(dy, now))
     }
 
     fn has_modifier_family(&self, family: ModifierKey) -> bool {
@@ -557,6 +598,8 @@ impl<L: KeyLayout> InputTracker<L> {
         self.pressed_codes.clear();
         self.implicit_mods.clear();
         self.held_vk_counts.clear();
+        self.wheel_x = WheelAxis::default();
+        self.wheel_y = WheelAxis::default();
 
         ReleaseAllPlan { key_ups, mouse_ups }
     }
@@ -597,7 +640,6 @@ mod tests {
 
     #[test]
     fn wheel_carries_fractions_separately_until_a_pause_reversal_or_release() {
-        use std::time::{Duration, Instant};
         let mut tracker = WindowsInputTracker::new();
         let start = Instant::now();
         let at = |ms| start + Duration::from_millis(ms);
@@ -612,6 +654,19 @@ mod tests {
         assert_eq!(tracker.plan_wheel(0.375, 0.375, at(430)), (0, 0));
         tracker.release_all();
         assert_eq!(tracker.plan_wheel(0.25, 0.25, at(440)), (0, 0));
+    }
+
+    #[test]
+    fn tiny_wheel_deltas_add_up_without_bias_after_rounding() {
+        let mut tracker = WindowsInputTracker::new();
+        let now = Instant::now();
+        let mut sum = (0, 0);
+        for _ in 0..200 {
+            let (x, y) = tracker.plan_wheel(0.005, -0.625, now);
+            sum.0 += x;
+            sum.1 += y;
+        }
+        assert_eq!(sum, (1, -125));
     }
 
     #[test]

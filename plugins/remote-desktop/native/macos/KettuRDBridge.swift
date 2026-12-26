@@ -1857,23 +1857,8 @@ public func kettu_rd_macos_zoom(_ phase: Int64, _ amount: Double) -> Bool {
 }
 
 @_cdecl("kettu_rd_macos_wheel")
-public func kettu_rd_macos_wheel(
-    _ displayId: UInt32,
-    _ deltaX: Double,
-    _ deltaY: Double,
-    _ hasPos: Bool,
-    _ normX: Double,
-    _ normY: Double
-) -> Bool {
+public func kettu_rd_macos_wheel(_ wheelX: Int32, _ wheelY: Int32) -> Bool {
     guard AXIsProcessTrusted() else { return false }
-    if hasPos {
-        let pt = displayPoint(displayId: displayId, normX: normX, normY: normY)
-        if let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: pt, mouseButton: .left) {
-            move.post(tap: .cghidEventTap)
-        }
-    }
-    let wheelY = Int32((-deltaY).rounded().clamped(to: -10000...10000))
-    let wheelX = Int32((-deltaX).rounded().clamped(to: -10000...10000))
     guard let ev = CGEvent(
         scrollWheelEvent2Source: nil,
         units: .pixel,
@@ -1934,10 +1919,4 @@ public func kettu_rd_macos_text(
         offset += len
     }
     return true
-}
-
-private extension Comparable {
-    func clamped(to range: ClosedRange<Self>) -> Self {
-        min(max(self, range.lowerBound), range.upperBound)
-    }
 }

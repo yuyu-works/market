@@ -13,6 +13,7 @@ use crate::keymap::{
     MAC_COMMAND_RIGHT, MAC_CONTROL_LEFT, MAC_OPTION_LEFT, MAC_SHIFT_LEFT,
 };
 use rd_protocol::{KeyAction, ModifierKey, MouseButton, MouseButtonAction, ZoomPhase};
+use std::time::Instant;
 
 /// The keys of macOS, by `CGKeyCode`.
 #[derive(Debug)]
@@ -178,6 +179,11 @@ impl MacInput {
     /// The button a pointer move drags with.
     pub fn held_button(&self) -> Option<MouseButton> {
         self.tracker.held_mouse_button()
+    }
+
+    pub fn wheel(&mut self, dx: f64, dy: f64, now: Instant) -> (i32, i32) {
+        let (x, y) = self.tracker.plan_wheel(-dx, -dy, now);
+        (x.clamp(-10000, 10000), y.clamp(-10000, 10000))
     }
 
     /// A change can be the first event after control resumes. Start the gesture at
@@ -433,6 +439,15 @@ mod tests {
         assert_eq!(mac.down(F11), Some(FN));
         assert_eq!(mac.held, 0, "fn stays down after F11");
         assert_eq!(mac.plan(&input.text()), 0);
+    }
+
+    #[test]
+    fn wheel_accumulates_in_pixels_and_keeps_native_direction_and_limits() {
+        let mut input = MacInput::default();
+        let now = Instant::now();
+        assert_eq!(input.wheel(0.25, -0.25, now), (0, 0));
+        assert_eq!(input.wheel(0.25, -0.25, now), (-1, 1));
+        assert_eq!(input.wheel(20000.0, -20000.0, now), (-10000, 10000));
     }
 
     #[test]

@@ -2138,17 +2138,17 @@ impl PlatformBackend for WindowsBackend {
                         MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
                     ));
                 }
-                if delta_y.abs() > 0.01 {
-                    let amount = ((-delta_y) * (WHEEL_DELTA as f64) / 40.0)
-                        .round()
-                        .clamp(-12000.0, 12000.0) as i32;
-                    batch.push(mouse_input(0, 0, amount as u32, MOUSEEVENTF_WHEEL));
+                let scale = WHEEL_DELTA as f64 / 40.0;
+                let (dx, dy) = self
+                    .input_tracker
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .plan_wheel(*delta_x * scale, -*delta_y * scale, Instant::now());
+                if dy != 0 {
+                    batch.push(mouse_input(0, 0, dy.clamp(-12000, 12000) as u32, MOUSEEVENTF_WHEEL));
                 }
-                if delta_x.abs() > 0.01 {
-                    let amount = ((*delta_x) * (WHEEL_DELTA as f64) / 40.0)
-                        .round()
-                        .clamp(-12000.0, 12000.0) as i32;
-                    batch.push(mouse_input(0, 0, amount as u32, MOUSEEVENTF_HWHEEL));
+                if dx != 0 {
+                    batch.push(mouse_input(0, 0, dx.clamp(-12000, 12000) as u32, MOUSEEVENTF_HWHEEL));
                 }
                 send_inputs(&batch);
                 InputResult::Ok(None)
