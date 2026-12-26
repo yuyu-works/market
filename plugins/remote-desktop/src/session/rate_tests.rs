@@ -314,3 +314,36 @@ async fn static_refinement_is_sent_once_without_a_bitrate_boost() {
     p.trigger_static_refinement();
     assert!(queue.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn stats_use_the_effective_rate_and_no_network_history() {
+    let (mut p, _, mut controls) = pipeline();
+    let t = Instant::now();
+    p.abr.on_media_frame_sent(1, 1400, true, true, t);
+    p.abr.on_ack(1, Some(8.0), t + Duration::from_millis(120));
+    p.abr.on_media_frame_sent(2, 1500, false, false, t);
+    p.set_video_rate(Some((50_000_000, 100)));
+    p.emit_stats();
+    let PluginControlMessage::SessionStats {
+        bitrate_bps,
+        estimated_bandwidth_bps,
+        rtt_ms,
+        min_rtt_ms,
+        queue_delay_ms,
+        in_flight_frames,
+        in_flight_bytes,
+        decode_ms,
+        ..
+    } = controls.try_recv().unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(
+        (bitrate_bps, estimated_bandwidth_bps),
+        (12_000_000, 12_000_000)
+    );
+    assert_eq!((rtt_ms, min_rtt_ms, queue_delay_ms), (0.0, 0.0, 0.0));
+    assert_eq!((in_flight_frames, in_flight_bytes), (0, 0));
+    assert_eq!(decode_ms, 8.0);
+    assert_eq!(p.abr.stats().target_fps, 60);
+}

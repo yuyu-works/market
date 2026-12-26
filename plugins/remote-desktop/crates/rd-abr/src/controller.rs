@@ -263,6 +263,9 @@ impl AbrController {
     }
 
     pub fn estimated_bandwidth_bps(&self) -> u32 {
+        if self.app_controls_rate() {
+            return self.target_bitrate_bps();
+        }
         self.estimated_bwe_bps.round().max(0.0) as u32
     }
 
@@ -278,6 +281,9 @@ impl AbrController {
         if self.app_rate.is_none() && rate.is_some() {
             self.in_flight.clear();
             self.in_flight_bytes = 0;
+            self.ewma_rtt_ms = 0.0;
+            self.min_rtt_ms = 0.0;
+            self.queue_delay_ms = 0.0;
         }
         self.drain_debt(now);
         self.app_rate = rate.map(|(bitrate_bps, fps)| AppRate {
@@ -361,6 +367,9 @@ impl AbrController {
 
     /// Computes the byte-level in-flight window: `BWE * (min_rtt + 40 ms)`, clamped above a safe floor.
     pub fn in_flight_byte_budget(&self) -> u32 {
+        if self.app_controls_rate() {
+            return 0;
+        }
         let base_rtt_ms = if self.min_rtt_ms > 0.0 && self.min_rtt_ms.is_finite() {
             self.min_rtt_ms
         } else {
@@ -889,33 +898,16 @@ impl AbrController {
     }
 
     pub fn stats_at(&mut self, now: Instant) -> AbrStats {
-        let keyframes_last_minute = self.keyframes_last_minute(now);
-        AbrStats {
-            preset: self.profile.preset,
-            target_bitrate_bps: self.target_bitrate_bps,
-            estimated_bandwidth_bps: self.estimated_bandwidth_bps(),
-            target_fps: self.target_fps,
-            recommended_max_height: self.decode_max_height_cap,
-            in_flight: self.in_flight.len(),
-            in_flight_bytes: self.in_flight_bytes,
-            in_flight_byte_budget: self.in_flight_byte_budget(),
-            dropped_frames: self.dropped_frames,
-            sent_frames: self.sent_frames,
-            ewma_decode_ms: self.ewma_decode_ms,
-            ewma_rtt_ms: self.ewma_rtt_ms,
-            min_rtt_ms: self.min_rtt_ms,
-            queue_delay_ms: self.queue_delay_ms,
-            keyframes_last_minute,
-            idr_reasons: self.idr_reasons,
-        }
+        self.prune_keyframe_window(now);
+        self.stats()
     }
 
     pub fn stats(&self) -> AbrStats {
         AbrStats {
             preset: self.profile.preset,
-            target_bitrate_bps: self.target_bitrate_bps,
+            target_bitrate_bps: self.target_bitrate_bps(),
             estimated_bandwidth_bps: self.estimated_bandwidth_bps(),
-            target_fps: self.target_fps,
+            target_fps: self.target_fps(),
             recommended_max_height: self.decode_max_height_cap,
             in_flight: self.in_flight.len(),
             in_flight_bytes: self.in_flight_bytes,
