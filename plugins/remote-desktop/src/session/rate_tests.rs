@@ -559,3 +559,31 @@ async fn sixty_captures_per_second_supply_the_latest_picture_at_30_and_24_fps() 
         assert_eq!(sent, fps);
     }
 }
+
+#[tokio::test]
+async fn a_slow_initial_keyframe_keeps_only_the_latest_tail_picture() {
+    let (mut p, mut queue, _) = pipeline();
+    p.on_captured_frame(picture(1), false);
+    let EncoderWorkerCmd::Encode { options, .. } = queue.try_recv().unwrap() else {
+        panic!("missing first frame");
+    };
+    assert!(options.force_keyframe);
+
+    // The first encode is still outstanding when two more deadlines pass.
+    let due = p.next_due;
+    for n in 2..=3 {
+        p.pending_frame = Some(picture(n));
+        p.flush_pending_frame_at(due + p.abr.frame_interval() * (n as u32 - 2));
+        assert!(queue.try_recv().is_err(), "requested a second initial IDR");
+    }
+
+    p.encoder_worker.mark_output_received();
+    let sent = due + p.abr.frame_interval() * 2;
+    p.abr.on_media_frame_sent(1, 1024, true, true, sent);
+    p.flush_pending_frame_at(sent);
+    let EncoderWorkerCmd::Encode { frame, options, .. } = queue.try_recv().unwrap() else {
+        panic!("missing tail frame");
+    };
+    assert_eq!(frame.timestamp_us, 3);
+    assert!(!options.force_keyframe);
+}

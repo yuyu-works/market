@@ -1420,7 +1420,8 @@ impl ViewerPipeline {
         } else {
             MAX_ENCODER_IN_FLIGHT
         };
-        if self.encoder_worker.current_in_flight() >= capacity {
+        let in_flight = self.encoder_worker.current_in_flight();
+        if in_flight >= capacity {
             return false;
         }
 
@@ -1430,11 +1431,18 @@ impl ViewerPipeline {
             emit_config,
             bitrate_bps,
             jpeg_quality,
-            ..
+            idr_reason,
         } = decision
         else {
             return false;
         };
+
+        // The initial IDR request clears only when its packet is sent. Keep
+        // the latest picture in the tail slot until that first encode returns.
+        if self.codec == VideoCodec::H264 && idr_reason == Some(IdrReason::Initial) && in_flight > 0
+        {
+            return false;
+        }
 
         let meta = FrameEncodeMeta {
             width: self.target_w,
