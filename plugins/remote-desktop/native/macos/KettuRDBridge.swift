@@ -1144,6 +1144,18 @@ private final class VTH264Encoder {
         )
     }
 
+    func updateFPS(_ fps: UInt32) {
+        sessionLock.lock()
+        let vt = session
+        sessionLock.unlock()
+        guard let vt else { return }
+        VTSessionSetProperty(
+            vt,
+            key: kVTCompressionPropertyKey_ExpectedFrameRate,
+            value: NSNumber(value: max(fps, 1))
+        )
+    }
+
     func updateBitrate(_ bitrateBps: UInt32) {
         sessionLock.lock()
         let vt = session
@@ -1315,6 +1327,12 @@ public func kettu_rd_macos_vt_create(
     }
     outIsHardware?.pointee = encoder.isHardware
     return Unmanaged.passRetained(encoder).toOpaque()
+}
+
+@_cdecl("kettu_rd_macos_vt_update_fps")
+public func kettu_rd_macos_vt_update_fps(_ handle: UnsafeMutableRawPointer?, _ fps: UInt32) {
+    guard let handle else { return }
+    Unmanaged<VTH264Encoder>.fromOpaque(handle).takeUnretainedValue().updateFPS(fps)
 }
 
 @_cdecl("kettu_rd_macos_vt_update_bitrate")

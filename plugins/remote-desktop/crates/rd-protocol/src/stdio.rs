@@ -16,7 +16,7 @@ pub const PLUGIN_MIN_PROTOCOL_VERSION: u32 = 4;
 
 /// What this binary can do beyond protocol 4, as `rd.ready` reports it. A host sends nothing
 /// outside protocol 4 that is not named here. Never rename or drop an entry.
-pub const PLUGIN_CAPABILITIES: [&str; 4] = [
+pub const PLUGIN_CAPABILITIES: [&str; 5] = [
     // Takes `input.releaseAll` on `rd/control`.
     "input.releaseAll",
     // Passes over `rd/control` messages it does not know instead of closing the channel.
@@ -25,6 +25,8 @@ pub const PLUGIN_CAPABILITIES: [&str; 4] = [
     "input.clicks",
     // Sends custom cursor PNGs only after session.start opts in.
     "cursor.image",
+    // Accepts bitrate and FPS updates on rd/control.
+    "video.rate",
 ];
 
 /// Version compiled from workspace `Cargo.toml`, as `rd.ready` reports it: without the build number.
@@ -234,7 +236,7 @@ mod tests {
         assert_eq!(v["protocolVersion"], 4);
         assert_eq!(
             v["capabilities"],
-            serde_json::json!(["input.releaseAll", "control.skipUnknown", "input.clicks", "cursor.image"])
+            serde_json::json!(["input.releaseAll", "control.skipUnknown", "input.clicks", "cursor.image", "video.rate"])
         );
         assert_eq!(v["hardwareEncoder"], true);
         assert_eq!(v["permissions"]["screenRecording"], true);

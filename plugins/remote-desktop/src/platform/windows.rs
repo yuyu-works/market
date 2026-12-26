@@ -627,6 +627,11 @@ impl VideoEncoder for MediaFoundationH264Encoder {
         (self.width, self.height)
     }
 
+    fn update_fps(&mut self, fps: u32) {
+        // Media Foundation takes the sample duration in 100 ns units.
+        self.fps = fps;
+    }
+
     fn update_bitrate(&mut self, bitrate_bps: u32) {
         let clamped = bitrate_bps.clamp(200_000, 30_000_000);
         if clamped == self.bitrate_bps {
