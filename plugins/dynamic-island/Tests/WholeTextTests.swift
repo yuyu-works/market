@@ -165,16 +165,21 @@ extension IslandTestRunner {
     expect(early.model.note?.ok == false, "a denial that was too late reports failure")
 
     // An older main, or a grant already sent to the host, can reject the second click.
-    let late = Island()
-    late.view([request("a", ["ls"], whole: nil)])
-    late.answer("allow_always")
-    late.answer("deny")
-    late.receipt(1, "failed")
-    late.answer("allow_once")
-    late.answer("deny")
-    expect(late.answers.count == 2, "a refused denial does not release the original grant")
-    late.receipt(0, "answered")
-    expect(late.model.note?.text == "answered", "the original receipt still counts")
+    for (style, label) in [("allow_once", "Allow once"), ("allow_always", "Always allow")] {
+      let late = Island()
+      late.view([request("a", ["ls"], whole: nil)])
+      late.answer(style)
+      late.answer("deny")
+      late.receipt(1, "failed")
+      expect(late.model.note?.ok == false, "the refused denial reports failure first")
+      late.answer("allow_once")
+      late.answer("deny")
+      expect(late.answers.count == 2, "a refused denial does not release the original grant")
+      late.receipt(0, "answered")
+      expect(
+        late.model.note == Note(text: "answered · \(label)", ok: true),
+        "the receipt identifies the original choice: \(label)")
+    }
 
     for kind in ["origin", "app", "plan", "question"] {
       let style = kind == "plan" ? "recommended" : "normal"

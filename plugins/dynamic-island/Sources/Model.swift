@@ -298,8 +298,10 @@ private struct PendingAnswer {
   let request: IslandRequest
   let id: String
   let canDeny: Bool
+  let originalLabel: String
   /// Until main accepts the denial, the grant may already be on its way to the host.
   var previousGrant: String?
+  var denialFailed = false
 }
 
 /// The island's state: the view main sent, kept in `store`, and what the user is doing with it.
@@ -798,14 +800,18 @@ final class IslandModel: ObservableObject {
     }
     if message.result == "failed", let grant = answer.previousGrant {
       // Too late to cancel. Keep the original submission locked until its own receipt.
-      pending[key] = PendingAnswer(request: answer.request, id: grant, canDeny: false)
+      pending[key] = PendingAnswer(
+        request: answer.request, id: grant, canDeny: false, originalLabel: answer.originalLabel,
+        denialFailed: true)
     } else {
       pending[key] = nil
     }
     guard requests.first?.key == key else { return }
     switch message.result {
     case "answered":
-      show(Note(text: text("answered"), ok: true))
+      let answered = text("answered")
+      let result = answer.denialFailed ? "\(answered) · \(answer.originalLabel)" : answered
+      show(Note(text: result, ok: true))
     case "elsewhere":
       show(Note(text: text("answeredElsewhere"), ok: true))
     default:
@@ -926,9 +932,10 @@ final class IslandModel: ObservableObject {
     guard mayAnswer(request, option: option) else { return }
     let id = "a\(nextAnswer)"
     nextAnswer += 1
-    let previousGrant = pending[request.key]?.id
+    let previous = pending[request.key]
     pending[request.key] = PendingAnswer(
-      request: request, id: id, canDeny: request.grants(option), previousGrant: previousGrant)
+      request: request, id: id, canDeny: request.grants(option),
+      originalLabel: previous?.originalLabel ?? option.label, previousGrant: previous?.id)
     send(
       .answer(
         id: id, request: request.key, option: option.id, seen: readAll ? request.whole : nil,
