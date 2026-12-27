@@ -5,6 +5,7 @@ use super::*;
 #[derive(Default)]
 pub(super) struct DisplayUpdates {
     list: Option<PluginControlMessage>,
+    lists_queued: u64,
     saver: Option<NoticeCode>,
     lost: Option<String>,
     waiting_sent: bool,
@@ -20,6 +21,11 @@ impl DisplayUpdates {
             displays: pipeline.displays.clone(),
             active_display_index: pipeline.active_display_index,
         });
+    }
+
+    pub(super) fn announced(&self, written: u64) -> bool {
+        // SessionReady precedes every DisplaysChanged on this viewer's FIFO.
+        self.list.is_none() && written == self.lists_queued + 1
     }
 
     pub(super) fn saver(&mut self, code: NoticeCode) {
@@ -53,6 +59,12 @@ impl DisplayUpdates {
     pub(super) fn send(&mut self, slot: mpsc::Permit<'_, PluginControlMessage>) {
         use NoticeCode::*;
         if let Some(code) = self.saver.take() {
+            // The saver replaces the wait on the viewer. Re-evaluate the
+            // current display when it clears, even if we already sent a wait.
+            if code != ScreenSaverCleared {
+                self.waiting_sent = false;
+                self.waiting_wanted = false;
+            }
             let message = match code {
                 ScreenSaverViewOnly => {
                     "A screen saver is running. A view-only connection does not close it."
@@ -88,6 +100,7 @@ impl DisplayUpdates {
             });
             self.waiting_sent = self.waiting_wanted;
         } else if let Some(list) = self.list.take() {
+            self.lists_queued += 1;
             slot.send(list);
         }
     }

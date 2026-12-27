@@ -219,6 +219,16 @@ async fn async_main() {
                     }
                 }
             }
+            finished = async {
+                match sessions.as_mut() {
+                    Some(mgr) => mgr.next_finished().await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                if let Some(mgr) = sessions.as_mut() {
+                    mgr.finish_viewer(finished).await;
+                }
+            }
             bus_ev = async {
                 match bus_events.as_mut() {
                     Some(rx) => rx.recv().await,

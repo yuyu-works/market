@@ -160,6 +160,7 @@ struct ViewerQueues {
     inputs: Option<mpsc::Receiver<InputTaskCommand>>,
     tx: mpsc::Sender<PluginControlMessage>,
     output: mpsc::Receiver<PluginControlMessage>,
+    written: tokio::sync::watch::Sender<u64>,
     peer: tokio::io::DuplexStream,
 }
 
@@ -187,6 +188,7 @@ impl ViewerQueues {
             inputs: Some(inputs),
             tx,
             output,
+            written: tokio::sync::watch::channel(0).0,
             peer,
         }
     }
@@ -206,15 +208,11 @@ impl ViewerQueues {
     }
 
     async fn drain_inputs(&self) {
-        let tx = &self.manager.running["v"].input_tx;
-        // Taking the last item means every earlier item has been processed.
-        tx.send(InputTaskCommand::CheckState).await.unwrap();
-        drop(
-            tokio::time::timeout(Duration::from_secs(5), tx.reserve_many(tx.max_capacity()))
-                .await
-                .unwrap()
-                .unwrap(),
-        );
+        self.drain_viewer("v").await;
+    }
+
+    async fn drain_viewer(&self, key: &str) {
+        drain_worker(&self.manager.running[key]).await;
     }
 
     fn start_video(&mut self) -> tokio::task::JoinHandle<()> {
@@ -240,6 +238,7 @@ impl ViewerQueues {
             },
             self.commands.take().unwrap(),
             ack_rx,
+            self.written.subscribe(),
             self.tx.clone(),
             CursorSender::new(self.tx.clone(), false),
             viewer.input_tx.clone(),
@@ -268,7 +267,44 @@ impl ViewerQueues {
             .filter(|msg| !matches!(msg, PluginControlMessage::SessionStats { .. }))
     }
 
-    async fn read_picture(&mut self) {
+    // Tests that begin with held keys or queued clicks start on a known picture.
+    fn watching_first(&self) {
+        self.manager.running["v"]
+            .input_state
+            .lock()
+            .unwrap()
+            .shown_id = Some(self.displays[0].id);
+    }
+
+    async fn finish_switch(&mut self, expected: u8) {
+        assert!(matches!(
+            self.output.try_recv(),
+            Ok(PluginControlMessage::SessionReady { .. })
+        ));
+        self.written.send_replace(1);
+        let next = tokio::time::timeout(Duration::from_secs(5), self.output.recv())
+            .await
+            .unwrap();
+        assert!(
+            matches!(next, Some(PluginControlMessage::DisplaysChanged { active_display_index, .. }) if active_display_index == expected)
+        );
+        // The writer has taken the message but has not finished writing it.
+        self.drain_commands().await;
+        assert!(self.manager.running["v"]
+            .input_state
+            .lock()
+            .unwrap()
+            .route()
+            .is_none());
+        self.written.send_replace(2);
+        let picture = self.read_picture().await;
+        assert_eq!(
+            (picture.display_index, picture.frame_kind),
+            (expected, FrameKind::JpegFrame)
+        );
+    }
+
+    async fn read_picture(&mut self) -> VideoFrameHeader {
         use tokio::io::AsyncReadExt;
         let mut buf = [0; 8192];
         let mut bus = rd_ipc::BusFrameDecoder::new();
@@ -278,16 +314,18 @@ impl ViewerQueues {
                 let n = self.peer.read(&mut buf).await.unwrap();
                 assert_ne!(n, 0);
                 for frame in bus.push(&buf[..n]).unwrap() {
-                    if frame.frame_type == rd_ipc::BusFrameType::Data
-                        && !video.push(&frame.payload).unwrap().is_empty()
-                    {
-                        return;
+                    if frame.frame_type == rd_ipc::BusFrameType::Data {
+                        if let Some(packet) = video.push(&frame.payload).unwrap().first() {
+                            assert!(packet.payload.starts_with(&[0xff, 0xd8]));
+                            assert!(packet.payload.ends_with(&[0xff, 0xd9]));
+                            return packet.header;
+                        }
                     }
                 }
             }
         })
         .await
-        .expect("no picture sent");
+        .expect("no picture sent")
     }
 }
 
@@ -309,6 +347,7 @@ async fn rapid_return_does_not_click_the_intermediate_display() {
     assert_eq!(*q.desk.inputs.lock().unwrap(), []);
     q.manager.notify_displays_changed(&q.displays).await;
     q.read_picture().await;
+    q.finish_switch(0).await;
     q.send(click(MouseButtonAction::Click)).await;
     q.drain_inputs().await;
     assert_eq!(q.desk.inputs.lock().unwrap()[0].0, q.displays[0].id);
@@ -317,6 +356,7 @@ async fn rapid_return_does_not_click_the_intermediate_display() {
 #[tokio::test]
 async fn queued_click_is_not_redirected_or_replayed_after_switching_back() {
     let mut q = ViewerQueues::new().await;
+    q.watching_first();
     q.send(click(MouseButtonAction::Click)).await;
     q.send(select(1)).await;
     q.start_video();
@@ -326,6 +366,7 @@ async fn queued_click_is_not_redirected_or_replayed_after_switching_back() {
     q.start_inputs();
     q.drain_inputs().await;
     assert_eq!(*q.desk.inputs.lock().unwrap(), []);
+    q.finish_switch(0).await;
     q.send(click(MouseButtonAction::Click)).await;
     q.drain_inputs().await;
     assert_eq!(q.desk.inputs.lock().unwrap()[0].0, q.displays[0].id);
@@ -334,6 +375,7 @@ async fn queued_click_is_not_redirected_or_replayed_after_switching_back() {
 #[tokio::test]
 async fn revoking_and_restoring_control_invalidates_queued_input() {
     let mut q = ViewerQueues::new().await;
+    q.watching_first();
     q.send(click(MouseButtonAction::Click)).await;
     q.send(mode(SessionMode::View)).await;
     q.send(click(MouseButtonAction::Click)).await;
@@ -346,6 +388,7 @@ async fn revoking_and_restoring_control_invalidates_queued_input() {
 #[tokio::test]
 async fn switching_releases_held_inputs_and_waits_for_the_target_picture() {
     let mut q = ViewerQueues::new().await;
+    q.watching_first();
     let target = q.displays[1].id;
     q.desk.keep_silent(target);
     q.start_inputs();
@@ -371,7 +414,22 @@ async fn switching_releases_held_inputs_and_waits_for_the_target_picture() {
         .send(crate::display_switch_tests::picture(target, 1))
         .await
         .unwrap();
-    q.read_picture().await;
+    let early = q.read_picture().await;
+    q.send(HostControlMessage::VideoAck {
+        seq: early.seq,
+        decode_ms: None,
+        recv_at_us: None,
+        bytes: None,
+    })
+    .await;
+    q.send(click(MouseButtonAction::Click)).await;
+    q.drain_inputs().await;
+    assert_eq!(
+        q.desk.inputs.lock().unwrap().len(),
+        2,
+        "clicked before the display notice"
+    );
+    q.finish_switch(1).await;
     q.send(click(MouseButtonAction::Click)).await;
     q.drain_inputs().await;
     assert_eq!(q.desk.inputs.lock().unwrap()[2].0, target);
@@ -557,6 +615,7 @@ async fn reused_index_targets_the_id_from_the_missed_poll() {
     q.read_picture().await;
     q.manager.notify_displays_changed(&list).await;
     q.read_picture().await;
+    q.finish_switch(1).await;
     q.start_inputs();
     q.send(click(MouseButtonAction::Click)).await;
     q.drain_inputs().await;
@@ -578,6 +637,7 @@ async fn empty_list_cannot_route_input_to_a_placeholder() {
 #[tokio::test]
 async fn disconnect_revokes_input_ahead_of_queued_clicks() {
     let mut q = ViewerQueues::new().await;
+    q.watching_first();
     q.send(click(MouseButtonAction::Click)).await;
     let viewer = &q.manager.running["v"];
     let state = viewer.input_state.clone();
@@ -617,4 +677,308 @@ async fn an_unsent_wait_does_not_outlive_its_target() {
         })
     );
     assert_eq!(q.take_update().await, None);
+}
+
+#[tokio::test]
+async fn initial_input_waits_for_a_picture_even_after_an_ack() {
+    let mut q = ViewerQueues::new().await;
+    q.start_inputs();
+    q.send(HostControlMessage::VideoAck {
+        seq: 1,
+        decode_ms: None,
+        recv_at_us: None,
+        bytes: None,
+    })
+    .await;
+    q.send(click(MouseButtonAction::Click)).await;
+    q.drain_inputs().await;
+    assert!(q.desk.inputs.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_wait_hidden_by_a_saver_is_sent_again_after_it_clears() {
+    let (tx, mut rx) = mpsc::channel(1);
+    let mut updates = DisplayUpdates::default();
+    for code in [
+        NoticeCode::DisplayWaiting,
+        NoticeCode::ScreenSaverProtected,
+        NoticeCode::ScreenSaverCleared,
+        NoticeCode::DisplayWaiting,
+        NoticeCode::DisplayReady,
+    ] {
+        match code {
+            NoticeCode::DisplayWaiting => updates.check_wait(true),
+            NoticeCode::DisplayReady => updates.captured(),
+            _ => {
+                updates.saver(code);
+                updates.check_wait(code == NoticeCode::ScreenSaverCleared);
+            }
+        }
+        assert!(updates.pending(), "missing {code:?}");
+        updates.send(tx.try_reserve().unwrap());
+        assert!(
+            matches!(rx.try_recv(), Ok(PluginControlMessage::Notice { code: sent, .. }) if sent == code)
+        );
+    }
+    assert!(!updates.pending());
+}
+
+#[tokio::test]
+async fn late_cleanup_cannot_release_the_next_viewers_shift() {
+    let mut q = ViewerQueues::new().await;
+    let _commands = attach(&mut q.manager, "next", &q.displays);
+    for key in ["v", "next"] {
+        let mut st = q.manager.running[key].input_state.lock().unwrap();
+        st.shown_id = st.active_display_id();
+    }
+    let (tx, rx) = mpsc::channel(8);
+    q.manager.running.get_mut("next").unwrap().input_tx = tx;
+    q.manager.start_input_thread(
+        rx,
+        &q.manager.running["next"].input_state,
+        false,
+        &CursorSender::new(q.tx.clone(), false),
+        &q.tx,
+    );
+    q.start_inputs();
+    let shift = |action| HostControlMessage::Input {
+        event: RemoteDesktopInputEvent::Key {
+            code: "ShiftLeft".into(),
+            action,
+            modifiers: vec![],
+        },
+    };
+    q.send(shift(rd_protocol::KeyAction::Down)).await;
+    let (entered, wait) = oneshot::channel();
+    let (resume, blocked) = std::sync::mpsc::channel();
+    q.manager.running["v"]
+        .input_tx
+        .send(InputTaskCommand::Barrier(entered, blocked))
+        .await
+        .unwrap();
+    wait.await.unwrap();
+    assert!(q.desk.shift_held.load(Ordering::SeqCst));
+    q.send(click(MouseButtonAction::Click)).await;
+    q.send(mode(SessionMode::View)).await;
+    q.manager
+        .dispatch_control_message("next", 2, mode(SessionMode::Control))
+        .await;
+    q.manager
+        .dispatch_control_message("next", 2, shift(rd_protocol::KeyAction::Down))
+        .await;
+    q.drain_viewer("next").await;
+    let released_before_handoff = q.desk.releases.load(Ordering::SeqCst);
+    resume.send(()).unwrap();
+    q.send(HostControlMessage::InputReleaseAll).await;
+    q.drain_inputs().await;
+    assert!(
+        q.desk.shift_held.load(Ordering::SeqCst),
+        "late release cleared the new owner's Shift"
+    );
+    assert_eq!(released_before_handoff, 1);
+    assert_eq!(q.desk.inputs.lock().unwrap().len(), 2);
+    q.manager
+        .dispatch_control_message("next", 2, shift(rd_protocol::KeyAction::Up))
+        .await;
+    q.drain_viewer("next").await;
+    assert!(!q.desk.shift_held.load(Ordering::SeqCst));
+}
+
+async fn drain_worker(viewer: &RunningViewer) {
+    let tx = &viewer.input_tx;
+    // Taking the last item means every earlier item has been processed.
+    tx.send(InputTaskCommand::CheckState).await.unwrap();
+    drop(
+        tokio::time::timeout(Duration::from_secs(5), tx.reserve_many(tx.max_capacity()))
+            .await
+            .unwrap()
+            .unwrap(),
+    );
+}
+
+async fn open_viewer(manager: &mut SessionManager, key: &str, control: u32, credit: u32) {
+    for (stream_id, channel, window) in [
+        (control, "rd/control", credit),
+        (control + 2, "rd/video", VIDEO_RECV_WINDOW),
+    ] {
+        manager
+            .handle_open(
+                stream_id,
+                OpenPayload {
+                    channel: channel.into(),
+                    init_window: Some(window),
+                    meta: Some(std::collections::BTreeMap::from([(
+                        "viewerId".into(),
+                        key.into(),
+                    )])),
+                    host_id: None,
+                    plugin_id: None,
+                    peer_device_id: None,
+                    peer_device_name: None,
+                    via: None,
+                },
+            )
+            .await;
+    }
+    manager
+        .dispatch_control_message(
+            key,
+            control,
+            HostControlMessage::SessionStart {
+                viewer_id: key.into(),
+                mode: SessionMode::Control,
+                quality: QualityPreset::Smooth,
+                codec: VideoCodec::Jpeg,
+                display_index: 0,
+                map_primary_modifier: false,
+                local_cursor: true,
+                cursor_images: false,
+                transport_hint: None,
+            },
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn control_timeout_ends_both_streams_only_for_the_stalled_viewer() {
+    use rd_ipc::BusFrameType;
+    use tokio::io::AsyncReadExt;
+    let desk = Desk::new(Duration::ZERO);
+    let (io, mut peer) = tokio::io::duplex(1 << 20);
+    let client = StreamBusClient::from_async_stream(io);
+    let mut manager = SessionManager::new(desk, client.handle.clone());
+    open_viewer(&mut manager, "stalled", 2, 1).await;
+    open_viewer(&mut manager, "other", 6, CONTROL_RECV_WINDOW).await;
+    let mut decoder = rd_ipc::BusFrameDecoder::new();
+    let mut buf = [0; 8192];
+    let mut ended = Vec::new();
+    let mut saw_other = false;
+    let mut saw_picture = false;
+    let mut resumed = false;
+    let result = tokio::time::timeout(CONTROL_SEND_TIMEOUT + Duration::from_secs(4), async {
+        loop {
+            let n = tokio::select! {
+                finished = manager.next_finished() => {
+                    manager.finish_viewer(finished).await;
+                    continue;
+                }
+                read = peer.read(&mut buf) => read.unwrap(),
+            };
+            assert_ne!(n, 0);
+            for f in decoder.push(&buf[..n]).unwrap() {
+                match (f.frame_type, f.stream_id) {
+                    (BusFrameType::End | BusFrameType::Cancel, id) => ended.push(id),
+                    (BusFrameType::Data, 4) => saw_picture = true,
+                    (BusFrameType::Data, 8) if resumed => return,
+                    (BusFrameType::Data, 8) => saw_other = true,
+                    _ => {}
+                }
+            }
+            if ended.len() == 2 && !resumed {
+                assert!(saw_picture && saw_other);
+                manager
+                    .dispatch_control_message("other", 6, HostControlMessage::VideoRequestKeyframe)
+                    .await;
+                resumed = true;
+            }
+        }
+    })
+    .await;
+    ended.sort_unstable();
+    assert_eq!(ended, [2, 4], "missing terminal frames");
+    result.expect("second viewer stopped");
+    assert!(!manager.running.contains_key("stalled"));
+    assert!(manager.running.contains_key("other"));
+    for id in [2, 4] {
+        assert!(!manager.stream_roles.contains_key(&id));
+        assert!(manager.bus.available_send_credit(id).is_none());
+    }
+}
+
+#[tokio::test]
+async fn a_stalled_writer_replays_the_static_target_after_the_notice() {
+    use rd_ipc::{encode_bus_frame, encode_credit_payload, BusFrame, BusFrameType};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let desk = Desk::new(Duration::ZERO);
+    let (io, mut peer) = tokio::io::duplex(1 << 20);
+    let client = StreamBusClient::from_async_stream(io);
+    let mut manager = SessionManager::new(desk.clone(), client.handle.clone());
+    open_viewer(&mut manager, "v", 2, 0).await;
+    manager.dispatch_control_message("v", 2, select(1)).await;
+    let mut bus = rd_ipc::BusFrameDecoder::new();
+    let mut video = rd_protocol::VideoPacketDecoder::new();
+    let mut control = ControlMessageDecoder::new();
+    let mut buf = [0; 8192];
+    let mut announced = false;
+    let mut early = None;
+    tokio::time::timeout(CONTROL_SEND_TIMEOUT, async {
+        loop {
+            let n = peer.read(&mut buf).await.unwrap();
+            assert_ne!(n, 0);
+            for frame in bus.push(&buf[..n]).unwrap() {
+                if frame.frame_type != BusFrameType::Data {
+                    continue;
+                }
+                if frame.stream_id == 2 {
+                    announced |= control
+                        .push::<PluginControlMessage>(&frame.payload)
+                        .unwrap()
+                        .iter()
+                        .any(|m| {
+                            matches!(
+                                m,
+                                PluginControlMessage::DisplaysChanged {
+                                    active_display_index: 1,
+                                    ..
+                                }
+                            )
+                        });
+                    continue;
+                }
+                for packet in video.push(&frame.payload).unwrap() {
+                    let h = packet.header;
+                    assert_eq!((h.frame_kind, h.display_index), (FrameKind::JpegFrame, 1));
+                    if announced {
+                        assert_eq!(early, Some(h.timestamp_us));
+                        return;
+                    }
+                    assert!(early.replace(h.timestamp_us).is_none());
+                    manager
+                        .dispatch_control_message(
+                            "v",
+                            2,
+                            HostControlMessage::VideoAck {
+                                seq: h.seq,
+                                decode_ms: None,
+                                recv_at_us: None,
+                                bytes: None,
+                            },
+                        )
+                        .await;
+                    manager
+                        .dispatch_control_message("v", 2, click(MouseButtonAction::Click))
+                        .await;
+                    drain_worker(&manager.running["v"]).await;
+                    assert!(desk.inputs.lock().unwrap().is_empty());
+                    let credit = BusFrame {
+                        frame_type: BusFrameType::Credit,
+                        stream_id: 2,
+                        payload: bytes::Bytes::copy_from_slice(&encode_credit_payload(
+                            CONTROL_RECV_WINDOW,
+                        )),
+                    };
+                    peer.write_all(&encode_bus_frame(&credit).unwrap())
+                        .await
+                        .unwrap();
+                }
+            }
+        }
+    })
+    .await
+    .expect("no static replay after control credit returned");
+    manager
+        .dispatch_control_message("v", 2, click(MouseButtonAction::Click))
+        .await;
+    drain_worker(&manager.running["v"]).await;
+    assert_eq!(desk.inputs.lock().unwrap()[0].0, desk.list_displays()[1].id);
 }

@@ -50,6 +50,7 @@ pub(crate) struct Desk {
     saver_closed: AtomicBool,
     pub(crate) inputs: Mutex<Vec<(u32, RemoteDesktopInputEvent)>>,
     pub(crate) releases: AtomicUsize,
+    pub(crate) shift_held: AtomicBool,
     captures: Mutex<Vec<Capture>>,
     capture_started: tokio::sync::Notify,
     running: Arc<AtomicUsize>,
@@ -108,6 +109,7 @@ impl Desk {
             saver_closed: AtomicBool::new(false),
             inputs: Mutex::default(),
             releases: AtomicUsize::new(0),
+            shift_held: AtomicBool::new(false),
             captures: Mutex::default(),
             capture_started: tokio::sync::Notify::new(),
             running: Arc::default(),
@@ -318,6 +320,12 @@ impl PlatformBackend for Desk {
         _map_primary_modifier: bool,
         _cursor_images: bool,
     ) -> InputResult {
+        if let RemoteDesktopInputEvent::Key { code, action, .. } = event {
+            if code == "ShiftLeft" {
+                self.shift_held
+                    .store(*action == rd_protocol::KeyAction::Down, Ordering::SeqCst);
+            }
+        }
         self.inputs
             .lock()
             .unwrap()
@@ -325,6 +333,7 @@ impl PlatformBackend for Desk {
         InputResult::Ok(None)
     }
     fn release_all_inputs(&self) {
+        self.shift_held.store(false, Ordering::SeqCst);
         self.releases.fetch_add(1, Ordering::SeqCst);
     }
 }
