@@ -3,7 +3,7 @@
 use super::super::{key_input, send_inputs};
 use super::{pump, wait_messages};
 use crate::keymap::{w3c_code_to_windows_vk, windows_modifier_vks};
-use crate::platform::windows_cover_rules::{modifier, Event, Rules};
+use crate::platform::windows_cover_rules::{modifier, packet_tag, Event, Rules};
 use rd_protocol::stdio::CoverRequest;
 use std::cell::RefCell;
 use std::hash::{BuildHasher, RandomState};
@@ -20,7 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub(crate) fn tag() -> usize {
     static TAG: OnceLock<usize> = OnceLock::new();
-    *TAG.get_or_init(|| (RandomState::new().hash_one(std::process::id()) as usize).max(1))
+    *TAG.get_or_init(|| packet_tag(RandomState::new().hash_one(std::process::id())))
 }
 
 #[derive(Default)]
@@ -86,6 +86,9 @@ unsafe extern "system" fn keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     CallNextHookEx(None, code, w, l)
 }
 
+#[cfg(test)]
+pub(crate) static VIEWER_CLICK: AtomicBool = AtomicBool::new(false);
+
 unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     if code == 0 {
         let m = &*(l.0 as *const MSLLHOOKSTRUCT);
@@ -101,7 +104,12 @@ unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             ),
             _ => Event::Wheel,
         };
-        if !allow(event, m.flags & LLMHF_INJECTED != 0, m.dwExtraInfo, m.time) {
+        let injected = m.flags & LLMHF_INJECTED != 0;
+        #[cfg(test)]
+        if matches!(event, Event::Button(0, true, ..)) && injected && m.dwExtraInfo == tag() {
+            VIEWER_CLICK.store(true, Ordering::Relaxed);
+        }
+        if !allow(event, injected, m.dwExtraInfo, m.time) {
             return LRESULT(1);
         }
     }

@@ -359,3 +359,22 @@ impl Rules {
         flags_for(self.sources[injected as usize].modifiers)
     }
 }
+
+#[test]
+fn marker_survives_mouse_packet_width() {
+    for seed in [0, u64::MAX, 1 << 40, 0x1234_5678_90ab_cdef] {
+        let tag = packet_tag(seed);
+        assert_ne!(tag, 0);
+        assert_eq!(tag as i32 as usize, tag);
+        assert_eq!(
+            Rules::default().decide(Button(0, true, 0, 0), true, tag as u32 as usize, tag),
+            (true, None)
+        );
+    }
+}
+
+/// Use the common range of pointer-sized extra info and 32-bit mouse
+/// packets, independent of whether the receiver sign-extends the value.
+pub fn packet_tag(random: u64) -> usize {
+    (random as usize & i32::MAX as usize).max(1)
+}

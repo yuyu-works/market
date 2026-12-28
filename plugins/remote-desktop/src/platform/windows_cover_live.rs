@@ -27,7 +27,19 @@ fn child() {
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();
         match line.as_str() {
-            "send" => input_pair(),
+            "send" => {
+                input_pair();
+                for _ in 0..50 {
+                    if cover::input::VIEWER_CLICK.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                }
+                assert!(
+                    cover::input::VIEWER_CLICK.load(Ordering::Relaxed),
+                    "mouse hook did not recognize viewer tag"
+                );
+            }
             "off" => assert!(backend.uncover_screen().state.ok),
             _ => {
                 let req = serde_json::from_str(&line).unwrap();
@@ -309,6 +321,18 @@ unsafe fn run() {
         scene.input,
         [1, 1],
         "other-process input reached the desktop"
+    );
+    check_panels(pid, hwnd);
+    let mut point = POINT::default();
+    GetCursorPos(&mut point).unwrap();
+    let mut bounds = RECT::default();
+    GetWindowRect(hwnd, &mut bounds).unwrap();
+    assert!(
+        point.x >= bounds.left
+            && point.x < bounds.right
+            && point.y >= bounds.top
+            && point.y < bounds.bottom,
+        "cursor left the input test window"
     );
     command(&mut scene, "send");
     assert_eq!(
