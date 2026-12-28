@@ -23,13 +23,13 @@ mod uipi;
 mod win_clicks;
 
 use platform::create_backend;
-use rd_ipc::{read_stdio_lines, BusEvent, StdioWriter, StreamBusClient};
+use rd_ipc::{stdio::read_stdio_with_exit, BusEvent, StdioWriter, StreamBusClient};
 use rd_protocol::{
     HostStdioMessage, PluginStdioMessage, PLUGIN_CAPABILITIES, PLUGIN_ID, PLUGIN_VERSION,
 };
 use session::SessionManager;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 fn should_use_synthetic_source() -> bool {
     let arg_flag = std::env::args().any(|a| a == "--synthetic-test-source");
@@ -98,13 +98,66 @@ fn main() {
 async fn async_main() {
     let synthetic = should_use_synthetic_source();
     let backend = create_backend(synthetic);
+    run_stdio(backend, Duration::from_secs(10)).await;
+}
+
+// EOF can arrive before the loop processes its first queued cover. Remember both
+// events, and never hold this mutex across a platform call.
+#[derive(Default)]
+struct CoverExit {
+    started: Option<Instant>,
+    #[cfg(target_os = "macos")]
+    timeout: Option<Duration>,
+    #[cfg(target_os = "macos")]
+    armed: bool,
+}
+
+impl CoverExit {
+    fn begin(&mut self) -> Instant {
+        let start = *self.started.get_or_insert_with(Instant::now);
+        #[cfg(target_os = "macos")]
+        if let Some(timeout) = self.timeout.take_if(|_| self.armed) {
+            std::thread::spawn(move || {
+                std::thread::sleep(timeout.saturating_sub(start.elapsed()));
+                unsafe { macos_emergency_exit(0) }
+            });
+        }
+        start
+    }
+
+    #[cfg(target_os = "macos")]
+    fn arm(&mut self) {
+        self.armed = true;
+        if self.started.is_some() {
+            self.begin();
+        }
+    }
+}
+
+async fn run_stdio(backend: Arc<dyn platform::PlatformBackend>, timeout: Duration) {
+    let exit = Arc::new(Mutex::new(CoverExit {
+        #[cfg(target_os = "macos")]
+        timeout: Some(timeout),
+        ..Default::default()
+    }));
+    let reader = exit.clone();
+    let rx = read_stdio_with_exit(move || {
+        reader.lock().unwrap().begin();
+    });
     // Leave a second for removing the panels and stopping the runtime.
-    run_host(backend, read_stdio_lines(), Duration::from_secs(9)).await;
+    run_host(
+        backend,
+        rx,
+        exit,
+        timeout.saturating_sub(Duration::from_secs(1)),
+    )
+    .await;
 }
 
 async fn run_host(
     backend: Arc<dyn platform::PlatformBackend>,
     mut stdio_rx: tokio::sync::mpsc::Receiver<HostStdioMessage>,
+    exit: Arc<Mutex<CoverExit>>,
     lock_budget: Duration,
 ) {
     let writer = StdioWriter::new();
@@ -113,7 +166,8 @@ async fn run_host(
     let (_cover_tx, mut cover_events) =
         tokio::sync::mpsc::unbounded_channel::<PluginStdioMessage>();
     #[cfg(target_os = "macos")]
-    let mut terminate: Option<tokio::signal::unix::Signal> = None;
+    let mut listening = false;
+    let (_term_tx, mut term_rx) = tokio::sync::mpsc::channel(1);
 
     let mut bus_events: Option<tokio::sync::mpsc::Receiver<BusEvent>> = None;
     let mut sessions: Option<SessionManager> = None;
@@ -127,14 +181,7 @@ async fn run_host(
     loop {
         tokio::select! {
             biased;
-            _ = async {
-                #[cfg(target_os = "macos")]
-                if let Some(signal) = terminate.as_mut() {
-                    signal.recv().await;
-                    return;
-                }
-                std::future::pending::<()>().await;
-            } => break,
+            Some(()) = term_rx.recv() => break,
             stdio_msg = stdio_rx.recv() => {
                 let Some(msg) = stdio_msg else {
                     // EOF, quit and SIGTERM share the same teardown.
@@ -197,16 +244,24 @@ async fn run_host(
                     }
                     HostStdioMessage::RdCover { id, request } => {
                         #[cfg(target_os = "macos")]
-                        if request.on && terminate.is_none() {
+                        if request.on && !listening {
                             platform::macos::subscribe_cover_events(_cover_tx.clone());
                             use tokio::signal::unix::{signal, SignalKind};
-                            terminate = signal(SignalKind::terminate()).ok();
-                            if terminate.is_none() {
+                            let Ok(mut signal) = signal(SignalKind::terminate()) else {
                                 let _ = writer.send(&PluginStdioMessage::RdCoverResult {
                                     id, state: Default::default(), image_failed: false,
                                 });
                                 continue;
-                            }
+                            };
+                            let tx = _term_tx.clone();
+                            let shutdown = exit.clone();
+                            exit.lock().unwrap().arm();
+                            tokio::spawn(async move {
+                                signal.recv().await;
+                                shutdown.lock().unwrap().begin();
+                                let _ = tx.send(()).await;
+                            });
+                            listening = true;
                         }
                         let result = if request.on {
                             backend.cover_screen(&request)
@@ -322,13 +377,9 @@ async fn run_host(
     }
 
     if let Some(lock) = lock_on_exit {
-        // Even a stalled OS call or main run loop must never strand the local user.
-        #[cfg(all(target_os = "macos", not(test)))]
-        std::thread::spawn(|| {
-            std::thread::sleep(Duration::from_secs(10));
-            unsafe { macos_emergency_exit(0) }
-        });
+        let start = exit.lock().unwrap().begin();
         if lock {
+            let lock_budget = lock_budget.saturating_sub(start.elapsed());
             let platform = backend.clone();
             let task = tokio::task::spawn_blocking(move || platform.lock_screen());
             let _ = tokio::time::timeout(lock_budget, task).await;
@@ -343,7 +394,7 @@ async fn run_host(
     backend.release_all_inputs();
 }
 
-#[cfg(all(target_os = "macos", not(test)))]
+#[cfg(target_os = "macos")]
 extern "C" {
     #[link_name = "_exit"]
     fn macos_emergency_exit(status: i32) -> !;

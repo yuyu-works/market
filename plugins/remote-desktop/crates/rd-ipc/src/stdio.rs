@@ -37,11 +37,19 @@ impl StdioWriter {
 /// Spawns an async reader on `stdin` that parses incoming `HostStdioMessage` JSON lines.
 /// Returns a channel receiver that closes on EOF (signaling graceful shutdown).
 pub fn read_stdio_lines() -> mpsc::Receiver<HostStdioMessage> {
-    read_lines(tokio::io::stdin())
+    read_lines(tokio::io::stdin(), || {})
+}
+
+/// Notify the shutdown watchdog even when the host loop is stuck in a platform call.
+pub fn read_stdio_with_exit(
+    on_exit: impl FnOnce() + Send + 'static,
+) -> mpsc::Receiver<HostStdioMessage> {
+    read_lines(tokio::io::stdin(), on_exit)
 }
 
 fn read_lines(
     stdin: impl tokio::io::AsyncRead + Unpin + Send + 'static,
+    on_exit: impl FnOnce() + Send + 'static,
 ) -> mpsc::Receiver<HostStdioMessage> {
     let (tx, rx) = mpsc::channel::<HostStdioMessage>(128);
     tokio::spawn(async move {
@@ -64,8 +72,12 @@ fn read_lines(
                     }
                     match serde_json::from_str::<HostStdioMessage>(trimmed) {
                         Ok(msg) => {
-                            let is_quit = matches!(msg, HostStdioMessage::Quit);
-                            if tx.send(msg).await.is_err() || is_quit {
+                            if matches!(msg, HostStdioMessage::Quit) {
+                                on_exit();
+                                let _ = tx.send(msg).await;
+                                return;
+                            }
+                            if tx.send(msg).await.is_err() {
                                 break;
                             }
                         }
@@ -81,6 +93,7 @@ fn read_lines(
                 Err(_) => break,
             }
         }
+        on_exit();
     });
     rx
 }
@@ -95,7 +108,7 @@ mod tests {
 {"type":"rd.cover","id":1,"on":true,"passKeys":[{"code":42}]}
 {"type":"rd.probe","id":2}
 "#;
-        let mut rx = read_lines(&input[..]);
+        let mut rx = read_lines(&input[..], || {});
         assert_eq!(
             rx.recv().await,
             Some(HostStdioMessage::RdProbe { id: 2.into() })

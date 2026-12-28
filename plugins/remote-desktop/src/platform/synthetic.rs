@@ -54,6 +54,8 @@ pub struct SyntheticTestBackend {
     #[cfg(test)]
     pub(crate) cover_calls: Arc<Mutex<Vec<&'static str>>>,
     #[cfg(test)]
+    pub(crate) before_call: Option<fn(&str)>,
+    #[cfg(test)]
     pub(crate) lock_delay: Mutex<Duration>,
     cursor: Arc<Mutex<(f64, f64)>>,
     injected_count: Arc<Mutex<u64>>,
@@ -65,6 +67,8 @@ impl SyntheticTestBackend {
             #[cfg(test)]
             cover_calls: Arc::default(),
             #[cfg(test)]
+            before_call: None,
+            #[cfg(test)]
             lock_delay: Mutex::default(),
             cursor: Arc::new(Mutex::new((0.5, 0.5))),
             injected_count: Arc::new(Mutex::new(0)),
@@ -74,6 +78,10 @@ impl SyntheticTestBackend {
 
 impl PlatformBackend for SyntheticTestBackend {
     fn cover_screen(&self, _: &rd_protocol::stdio::CoverRequest) -> super::CoverResult {
+        #[cfg(test)]
+        if let Some(hook) = self.before_call {
+            hook("cover");
+        }
         #[cfg(test)]
         self.cover_calls.lock().unwrap().push("cover");
         super::CoverResult {
@@ -87,6 +95,10 @@ impl PlatformBackend for SyntheticTestBackend {
     }
 
     fn uncover_screen(&self) -> super::CoverResult {
+        #[cfg(test)]
+        if let Some(hook) = self.before_call {
+            hook("uncover");
+        }
         #[cfg(test)]
         self.cover_calls.lock().unwrap().push("uncover");
         let mut result = super::CoverResult::default();
@@ -134,6 +146,10 @@ impl PlatformBackend for SyntheticTestBackend {
     }
 
     fn list_displays(&self) -> Vec<DisplayInfo> {
+        #[cfg(test)]
+        if let Some(hook) = self.before_call {
+            hook("list");
+        }
         vec![
             DisplayInfo {
                 id: 1,

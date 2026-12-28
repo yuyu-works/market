@@ -15,7 +15,12 @@ async fn run(messages: &[&str], lock_delay: Duration) -> Vec<&'static str> {
     drop(tx);
     tokio::time::timeout(
         Duration::from_millis(500),
-        run_host(backend.clone(), rx, Duration::from_millis(30)),
+        run_host(
+            backend.clone(),
+            rx,
+            Arc::default(),
+            Duration::from_millis(30),
+        ),
     )
     .await
     .expect("must not wait indefinitely for the lock");
@@ -58,4 +63,79 @@ async fn no_lock_after_preview_explicit_removal_or_no_request() {
         run(&[PROTECTED, PREVIEW], Duration::ZERO).await,
         ["cover", "cover", "uncover"]
     );
+}
+
+// The child runs the real stdin and signal listeners with a fake, blocked platform.
+// Only the emergency exit can return success. Never send a signal to the test runner.
+#[cfg(target_os = "macos")]
+#[test]
+fn stalled_platform_exit() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const STALL: &str = "RD_TEST_STALL";
+    if std::env::var_os(STALL).is_some() {
+        let mut backend = SyntheticTestBackend::new();
+        backend.before_call = Some(|call| {
+            static LISTS: AtomicUsize = AtomicUsize::new(0);
+            // Skip startup and the synthetic cover's display lookup.
+            if call == "list" && LISTS.fetch_add(1, Ordering::Relaxed) < 2 {
+                return;
+            }
+            if call == std::env::var(STALL).unwrap() {
+                println!("blocked");
+                std::thread::sleep(Duration::from_secs(1));
+                std::process::exit(1);
+            }
+        });
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(run_stdio(Arc::new(backend), Duration::from_millis(100)));
+        panic!("unexpected graceful exit");
+    }
+
+    let mut failures = vec![];
+    for (call, extra) in [
+        ("cover", ""),
+        ("uncover", OFF),
+        ("list", r#"{"type":"rd.probe","id":4}"#),
+    ] {
+        for exit in ["quit", "eof", "term"] {
+            let mut child = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "cover_tests::stalled_platform_exit",
+                    "--nocapture",
+                ])
+                .env(STALL, call)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut input = child.stdin.take().unwrap();
+            writeln!(input, "{PROTECTED}\n{extra}").unwrap();
+            let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+            assert!(lines.any(|line| line.unwrap().ends_with("blocked")));
+            let start = std::time::Instant::now();
+            match exit {
+                "quit" => writeln!(input, "{QUIT}").unwrap(),
+                "eof" => drop(input),
+                _ => assert!(Command::new("/bin/kill")
+                    .arg("-TERM")
+                    .arg(child.id().to_string())
+                    .status()
+                    .unwrap()
+                    .success()),
+            }
+            let status = child.wait().unwrap();
+            if !status.success() || start.elapsed() >= Duration::from_millis(750) {
+                failures.push((call, exit));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "missed emergency exits: {failures:?}");
 }
