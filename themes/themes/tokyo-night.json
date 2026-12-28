@@ -2,10 +2,10 @@
   "kettuTheme": 2,
   "name": "Tokyo Night",
   "author": "enkia",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "license": "MIT",
   "source": "https://github.com/tokyo-night/tokyo-night-vscode-theme",
-  "description": "Clean Tokyo downtown nightscape palette with Day for light and Night or Storm for dark.",
+  "description": "Blue and violet highlights recall city lights against pale gray or deep indigo. Choose Night or Storm for dark mode.",
   "options": [
     {
       "id": "dark-variant",

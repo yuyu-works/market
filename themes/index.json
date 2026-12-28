@@ -5,10 +5,10 @@
       "id": "catppuccin",
       "name": "Catppuccin",
       "author": "Catppuccin",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "license": "MIT",
       "file": "themes/catppuccin.json",
-      "sha256": "d9977da2b0236125a8891e5cd0e6a51af54f05ce9ac92fb7eedffcc8cd732e7a",
+      "sha256": "15ab800d2fd4b1ad91cc422d27b154e45f3c67ee4aec4fc3b167c18b7dbb9725",
       "preview": {
         "light": {
           "bg-app": "#eff1f5",
@@ -75,10 +75,10 @@
       "id": "gruvbox",
       "name": "Gruvbox",
       "author": "Pavel Pertsev (morhetz)",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "license": "MIT",
       "file": "themes/gruvbox.json",
-      "sha256": "82235705349b4d8f6bd0db1fe8e30625eaef741b40eeaf097403efc8eb74e16e",
+      "sha256": "906004a1ee4e8e6cba95d2d5a96376dd5acaeac72fa9861277e7f37b5204e227",
       "preview": {
         "light": {
           "bg-app": "#fbf1c7",
@@ -110,10 +110,10 @@
       "id": "nord",
       "name": "Nord",
       "author": "Arctic Ice Studio",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "license": "MIT",
       "file": "themes/nord.json",
-      "sha256": "97fc2c7deb0bccae57d6afa75e164cc8250cfdae657658526c69bda08ff64103",
+      "sha256": "1c5f3f82890f2f7c2ffc243003a77ea7e8595396e0464321b4c7aa2f9d2fbc5d",
       "preview": {
         "light": {
           "bg-app": "#eceff4",
@@ -145,10 +145,10 @@
       "id": "paper",
       "name": "Paper",
       "author": "Kettu",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "license": "MIT",
       "file": "themes/paper.json",
-      "sha256": "01100697206aa36fbe491646b4193543844c72a5dbd30affa936fe81e01c8455",
+      "sha256": "a5308783f43fc3a0a0c7a15b30fd4b58ecee13951f0efa6477b9345e0dbfb542",
       "preview": {
         "light": {
           "bg-app": "#fdfcf9",
@@ -180,10 +180,10 @@
       "id": "rose-pine",
       "name": "Rosé Pine",
       "author": "Rosé Pine",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "license": "MIT",
       "file": "themes/rose-pine.json",
-      "sha256": "0b5430d5c4f1131b005a6352baa906edcbfb0ad1d98a844ca5d83bcea6028950",
+      "sha256": "dec4ff907a4778a08f76b81f9adb8bca53e50c16a3df658f2fa5d1d9e057b89b",
       "preview": {
         "light": {
           "bg-app": "#faf4ed",
@@ -215,10 +215,10 @@
       "id": "solarized",
       "name": "Solarized",
       "author": "Ethan Schoonover",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "license": "MIT",
       "file": "themes/solarized.json",
-      "sha256": "0b4186b07c8a2f9ca851222a3f69fef226a72dc2f46cd1c6ec10a7f54f2e4ae7",
+      "sha256": "58c8a3246922aa48f7c4e27c9ef4a7b8657618c536c04ff64ef5095f1ba96ad7",
       "preview": {
         "light": {
           "bg-app": "#fdf6e3",
@@ -250,10 +250,10 @@
       "id": "tokyo-night",
       "name": "Tokyo Night",
       "author": "enkia",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "license": "MIT",
       "file": "themes/tokyo-night.json",
-      "sha256": "b94dfc5249b70faea4f67d739b0df195d6a64fe290f6202bd2e231d9710f0a46",
+      "sha256": "e74b06df18f665318a472fba72e5a9f00a50da7153e248211296d7d781b09ce0",
       "preview": {
         "light": {
           "bg-app": "#e6e7ed",
