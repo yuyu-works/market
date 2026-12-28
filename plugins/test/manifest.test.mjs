@@ -637,4 +637,6 @@ test('dependency check describes the lookup and its destinations in one line', (
   assert.equal(text['zh-CN'], '查出有漏洞的依赖，核对智能体新加的包。包名会发给 OSV 和 deps.dev。')
   assert.match(text.en, /^Check .*names to OSV .*deps\.dev/)
   assert.ok(text.en.length <= 50)
+  // The catalog uses the first sentence of the full English description.
+  assert.equal(read('dependency-check').description.split('. ')[0] + '.', text.en)
 })

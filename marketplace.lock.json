@@ -331,15 +331,15 @@
     "plugins/dependency-check": {
       "id": "63vaji7sms",
       "version": "1.0.1",
-      "files": "369fb71caff1c99ec6cb1eb5e87ffbcfe8f9f32eae1f198efa75399130f883ae",
+      "files": "046c9841c9f6af249374332730e5c0c9f957e48aa885f2ca14e27c335442ab16",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "dependency-check",
         "official": true,
-        "packageSha256": "b49c41997550a015b42039b85304c28ed0c64b3da7001fe99116080d6940aafb",
-        "manifestSha256": "c876817306881ed2d85d497ff6670f335e7d0d08810e5af878b1a5e16722b04b"
+        "packageSha256": "0f81a28abfe91646238c20b145bef9102678a01b6bf73053fad55d02525e0425",
+        "manifestSha256": "cbc72f6cc79bdd7e08d174dd882a7c2733488f47b15d5dc2ecc7468794723cdc"
       },
-      "updatedAt": "2026-12-28T12:57:36Z"
+      "updatedAt": "2026-12-28T13:27:44Z"
     },
     "plugins/discord-bot": {
       "id": "6cww522csm",
