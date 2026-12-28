@@ -10,6 +10,7 @@ struct CoverTests {
         checkLockDeadline()
         checkLocalInput()
         checkPassThrough()
+        checkHeldInputs()
         let env = ProcessInfo.processInfo.environment
         guard env["KETTU_RD_LIVE_COVER"] == "1", env["GITHUB_ACTIONS"] == "true",
               env["RUNNER_ENVIRONMENT"] == "github-hosted" else {
@@ -74,6 +75,8 @@ struct CoverTests {
         precondition(!passes(.leftMouseUp, inside))
         precondition(passes(.leftMouseDown, inside))
         precondition(!passes(.rightMouseUp, outside, button: 1))
+        precondition(!passes(.leftMouseUp, outside, pid: 13))
+        precondition(!passes(.leftMouseDragged, outside, pid: 13))
         precondition(passes(.leftMouseDragged, outside))
         precondition(passes(.leftMouseUp, outside))
         precondition(!passes(.leftMouseDragged, inside))
@@ -83,6 +86,7 @@ struct CoverTests {
         precondition(!passes(.keyDown, code: 47, flags: [.maskControl, .maskCommand]))
         precondition(!passes(.keyDown, code: 47, flags: chord.union(.maskShift)))
         precondition(passes(.keyDown, code: 47, flags: chord))
+        precondition(!passes(.keyUp, code: 47, pid: 13))
         precondition(passes(.keyUp, code: 47))
         precondition(!passes(.keyUp, code: 47))
         precondition(passes(.keyDown, code: 12, flags: [.maskControl, .maskCommand]))
@@ -96,6 +100,27 @@ struct CoverTests {
         precondition(remote.allow && remote.kind == nil)
         precondition(rules.decide(.mouseMoved, source: 13, ownPID: 12).kind == .move)
         precondition(rules.decide(.scrollWheel, source: 13, ownPID: 12).kind == .press)
+    }
+
+    static func checkHeldInputs() {
+        var rules = CoverRules(rects: [], keys: [])
+        rules.heldKeys = [36, 55]
+        rules.heldButtons = [0]
+        func check(_ type: CGEventType, _ allow: Bool, _ kind: LocalInputKind?,
+                   key: Int64 = 0, source: Int64 = 0) {
+            let result = rules.decide(type, source: source, ownPID: 12, key: key)
+            precondition(result.allow == allow && result.kind == kind)
+        }
+        check(.keyUp, false, .press, key: 36, source: 13)
+        check(.keyDown, false, nil, key: 36)
+        check(.keyUp, true, nil, key: 36)
+        check(.keyUp, false, .press, key: 36)
+        check(.flagsChanged, true, nil, key: 55)
+        check(.leftMouseUp, false, .press, source: 13)
+        check(.leftMouseDragged, false, nil)
+        check(.leftMouseUp, true, nil)
+        check(.leftMouseDown, false, .press)
+        check(.leftMouseUp, false, .press)
     }
 
     static func checkLocalInput() {
