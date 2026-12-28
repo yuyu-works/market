@@ -447,16 +447,16 @@
     },
     "plugins/gitlab": {
       "id": "id3ygky3rs",
-      "version": "1.0.1",
-      "files": "0f6e626923f51e54feefad4e94eeb4e8d7e6d03a134b1806cf4c74bcc0847a8a",
+      "version": "1.0.2",
+      "files": "7f36f15ed2e18d162b0e0c3ca549b5f8306585a001546b01337062a00b13496c",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "gitlab",
         "official": true,
-        "packageSha256": "d5a12949e4fea91e235263ee531a9afb7d0cfcec0914e67b67a9ae499bd841a4",
-        "manifestSha256": "5d8dbaeaad59faf82a1696ae0418c5a3dbedad9d51df47f4474e02c790be91c0"
+        "packageSha256": "9dfe3eff49ddc351cfba273b320bdc5c8d3a1b81db61aed5e505267ff2849641",
+        "manifestSha256": "7e7a4fa70e5dd9310e960c431c9b95723ca2eb397f4440a6dcddd43cee6cab92"
       },
-      "updatedAt": "2026-12-28T13:02:03Z"
+      "updatedAt": "2026-12-28T13:48:51Z"
     },
     "plugins/http-requests": {
       "id": "zg6un5g2vv",

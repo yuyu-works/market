@@ -12,8 +12,8 @@ What you get
 
 Set it up
 1. Open a project whose Git remote is on GitLab. Public projects can be read right away.
-2. For private projects, for logs and comments, and to change anything, make a personal access token in GitLab under Preferences > Access tokens with the scope api, or read_api to read only. Paste it on the plugin's page in the Marketplace.
-3. For a server of your own, enter its address there too, such as https://gitlab.example.com. An address in your own network works.
+2. For a server of your own, enter its address on the plugin’s settings page, such as https://gitlab.example.com. An address in your own network works.
+3. For private projects, for logs and comments, and to change anything, make a personal access token in GitLab under Preferences > Access tokens with the scope api, or read_api to read only. Paste it on the plugin's page in the Marketplace.
 4. Optionally enter a default project, as group/project, for projects that are not on GitLab.
 
 What it may do

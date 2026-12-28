@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { load } from '../test-support/load.mjs'
 
@@ -239,4 +240,13 @@ test('keeps the first origin across reloads, with a normalized default port', as
   const next = gitlab({ settings: { server: 'https://code.example.org:444' }, storage: Object.fromEntries(plugin.storage) })
   await assert.rejects(read(next), /enter.*token/i)
   assert.equal(next.requests.length, 0)
+})
+
+test('offers the server before the token in settings and setup instructions', () => {
+  const read = (file) => readFileSync(new URL(`../gitlab/${file}`, import.meta.url), 'utf8')
+  const { settings } = JSON.parse(read('plugin.json')).extensions['sh.kettu']
+  assert.deepEqual(settings.slice(0, 2).map(({ key }) => key), ['server', 'token'])
+  for (const file of ['README.md', 'README.zh-CN.md']) {
+    assert.match(read(file), /^2\. .*https:\/\/gitlab\.example\.com.*\n3\. .*read_api/m)
+  }
 })
