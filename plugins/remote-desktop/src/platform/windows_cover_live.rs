@@ -141,7 +141,7 @@ struct Scene {
 }
 
 impl Scene {
-    unsafe fn tick(&mut self, checking: bool) -> bool {
+    unsafe fn pump_input(&mut self) {
         let mut msg = MSG::default();
         while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
             if msg.hwnd == self.hwnd {
@@ -153,6 +153,10 @@ impl Scene {
             }
             DispatchMessageW(&msg);
         }
+    }
+
+    unsafe fn tick(&mut self, checking: bool) -> bool {
+        self.pump_input();
         self.pulse = !self.pulse;
         let shade = if self.pulse { 255 } else { 220 };
         let brush = CreateSolidBrush(COLORREF(if self.blue { shade << 16 } else { shade << 8 }));
@@ -341,6 +345,11 @@ unsafe fn run() {
     });
     let mut command = |scene: &mut Scene, line: &str| {
         writeln!(helper.0.stdin.as_mut().unwrap(), "{line}").unwrap();
+        if line.ends_with("-keyboard") {
+            rx.recv_timeout(Duration::from_secs(2)).unwrap();
+            scene.pump_input();
+            return;
+        }
         let until = Instant::now() + Duration::from_secs(10);
         loop {
             scene.tick(true);
@@ -519,7 +528,14 @@ unsafe fn run() {
             key_input(0x77, 0, KEYEVENTF_KEYUP),
         ];
         assert_eq!(SendInput(&keys, size_of::<INPUT>() as i32), 2);
-        scene.settle(true);
+        // Measure window delivery independently of desktop duplication.
+        let until = Instant::now() + Duration::from_millis(60);
+        while Instant::now() < until {
+            scene.pump_input();
+            thread::sleep(Duration::from_millis(2));
+        }
+        scene.pump_input();
+        assert_eq!(GetForegroundWindow(), scene.hwnd);
         scene.input[0] != before
     };
     let start = Instant::now();
@@ -534,7 +550,10 @@ unsafe fn run() {
             "mouse traffic masked keyboard loss"
         );
     }
-    assert!(start.elapsed() < Duration::from_secs(2));
+    assert!(!probe(&mut scene), "keyboard interception was intermittent");
+    let elapsed = start.elapsed();
+    println!("Verified keyboard interception after hook removal in {elapsed:?}");
+    assert!(elapsed < Duration::from_secs(2));
     command(&mut scene, "fail-keyboard");
     let wait_blocked = |scene: &mut Scene, expected: bool| {
         let start = Instant::now();
@@ -544,7 +563,8 @@ unsafe fn run() {
                 start.elapsed() < Duration::from_secs(2),
                 "missing hook status"
             );
-            scene.tick(true);
+            scene.pump_input();
+            thread::sleep(Duration::from_millis(5));
         }
     };
     wait_blocked(&mut scene, false);
