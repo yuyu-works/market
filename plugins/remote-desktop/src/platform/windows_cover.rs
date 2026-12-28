@@ -9,7 +9,7 @@ use super::{cover_supported, ensure_mta_com, enumerate_dxgi_displays, foreground
 use crate::platform::{
     windows_cover_rules::{
         covered_ids, overlaps, panel_plan, partition_panels, reminder, reorder, same_layout,
-        Activity, Layer, Limiter, Obstruction, PanelPhase,
+        Activity, Layer, LayoutRetry, Limiter, Obstruction, PanelPhase,
     },
     CoverResult,
 };
@@ -504,7 +504,7 @@ struct Desktop {
     parent: Option<u32>,
     elevated: bool,
     state: CoverState,
-    layout_ok: bool,
+    retry: LayoutRetry,
     offset: (f64, f64),
     limiter: Limiter,
     start: Instant,
@@ -523,17 +523,7 @@ impl Desktop {
     }
 
     fn ok(&self) -> bool {
-        self.layout_ok && !self.panels.iter().any(|p| p.obstruction.persistent())
-    }
-
-    fn layout_current(&self) -> bool {
-        let monitors = monitor_bounds();
-        !monitors.is_empty()
-            && self.panels.iter().all(|p| p.covers(p.rect))
-            && same_layout(
-                monitors,
-                self.panels.iter().map(|p| bounds(p.rect)).collect(),
-            )
+        self.retry.complete() && !self.panels.iter().any(|p| p.obstruction.persistent())
     }
 
     // WM_DISPLAYCHANGE may precede DXGI. Never size a window from a
@@ -582,9 +572,13 @@ impl Desktop {
         }
     }
 
-    fn show(&mut self, request: CoverRequest) -> CoverResult {
+    fn show(
+        &mut self,
+        request: CoverRequest,
+        monitors: Vec<[i32; 4]>,
+        sample: bool,
+    ) -> CoverResult {
         let first = self.settings.is_none();
-        let monitors = monitor_bounds();
         self.position(&monitors, first);
         let displays = enumerate_dxgi_displays();
         let changed = self.settings.as_ref().map(|s| &s.image) != Some(&request.image);
@@ -615,7 +609,7 @@ impl Desktop {
         for panel in self.panels.iter() {
             panel.passthrough(blocked);
         }
-        self.order(&request, false);
+        self.order(&request, sample);
         fade(changed, |alpha| {
             for panel in self.panels.iter_mut() {
                 if panel.frame(alpha).is_none() && alpha == 255 {
@@ -623,7 +617,9 @@ impl Desktop {
                 }
             }
         });
-        self.order(&request, false);
+        if first {
+            self.order(&request, false);
+        }
         let (covered, displaced) =
             partition_panels(std::mem::take(&mut self.panels), PanelPhase::Report, |p| {
                 (p.excluded(), p.opaque && p.in_position(p.rect))
@@ -649,7 +645,7 @@ impl Desktop {
         if ok {
             self.retiring.clear();
         }
-        self.layout_ok = ok;
+        self.retry.record(monitors, ok);
         self.settings = Some(request);
         self.state = CoverState {
             ok: self.ok(),
@@ -726,12 +722,13 @@ fn run(rx: mpsc::Receiver<Command>, events: Events, elevated: bool) {
         parent: parent_pid(),
         elevated,
         state: Default::default(),
-        layout_ok: false,
+        retry: Default::default(),
         offset: (0., 0.),
         limiter: Default::default(),
         start: Instant::now(),
     };
     let mut check = Instant::now();
+    let mut last_draw = check;
     loop {
         pump();
         let next = if desktop.settings.is_none() {
@@ -741,12 +738,14 @@ fn run(rx: mpsc::Receiver<Command>, events: Events, elevated: bool) {
         };
         match next {
             Ok((req, reply)) => {
+                desktop.retry = LayoutRetry::default();
                 let result = match req {
-                    Some(req) => desktop.show(req),
+                    Some(req) => desktop.show(req, monitor_bounds(), false),
                     None => desktop.remove(),
                 };
                 let _ = reply.send(result);
-                check = Instant::now();
+                last_draw = Instant::now();
+                check = last_draw;
             }
             Err(mpsc::TryRecvError::Disconnected) => break,
             Err(_) => {}
@@ -757,9 +756,13 @@ fn run(rx: mpsc::Receiver<Command>, events: Events, elevated: bool) {
         let notified = LAYOUT.replace(false);
         if notified || check.elapsed() >= Duration::from_millis(250) {
             let previous = desktop.state.clone();
-            let changed = notified || !desktop.layout_current();
-            if changed || !desktop.layout_ok {
-                desktop.show(request.clone());
+            let monitors = monitor_bounds();
+            let in_position = desktop.panels.iter().all(|p| p.covers(p.rect));
+            let elapsed_ms = last_draw.elapsed().as_millis() as u64;
+            let changed = notified || desktop.retry.due(&monitors, elapsed_ms, in_position);
+            if changed {
+                desktop.show(request.clone(), monitors, !notified);
+                last_draw = Instant::now();
             } else {
                 desktop.order(&request.clone(), true);
                 desktop.state.ok = desktop.ok();

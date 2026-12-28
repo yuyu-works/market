@@ -48,6 +48,41 @@ impl Obstruction {
     }
 }
 
+/// Only failed layout work backs off. Order and input checks keep their
+/// own cadence, even when the previous state reported an obstruction.
+#[derive(Default)]
+pub struct LayoutRetry {
+    monitors: Vec<[i32; 4]>,
+    delay_ms: u64,
+}
+
+impl LayoutRetry {
+    pub fn record(&mut self, monitors: Vec<[i32; 4]>, complete: bool) {
+        self.delay_ms = if complete {
+            0
+        } else if self.monitors != monitors || self.delay_ms == 0 {
+            250
+        } else {
+            (self.delay_ms * 2).min(2000)
+        };
+        self.monitors = monitors;
+    }
+
+    pub fn complete(&self) -> bool {
+        self.delay_ms == 0
+    }
+
+    pub fn due(&self, monitors: &[[i32; 4]], elapsed_ms: u64, in_position: bool) -> bool {
+        if monitors != self.monitors.as_slice() {
+            return true;
+        }
+        if self.complete() {
+            return !in_position;
+        }
+        elapsed_ms >= self.delay_ms
+    }
+}
+
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum Activity {
     Move,
@@ -288,6 +323,25 @@ mod tests {
         assert!(!blocked.observe(&[Other, Panel]));
         assert!(blocked.observe(&[Other, Panel]));
         assert!(!blocked.observe(&[Panel, Other]));
+    }
+
+    #[test]
+    fn redraws_back_off_only_for_the_same_failed_layout() {
+        let main = [0, 0, 1920, 1080];
+        let both = [main, [-1280, 0, 0, 720]];
+        let mut retry = LayoutRetry::default();
+        for delay in [250, 500, 1000, 2000, 2000] {
+            retry.record(vec![main], false);
+            assert!(!retry.due(&[main], delay - 1, false));
+            assert!(retry.due(&[main], delay, false));
+            assert!(retry.due(&both, 0, false));
+        }
+        retry.record(both.to_vec(), false);
+        assert!(retry.due(&both, 250, false));
+        retry.record(both.to_vec(), true);
+        assert!(!retry.due(&both, 10000, true));
+        assert!(retry.due(&both, 0, false));
+        assert!(retry.due(&[main], 0, true));
     }
 
     #[test]
