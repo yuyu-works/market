@@ -107,7 +107,7 @@ jobs:
         env:
           KETTU_RD_LIVE_COVER: '1'
         run: |
-          swiftc -O -parse-as-library remote-desktop/native/macos/{KettuRDBridge,CoverLock,CoverInput,CoverFilters,CoverPanel,ScreenCover,CoverTests}.swift -o remote-desktop/target/cover-tests
+          swiftc -O -assert-config Debug -parse-as-library remote-desktop/native/macos/{KettuRDBridge,CoverLock,CoverInput,CoverFilters,CoverPanel,ScreenCover,CoverTests}.swift -o remote-desktop/target/cover-tests
           remote-desktop/target/cover-tests
 
       # Only the binary leaves the runner, with its checksum, which the run's summary shows too,
