@@ -16,19 +16,99 @@ enum CoverLock {
               now: { ProcessInfo.processInfo.systemUptime }, wait: Thread.sleep(forTimeInterval:))
     }
 
+    typealias Screens = [CGDirectDisplayID: CGRect]
+
+    private static func activeScreens() -> Screens {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [:] }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return [:] }
+        var screens: Screens = [:]
+        for id in ids.prefix(Int(count)) {
+            let bounds = CGDisplayBounds(id)
+            guard !bounds.isEmpty else { return [:] }
+            screens[id] = bounds
+        }
+        return screens
+    }
+
+    // The cover queue owns input and teardown. A slow lookup can only publish to
+    // its own slot, never to the panels or to a subsequent removal.
+    private final class Lookup<Value> {
+        private let done = DispatchSemaphore(value: 0)
+        private var result: Value?
+
+        init(_ read: @escaping () -> Value) {
+            DispatchQueue.global(qos: .userInitiated).async { [self] in
+                result = read()
+                done.signal()
+            }
+        }
+
+        func value(until end: DispatchTime) -> Value? {
+            guard done.wait(timeout: end) == .success else { return nil }
+            return result
+        }
+    }
+
+    static func remove(screens: @escaping () -> Screens = activeScreens,
+                       reflow: @escaping (Screens, DispatchTime) -> Bool,
+                       isLocked: () -> Bool = isLocked,
+                       loginWindows: @escaping () -> [CGRect] = loginWindows,
+                       releaseInput: () -> Void, fade: () -> Void = {}, close: () -> Void) {
+        var released = false
+        func release() {
+            guard !released else { return }
+            released = true
+            releaseInput()
+        }
+        let locked = waitForScreen(screens: screens, reflow: reflow, isLocked: isLocked,
+                                   loginWindows: loginWindows, releaseInput: release)
+        if !locked { fade() }
+        release()
+        close()
+    }
+
     // IOConsoleLocked can precede the first frame of the lock animation by seconds.
     // Return false on unlock so the caller can use its ordinary fade.
-    static func waitForScreen(screens: [CGRect], isLocked: () -> Bool = isLocked,
-                              loginWindows: () -> [CGRect] = loginWindows, releaseInput: () -> Void,
+    static func waitForScreen(screens: @escaping () -> Screens,
+                              reflow: @escaping (Screens, DispatchTime) -> Bool = { _, _ in true },
+                              isLocked: () -> Bool, loginWindows: @escaping () -> [CGRect],
+                              releaseInput: () -> Void,
                               now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
                               wait: (TimeInterval) -> Void = Thread.sleep(forTimeInterval:)) -> Bool {
+        let end = DispatchTime.now() + .seconds(5)
         let deadline = now() + 5
+        var previous: Screens = [:]
+        var pending: Lookup<[CGRect]>?
         var settledAt: TimeInterval?
         var released = false
         while isLocked() {
-            if now() >= deadline { return true }
-            let windows = loginWindows()
-            if screens.allSatisfy({ screen in windows.contains { $0.contains(screen) } }) {
+            guard now() < deadline, DispatchTime.now() < end,
+                  let current = Lookup(screens).value(until: end) else { return true }
+            if current != previous {
+                pending = nil
+                settledAt = nil
+                previous = [:]
+                if !current.isEmpty {
+                    guard let ready = Lookup({ reflow(current, end) }).value(until: end) else { return true }
+                    if ready { previous = current }
+                }
+            }
+            if previous.isEmpty {
+                wait(min(0.03, max(0, deadline - now())))
+                continue
+            }
+
+            // Continue watching for unlock and topology changes even if WindowServer stalls.
+            let query = pending ?? Lookup(loginWindows)
+            guard let windows = query.value(until: min(end, .now() + .milliseconds(30))) else {
+                pending = query
+                continue
+            }
+            pending = nil
+            guard DispatchTime.now() < end else { return true }
+            if current.values.allSatisfy({ screen in windows.contains { $0.contains(screen) } }) {
                 if settledAt == nil { settledAt = now() + 0.6 }
                 if !released {
                     releaseInput()
@@ -38,7 +118,15 @@ enum CoverLock {
                 settledAt = nil
             }
             let remaining = min(deadline, settledAt ?? deadline) - now()
-            if remaining <= 0 { return isLocked() }
+            if remaining <= 0 {
+                // A display can change during the last window lookup.
+                guard now() < deadline, let latest = Lookup(screens).value(until: end) else { return true }
+                if latest != current {
+                    settledAt = nil
+                    continue
+                }
+                return isLocked()
+            }
             wait(min(0.03, remaining))
         }
         return false
