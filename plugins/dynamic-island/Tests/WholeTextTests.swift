@@ -11,10 +11,10 @@ extension IslandTestRunner {
     private var seq = 0
 
     init(legacy: Bool = false) {
-      if !legacy {
-        let hello = #"{"type":"hello","features":["denyDuringRefresh"]}"#
-        store.hello(try! JSONDecoder().decode(MainMessage.self, from: Data(hello.utf8)))
-      }
+      let hello = legacy
+        ? #"{"type":"hello"}"#
+        : #"{"type":"hello","features":["denyDuringRefresh"]}"#
+      store.hello(try! JSONDecoder().decode(MainMessage.self, from: Data(hello.utf8)))
       var note: ((HelperMessage) -> Void)?
       model = IslandModel(store: store, send: { note?($0) })
       model.geometry = IslandGeometry(
@@ -111,19 +111,28 @@ extension IslandTestRunner {
       ready["features"] as? [String] == ["wholeText", "denyDuringRefresh"],
       "the helper advertises whole texts and cancellation")
 
-    // A desktop without cancellation support can still receive a denial.
+    // A desktop without cancellation support gets one choice, even across a refresh.
     for token in [nil, "t"] {
       let old = Island(legacy: true)
-      old.view([request("a", ["ls"], whole: token)])
+      let card = request("a", ["ls"], whole: token)
+      old.view([card])
       old.model.expand(by: .request)
       old.read()
       old.answer("allow_once")
-      old.answer("allow_always")
-      expect(old.answers.isEmpty, "an older desktop cannot cancel an outstanding grant")
-      old.answer("deny")
-      expect(old.answers.count == 1 && old.answers.first?["option"] as? String == "p0",
-        "only the denial reaches the older desktop")
+      expect(old.answers.first?["option"] as? String == "p1", "an older desktop can grant once")
+      expect(old.answers.first?["seen"] as? String == token, "the grant identifies the text read")
       expect(old.answers.first?["requestId"] == nil, "legacy answers carry no request identity")
+      old.change(card)
+      let current = old.model.requests[0]
+      expect(current.options.count == 3, "a change preserves all choices")
+      expect(old.model.isPending(current), "the same card stays pending")
+      expect(
+        current.options.allSatisfy { !old.model.mayAnswer(current, option: $0) },
+        "all buttons are disabled until the older desktop replies")
+      old.answer("deny")
+      // The digit 1 selects the first option even when the button is disabled.
+      old.model.answer(current, option: current.options[0])
+      expect(old.answers.count == 1, "neither a click nor a shortcut sends another answer")
     }
 
     let new = Island()

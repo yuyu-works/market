@@ -934,7 +934,7 @@ final class IslandModel: ObservableObject {
     nextAnswer += 1
     let previous = pending[request.key]
     pending[request.key] = PendingAnswer(
-      request: request, id: id, canDeny: request.grants(option),
+      request: request, id: id, canDeny: store.canCancelGrant && request.grants(option),
       originalLabel: previous?.originalLabel ?? option.label, previousGrant: previous?.id)
     send(
       .answer(

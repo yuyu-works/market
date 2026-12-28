@@ -97,7 +97,7 @@ struct IslandRequest: Codable, Equatable {
   /// Set when `lines` is all of the text: an answer that allows it gives this back once all of it
   /// was on screen. An older Kettu, which sends only what fits the card, never sets it.
   var whole: String? = nil
-  var options: [IslandOption]
+  let options: [IslandOption]
   let askedAt: Double?
 }
 

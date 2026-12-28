@@ -1241,6 +1241,8 @@ struct RequestCard: View {
   /// Laid out unseen to measure the panel.
   var measuring = false
 
+  private var locked: Bool { !model.store.canCancelGrant && model.isPending(request) }
+
   var body: some View {
     let row = model.row(request.row)
     VStack(alignment: .leading, spacing: 0) {
@@ -1314,7 +1316,7 @@ struct RequestCard: View {
             .disabled(!model.mayAnswer(request, option: option))
           }
         }
-        .opacity(model.holding || model.isPending(request) ? 0.6 : 1)
+        .opacity(model.holding || (model.isPending(request) && !locked) ? 0.6 : 1)
         .padding(.top, 8)
         HStack {
           footer
@@ -1355,6 +1357,8 @@ struct RequestCard: View {
             .strokeBorder(Theme.cardBorder, lineWidth: 0.5)
         )
     )
+    .disabled(locked)
+    .opacity(locked ? 0.6 : 1)
     .accessibilityElement(children: .contain)
   }
 
@@ -1370,7 +1374,7 @@ struct RequestCard: View {
         // A text that fits is read as soon as it shows, so its buttons never look otherwise.
         let unread =
           request.whole != nil && option.style != "deny" && !model.readAll && !model.fits(request)
-        let dimmed = !enabled && (model.holding || model.isPending(request))
+        let dimmed = !enabled && !locked && (model.holding || model.isPending(request))
         ActionButton(label: option.label, style: option.style) {
           model.answer(request, option: option)
         }
