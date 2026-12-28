@@ -39,6 +39,24 @@ fn child() {
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();
         match line.as_str() {
+            "drag" | "release" => {
+                use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+                let (down, up) = mouse_button_inputs(MouseButton::Left);
+                let held = line == "drag";
+                send_inputs(&[if held { down } else { up }]);
+                let start = Instant::now();
+                while (unsafe { GetAsyncKeyState(1) } < 0) != held {
+                    assert!(
+                        start.elapsed() < Duration::from_secs(1),
+                        "viewer button state"
+                    );
+                    thread::sleep(Duration::from_millis(5));
+                }
+                assert_eq!(VIEWER_KEYS.lock().unwrap()[1] & 1 != 0, held);
+                if !held {
+                    assert!(!cover::input::LOCAL_DRAG.load(Ordering::Acquire));
+                }
+            }
             "send" => {
                 input_pair();
                 for _ in 0..50 {
@@ -57,6 +75,7 @@ fn child() {
                 let req = serde_json::from_str(&line).unwrap();
                 let result = backend.cover_screen(&req);
                 assert!(result.state.ok && result.state.input_blocked);
+                assert!(!cover::input::LOCAL_DRAG.load(Ordering::Acquire));
                 assert_eq!(result.image_failed, line.contains("missing"));
                 assert_eq!(result.state.displays.len(), backend.list_displays().len());
             }
@@ -442,12 +461,17 @@ unsafe fn run() {
     if scene.dup.is_some() {
         println!("Verified desktop duplication, changing colors, replacement, restart and removal");
     }
+    let before = scene.input;
+    command(&mut scene, "drag");
+    assert_eq!(scene.input, [before[0], before[1] + 1]);
     command(&mut scene, &image("missing"));
+    command(&mut scene, "release");
+    println!("Verified viewer drag excluded from held snapshot through release");
+    let baseline = scene.input;
     input_pair();
     scene.settle(true);
     assert_eq!(
-        scene.input,
-        [1, 1],
+        scene.input, baseline,
         "other-process input reached the desktop"
     );
     check_panels(pid, hwnd);
@@ -465,14 +489,18 @@ unsafe fn run() {
     command(&mut scene, "send");
     assert_eq!(
         scene.input,
-        [2, 2],
+        [baseline[0] + 1, baseline[1] + 1],
         "viewer input did not reach the desktop"
     );
     helper.0.kill().unwrap();
     helper.0.wait().unwrap();
     input_pair();
     scene.settle(true);
-    assert_eq!(scene.input, [3, 3], "input failed to recover");
+    assert_eq!(
+        scene.input,
+        [baseline[0] + 2, baseline[1] + 2],
+        "input failed to recover"
+    );
     println!("Verified panel bounds, styles, focus, input sources and forced termination recovery");
     drop(scene);
     DestroyWindow(hwnd).unwrap();

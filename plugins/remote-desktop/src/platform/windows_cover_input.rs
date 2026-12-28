@@ -1,6 +1,6 @@
 //! Low-level callbacks run on the installing thread. No cross-thread lock,
 //! window calls or output in a callback. Drain activity on the panel thread.
-use super::super::{key_input, send_inputs};
+use super::super::{key_input, VIEWER_KEYS};
 use super::{pump, wait_messages};
 use crate::keymap::{w3c_code_to_windows_vk, windows_modifier_vks};
 use crate::platform::windows_cover_rules::{modifier, packet_tag, Event, Rules};
@@ -138,7 +138,11 @@ fn send_chord(vk: u8, flags: u8) {
     for &k in mods.iter().rev() {
         batch.push(key_input(k.into(), 0, KEYEVENTF_KEYUP));
     }
-    send_inputs(&batch);
+    // A complete local shortcut runs on the snapshot thread. It must
+    // never release the viewer's record of a separately held modifier.
+    unsafe {
+        SendInput(&batch, std::mem::size_of::<INPUT>() as i32);
+    }
 }
 
 struct Hooks(HHOOK, HHOOK);
@@ -226,12 +230,22 @@ impl Drop for Input {
     }
 }
 
+#[cfg(test)]
+pub(crate) static LOCAL_DRAG: AtomicBool = AtomicBool::new(false);
+
 fn snapshot_held(rules: &mut Rules) {
-    for vk in 1..256 {
-        rules.held[vk] = unsafe { GetAsyncKeyState(vk as i32) } < 0;
-    }
-    // Async state uses physical buttons, hook messages use logical buttons.
-    rules.map_held_buttons(unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0);
+    let read_viewer = || *VIEWER_KEYS.lock().unwrap_or_else(|e| e.into_inner());
+    let before = read_viewer();
+    let system = std::array::from_fn(|vk| vk != 0 && unsafe { GetAsyncKeyState(vk as i32) } < 0);
+    let after = read_viewer();
+    let viewer = std::array::from_fn(|vk| before[vk] & 1 != 0 || before[vk] != after[vk]);
+    rules.snapshot(
+        system,
+        viewer,
+        unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0,
+    );
+    #[cfg(test)]
+    LOCAL_DRAG.store(rules.held[1] || rules.held[2], Ordering::Release);
 }
 
 fn run(rx: mpsc::Receiver<Update>, status: Arc<Status>) {

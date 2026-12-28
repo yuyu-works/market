@@ -149,6 +149,22 @@ impl Default for Rules {
 }
 
 impl Rules {
+    pub fn snapshot(&mut self, mut system: [bool; 256], mut viewer: [bool; 256], swapped: bool) {
+        for group in [[16, 160, 161], [17, 162, 163], [18, 164, 165]] {
+            if group.iter().any(|&vk| viewer[vk]) {
+                for vk in group {
+                    viewer[vk] = true;
+                }
+            }
+        }
+        for (down, remote) in system.iter_mut().zip(viewer) {
+            *down &= !remote;
+        }
+        self.held = system;
+        // Async state uses physical buttons, hook messages use logical buttons.
+        self.map_held_buttons(swapped);
+    }
+
     pub fn map_held_buttons(&mut self, swapped: bool) {
         if swapped {
             self.held.swap(1, 2);
@@ -316,6 +332,45 @@ mod tests {
         assert!(!owner.local(Key(91, true)).0);
         assert!(owner.local(Key(b'L', true)).0);
         assert!(owner.local(Key(b'L', false)).0);
+    }
+
+    #[test]
+    fn viewer_drag_never_becomes_a_local_drag() {
+        for swapped in [false, true] {
+            let mut r = Rules::default();
+            let mut system = [false; 256];
+            let mut viewer = [false; 256];
+            for vk in [1, 4, 5, 6, 65] {
+                system[vk] = true;
+                viewer[vk] = true;
+            }
+            r.snapshot(system, viewer, swapped);
+            assert_eq!(r.local(Motion), (true, Some(Move)));
+            assert!(!r.held[65]);
+            system[2] = true;
+            r.snapshot(system, viewer, swapped);
+            assert!(r.held[if swapped { 1 } else { 2 }]);
+            assert!(!r.held[if swapped { 2 } else { 1 }]);
+        }
+    }
+
+    #[test]
+    fn viewer_modifier_covers_both_sides_and_generic_vk() {
+        for group in [[16, 160, 161], [17, 162, 163], [18, 164, 165]] {
+            for key in group {
+                let mut r = Rules::default();
+                let mut system = [false; 256];
+                let mut viewer = [false; 256];
+                for vk in group {
+                    system[vk] = true;
+                }
+                system[91] = true;
+                viewer[key] = true;
+                r.snapshot(system, viewer, false);
+                assert!(group.iter().all(|&vk| !r.held[vk]));
+                assert!(r.held[91]);
+            }
+        }
     }
 
     #[test]
