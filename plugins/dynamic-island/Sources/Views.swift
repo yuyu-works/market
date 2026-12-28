@@ -1241,9 +1241,10 @@ struct RequestCard: View {
   /// Laid out unseen to measure the panel.
   var measuring = false
 
+  private var locked: Bool { !model.store.canCancelGrant && model.isPending(request) }
+
   var body: some View {
     let row = model.row(request.row)
-    let pending = model.pending.contains(request.key)
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 9) {
         VStack(alignment: .leading, spacing: 1) {
@@ -1312,10 +1313,10 @@ struct RequestCard: View {
             OptionRow(index: index, option: option, recommended: model.text("recommended")) {
               model.answer(request, option: option)
             }
+            .disabled(!model.mayAnswer(request, option: option))
           }
         }
-        .disabled(model.holding)
-        .opacity(model.holding ? 0.6 : 1)
+        .opacity(model.holding || (model.isPending(request) && !locked) ? 0.6 : 1)
         .padding(.top, 8)
         HStack {
           footer
@@ -1356,8 +1357,8 @@ struct RequestCard: View {
             .strokeBorder(Theme.cardBorder, lineWidth: 0.5)
         )
     )
-    .disabled(pending)
-    .opacity(pending ? 0.6 : 1)
+    .disabled(locked)
+    .opacity(locked ? 0.6 : 1)
     .accessibilityElement(children: .contain)
   }
 
@@ -1369,14 +1370,16 @@ struct RequestCard: View {
       }
     } else {
       ForEach(request.options, id: \.id) { option in
+        let enabled = model.mayAnswer(request, option: option)
         // A text that fits is read as soon as it shows, so its buttons never look otherwise.
         let unread =
           request.whole != nil && option.style != "deny" && !model.readAll && !model.fits(request)
+        let dimmed = !enabled && !locked && (model.holding || model.isPending(request))
         ActionButton(label: option.label, style: option.style) {
           model.answer(request, option: option)
         }
-        .disabled(model.holding || unread)
-        .opacity(unread ? 0.4 : model.holding ? 0.6 : 1)
+        .disabled(!enabled)
+        .opacity(unread ? 0.4 : dimmed ? 0.6 : 1)
       }
     }
   }
@@ -1399,6 +1402,7 @@ struct RequestCard: View {
       if request.kind != "decision" {
         Button(model.text("openInKettu")) { model.open(request: request) }
           .buttonStyle(.plain)
+          .disabled(model.isPending(request))
           .foregroundColor(Theme.secondary)
       }
     }

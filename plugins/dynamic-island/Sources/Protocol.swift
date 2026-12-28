@@ -85,6 +85,8 @@ struct IslandTaskRef: Codable, Equatable {
 
 struct IslandRequest: Codable, Equatable {
   let key: String
+  /// A host can distinguish successive permissions even when the entry and its text are reused.
+  var requestId: String? = nil
   /// Its session's row; nil for a task's.
   let row: String?
   let task: IslandTaskRef?
@@ -103,7 +105,26 @@ extension IslandRequest {
   /// Whether another asks for the same, whatever changed around it.
   func asks(sameAs other: IslandRequest?) -> Bool {
     kind == other?.kind && title == other?.title && lines == other?.lines && whole == other?.whole
-      && options == other?.options
+      && code == other?.code && options == other?.options && requestId == other?.requestId
+      && askedAt == other?.askedAt
+  }
+
+  /// Older hosts identify only the entry. Use the card they sent until it changes or disappears.
+  func matchesPending(_ other: IslandRequest?) -> Bool {
+    guard let other, key == other.key else { return false }
+    if let requestId { return requestId == other.requestId }
+    return asks(sameAs: other)
+  }
+
+  /// Only a grant can be followed by a denial. Main decides whether it is still refreshing.
+  func grants(_ option: IslandOption) -> Bool {
+    switch kind {
+    case "permission", "plan":
+      return option.style == "allow_once" || option.style == "allow_always"
+        || (kind == "plan" && option.style == "recommended")
+    case "origin", "app": return option.style == "normal"
+    default: return false
+    }
   }
 }
 
@@ -150,6 +171,7 @@ struct MainMessage: Decodable {
   let type: String
   // hello
   let protocolVersion: Int?
+  let features: [String]?
   let version: String?
   let locale: String?
   let strings: [String: String]?
@@ -182,7 +204,7 @@ struct MainMessage: Decodable {
   let message: String?
 
   enum CodingKeys: String, CodingKey {
-    case type, version, locale, strings, colorMode, style, stuckAfterMs, seq, rows, requests, summary
+    case type, version, features, locale, strings, colorMode, style, stuckAfterMs, seq, rows, requests, summary
     case removedRows, order, removedRequests, requestOrder, row, kind, title, body, id, result
     case message, notices, mark, percent, action, label
     case protocolVersion = "protocol"
@@ -193,7 +215,8 @@ struct MainMessage: Decodable {
 enum HelperMessage {
   case ready
   /// `seen` is the request's `whole` once all of its text was on screen.
-  case answer(id: String, request: String, option: String, seen: String? = nil)
+  case answer(
+    id: String, request: String, option: String, seen: String? = nil, requestId: String? = nil)
   case open(row: String?)
   /// What a request belongs to, its session or its task, to answer it in Yuyu Code.
   case openRequest(String)
@@ -210,9 +233,10 @@ enum HelperMessage {
         "type": "ready", "protocol": islandProtocol, "version": helperVersion,
         "features": helperFeatures,
       ]
-    case .answer(let id, let request, let option, let seen):
+    case .answer(let id, let request, let option, let seen, let requestId):
       var answer = ["type": "answer", "id": id, "request": request, "option": option]
       answer["seen"] = seen
+      answer["requestId"] = requestId
       return answer
     case .open(let row):
       return ["type": "open", "row": row as Any? ?? NSNull()]
@@ -232,6 +256,7 @@ enum HelperMessage {
 
 /// What this helper can do beyond the protocol, which an older Yuyu Code ignores. `wholeText`: it
 /// draws a request's whole text and lets it be allowed only once all of it was on screen.
-let helperFeatures = ["wholeText"]
+let denyDuringRefresh = "denyDuringRefresh"
+let helperFeatures = ["wholeText", denyDuringRefresh]
 
 let helperVersion = "1.1.1"

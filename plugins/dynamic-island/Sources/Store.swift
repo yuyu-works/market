@@ -3,6 +3,7 @@ import Foundation
 /// The view as main last sent it, kept in step through numbered changes. A change whose number
 /// does not follow the last one means one was lost, so the whole view is asked for again.
 final class Store {
+  private(set) var canCancelGrant = false
   private(set) var strings: [String: String] = [:]
   private(set) var locale = "en"
   private(set) var colorMode = "light"
@@ -24,6 +25,7 @@ final class Store {
   }
 
   func hello(_ message: MainMessage) {
+    canCancelGrant = message.features?.contains(denyDuringRefresh) == true
     if let strings = message.strings { self.strings = strings }
     if let locale = message.locale { self.locale = locale }
     if let colorMode = message.colorMode { self.colorMode = colorMode }
