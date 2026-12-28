@@ -77,7 +77,7 @@ async fn no_lock_after_preview_explicit_removal_or_no_request() {
 
 // The child runs the real stdin and signal listeners with a fake, blocked platform.
 // Only the emergency exit can return success. Never send a signal to the test runner.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 #[test]
 fn stalled_platform_exit() {
     use std::io::{BufRead, BufReader, Write};
@@ -114,7 +114,12 @@ fn stalled_platform_exit() {
         ("uncover", OFF),
         ("list", r#"{"type":"rd.probe","id":4}"#),
     ] {
-        for exit in ["quit", "eof", "term"] {
+        for exit in [
+            "quit",
+            "eof",
+            #[cfg(target_os = "macos")]
+            "term",
+        ] {
             let mut child = Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",

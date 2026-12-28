@@ -1818,6 +1818,35 @@ impl Drop for WindowsBackend {
 }
 
 impl PlatformBackend for WindowsBackend {
+    fn lock_screen(&self) {
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::System::Shutdown::LockWorkStation;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            PostMessageW, HWND_BROADCAST, SC_MONITORPOWER, WM_SYSCOMMAND,
+        };
+        let start = Instant::now();
+        let mut warned = false;
+        super::windows_cover_rules::retry_lock(
+            || {
+                let locked = windows_saver::session_locked() == Some(true);
+                ((start.elapsed().as_millis() / 100) as u64, locked)
+            },
+            || unsafe { let _ = LockWorkStation(); },
+            || {
+                if !warned {
+                    eprintln!("[yuyu-remote-desktop] session lock not confirmed, retrying");
+                    warned = true;
+                }
+                unsafe {
+                    let _ = PostMessageW(
+                        HWND_BROADCAST, WM_SYSCOMMAND, WPARAM(SC_MONITORPOWER as usize), LPARAM(2),
+                    );
+                }
+            },
+            || std::thread::sleep(Duration::from_millis(100)),
+        );
+    }
+
     fn platform_name(&self) -> &'static str {
         "win32"
     }

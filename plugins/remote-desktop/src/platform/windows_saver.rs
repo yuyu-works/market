@@ -51,7 +51,7 @@ fn system_flag(action: SYSTEM_PARAMETERS_INFO_ACTION) -> Option<bool> {
     Some(value.as_bool())
 }
 
-fn session_locked() -> Option<bool> {
+pub(super) fn session_locked() -> Option<bool> {
     let mut buffer = PWSTR::null();
     let mut bytes = 0u32;
     unsafe {

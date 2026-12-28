@@ -931,10 +931,6 @@ fn query_macos_cursor(display_id: u32, images: bool) -> CursorState {
 static COVER_EVENTS: std::sync::OnceLock<mpsc::UnboundedSender<PluginStdioMessage>> =
     std::sync::OnceLock::new();
 
-pub fn subscribe_cover_events(tx: mpsc::UnboundedSender<PluginStdioMessage>) {
-    let _ = COVER_EVENTS.set(tx);
-}
-
 extern "C" fn cover_event(line: *const c_char) {
     if let Some(tx) = COVER_EVENTS.get() {
         let data = unsafe { CStr::from_ptr(line) }.to_bytes();
@@ -984,6 +980,10 @@ fn native_settings(request: &CoverRequest) -> serde_json::Value {
 }
 
 impl PlatformBackend for MacOsBackend {
+    fn subscribe_cover_events(&self, tx: mpsc::UnboundedSender<PluginStdioMessage>) {
+        let _ = COVER_EVENTS.set(tx);
+    }
+
     fn cover_screen(&self, request: &CoverRequest) -> super::CoverResult {
         let json = CString::new(native_settings(request).to_string()).expect("JSON escapes NUL");
         apply_cover(Some(&json))

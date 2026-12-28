@@ -270,3 +270,56 @@ mod tests {
         }
     }
 }
+
+#[test]
+fn retry_until_confirmed_or_expired() {
+    for lock_at in [Some(3), Some(64), None] {
+        let mut tick = 0;
+        let mut locks = vec![];
+        let mut off = vec![];
+        let confirmed = retry_lock(
+            || {
+                let i = tick;
+                tick += 1;
+                (i, Some(i) == lock_at)
+            },
+            || locks.push(()),
+            || off.push(()),
+            || {},
+        );
+        assert_eq!(confirmed, lock_at.is_some());
+        match lock_at {
+            Some(3) => assert!(locks.len() == 1 && off.is_empty()),
+            Some(_) => assert!(locks.len() == 2 && off.len() == 1),
+            None => assert!(tick == 101 && locks.len() > 2 && off.len() > 1),
+        }
+    }
+}
+
+/// Elapsed time in tenths of a second. A successful request alone never
+/// counts as a lock. After two attempts alternate display sleep and lock.
+pub fn retry_lock(
+    mut poll: impl FnMut() -> (u64, bool),
+    mut lock: impl FnMut(),
+    mut sleep_display: impl FnMut(),
+    mut wait: impl FnMut(),
+) -> bool {
+    let mut next = 0;
+    let mut attempt = 0;
+    loop {
+        let (tick, locked) = poll();
+        if locked || tick >= 100 {
+            return locked;
+        }
+        if tick >= next {
+            if attempt >= 2 && attempt % 2 == 0 {
+                sleep_display();
+            } else {
+                lock();
+            }
+            next = tick + if attempt < 2 { 30 } else { 5 };
+            attempt += 1;
+        }
+        wait();
+    }
+}
