@@ -588,6 +588,19 @@
       },
       "updatedAt": "2026-12-28T12:57:36Z"
     },
+    "plugins/send-later": {
+      "id": "yxlienusge",
+      "version": "1.0.1",
+      "files": "07ae6768a700c0a9b1fd3d02d2e795acc4d0300652f3dea4073999c5e3377f74",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "send-later",
+        "official": true,
+        "packageSha256": "d867baafcd09e391f4fa2ae363d0f9321dea3f02158339a7f85470428129106e",
+        "manifestSha256": "6af95e9dd814bde9be2b1c4ff01eec8ec86da9d641174571c07ae107abc0d2e3"
+      },
+      "updatedAt": "2026-12-28T13:11:26Z"
+    },
     "plugins/sentry": {
       "id": "zkpp355ubz",
       "version": "1.1.3",

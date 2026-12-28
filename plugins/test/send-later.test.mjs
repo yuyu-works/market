@@ -19,7 +19,7 @@ const later = (options = {}) => {
   }
   return load('send-later', { now: NOW, sessionsSend, ...options, sessions })
 }
-/** Ends the turn of a session, as Kettu tells it. */
+/** Ends the turn of a session, as Yuyu Code tells it. */
 const ends = (plugin, session, change = {}) => {
   Object.assign(session, { state: 'ready', lastTurn: { outcome: 'end_turn', endedAt: NOW } }, change)
   return plugin.emit('session.turnEnded', { session: { ...session }, outcome: session.lastTurn.outcome, durationMs: 1 })
@@ -147,7 +147,7 @@ test('says what did not go out, and does not try twice', async () => {
   assert.equal(plugin.items.get('next/s1').tone, 'danger')
   const { blocks } = await plugin.hook('view.data', { view: 'later', params: {}, context, locale: 'en' })
   const [here, others] = blocks.filter(({ type }) => type === 'list')
-  assert.match(here.rows[0].subtitle, /^Kettu closed while/)
+  assert.match(here.rows[0].subtitle, /^Yuyu Code closed while/)
   assert.match(others.rows[0].subtitle, /^The session is gone/)
   assert.equal(sent(plugin).filter(([, text]) => text === 'cut').length, 0)
   await plugin.hook('view.action', { view: 'later', action: 'now', row: 'cut', params: {}, context, locale: 'en' })
@@ -161,4 +161,54 @@ test('lets an agent write to its own session, a few times', async () => {
   assert.match(sent(plugin)[0][1], /^\(You set this message for yourself at 16:00\.\)\n\nLook at the build$/)
   for (const n of [1, 2, 3]) await plugin.tool('send_later', { message: `${n}`, at: '1 h' }, { session: 's1' })
   await assert.rejects(plugin.tool('send_later', { message: '4', at: '1 h' }, { session: 's1' }), /wait in this session already/)
+})
+
+const remind = (plugin, id = 's1') => plugin.tool('send_later', { message: 'Check progress', at: '2 min' }, { session: id })
+
+test('stopping cancels both held and future agent reminders in just that session', async () => {
+  const session = { ...shop, state: 'running' }
+  const plugin = later({ sessions: [session, { ...shop, id: 's2' }] })
+  await remind(plugin)
+  await plugin.advance(3 * MINUTE)
+  await remind(plugin)
+  await remind(plugin, 's2')
+  await add(plugin, { text: 'My own' })
+  await ends(plugin, session, { lastTurn: { outcome: 'cancelled', endedAt: NOW + 3 * MINUTE } })
+  assert.deepEqual(waiting(plugin).map((m) => [m.session, m.text]), [['s2', 'Check progress'], ['s1', 'My own']])
+  await plugin.advance(4 * MINUTE)
+  assert.deepEqual(sent(plugin).map(([id]) => id), ['s2'])
+})
+
+test('three consecutive self sends persist across reloads and user schedules stay available', async () => {
+  const session = { ...shop }
+  const plugin = later({ sessions: [session] })
+  for (let n = 0; n < 3; n++) {
+    await remind(plugin)
+    await plugin.advance(3 * MINUTE)
+    await ends(plugin, session)
+  }
+  assert.equal(sent(plugin).length, 3)
+  const next = later({ storage: Object.fromEntries(plugin.storage), sessions: [session] })
+  await assert.rejects(remind(next), /3 consecutive/)
+  await add(next, { text: 'User message' })
+  await next.advance(61 * MINUTE)
+  assert.deepEqual(sent(next), [['s1', 'User message']])
+  await remind(next)
+})
+
+test('a group of reminders cannot extend a chain past three deliveries', async () => {
+  const session = { ...shop, origin: 'user' }
+  const plugin = later({ sessions: [session] })
+  for (let n = 0; n < 3; n++) await remind(plugin)
+  await plugin.advance(3 * MINUTE)
+  await remind(plugin)
+  await ends(plugin, session)
+  await ends(plugin, session)
+  await plugin.advance(3 * MINUTE)
+  await ends(plugin, session)
+  assert.equal(sent(plugin).length, 3)
+  assert.equal(waiting(plugin).length, 0)
+  await assert.rejects(remind(plugin), /3 consecutive/)
+  await ends(plugin, session)
+  await remind(plugin)
 })

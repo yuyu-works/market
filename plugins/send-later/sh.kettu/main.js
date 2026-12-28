@@ -1,7 +1,7 @@
 // @ts-check
 
-// Messages that wait for their time. Each has a schedule of Kettu's under its own id, which is kept
-// while Kettu is closed; the script itself may stop and start at any moment in between.
+// Messages that wait for their time. Each has a schedule of Yuyu Code's under its own id, which is kept
+// while Yuyu Code is closed; the script itself may stop and start at any moment in between.
 
 /** @typedef {import('../../types/index.d.ts').PageBlock} PageBlock */
 /** @typedef {import('../../types/index.d.ts').FormField} FormField */
@@ -33,6 +33,7 @@ const MOST_TYPED = 2_000
 const MOST_TEXT = 50_000
 const MOST_WAITING = 50
 const MOST_BY_AGENT = 3
+const MOST_CONSECUTIVE = 3
 
 const TEXT = {
   en: {
@@ -42,7 +43,7 @@ const TEXT = {
     fiveHour: '5-hour', weekly: 'weekly', atLimit: '{at}, once the {limit} limit resets', atAfter: 'When “{title}” has finished', noTime: 'No time set', notSent: 'Not sent', due: 'Due', byAgent: 'By the agent', stopped: 'It stopped', here: 'In this session', others: 'In other sessions', nothing: 'Nothing waits here yet. The clock beside the message box takes along what you have typed.', untitled: 'Untitled session',
     set: 'Goes out: {when}', kept: 'Kept here without a time', sent: 'Sent', held: 'After this turn', wait: 'The session is working. It goes out right after this turn.', deleted: 'Deleted', gone: 'This message has been sent or deleted', goneText: 'What still waits is listed under All messages.', long: 'It has {count} characters and goes out as it is.', whole: 'The whole message',
     noSession: 'Open a session to write a message for it', newSession: 'This session has not begun yet. Send its first message, then use Send later in it.', empty: 'Write a message first', tooLong: 'That is too long. A message takes up to {count} characters.', most: '{count} messages wait already. Delete one first.', badTime: 'That is no time it can read. Write it like 18:30, tomorrow 9:00, 2026-12-28 9:00 or 90 min.', past: 'That time has passed', far: 'That is more than a year away', noLimit: 'That limit has reset already. Pick a time.', noOther: 'That session has just finished. Pick a time, or send it now.',
-    sessionGone: 'The session is gone', otherGone: 'The session it waited for is gone', unsure: 'Kettu closed while this was going out. Look in the session whether it got there before you send it again.', waits: 'After “{title}”', problem: 'A message did not go out',
+    sessionGone: 'The session is gone', otherGone: 'The session it waited for is gone', unsure: 'Yuyu Code closed while this was going out. Look in the session whether it got there before you send it again.', waits: 'After “{title}”', problem: 'A message did not go out',
   },
   'zh-CN': {
     text: '消息', when: '什么时候发', own: '或者自己写时间', ownHint: '例如 18:30、明天 9:00、周五 14:00、2026-12-28 9:00、90 分钟。填了就以这里为准。', submit: '稍后发送', save: '保存', now: '立即发送', remove: '删除', removeAsk: '删除这条消息？删除后不会发出。', edit: '修改', go: '打开会话', all: '全部消息',
@@ -51,7 +52,7 @@ const TEXT = {
     fiveHour: ' 5 小时', weekly: '每周', atLimit: '{at}，{limit}额度重置后', atAfter: '「{title}」做完后', noTime: '未定时间', notSent: '没有发出', due: '已到时间', byAgent: '智能体设置', stopped: '它中途停了', here: '这个会话', others: '其他会话', nothing: '还没有等待发送的消息。点输入框旁的时钟，可以把写好的内容带过来。', untitled: '未命名会话',
     set: '发送时间：{when}', kept: '已存下，未定时间', sent: '已发送', held: '这一轮结束后', wait: '会话正在工作，这一轮结束后就会发出。', deleted: '已删除', gone: '这条消息已发送或已删除', goneText: '还在等待的消息在「全部消息」里。', long: '共 {count} 个字符，会原样发出。', whole: '完整内容',
     noSession: '打开一个会话，就能给它写消息', newSession: '这个会话还没开始。先发出第一条消息，再在里面使用稍后发送。', empty: '请先写消息', tooLong: '内容过长，一条消息最多 {count} 个字符。', most: '已有 {count} 条消息在等待，请先删除一条。', badTime: '无法识别这个时间。可以写成 18:30、明天 9:00、2026-12-28 9:00 或 90 分钟。', past: '这个时间已经过去', far: '时间不能超过一年', noLimit: '这项额度已经重置，请选择时间。', noOther: '那个会话刚刚做完。请选择时间，或立即发送。',
-    sessionGone: '会话已不存在', otherGone: '它等待的会话已不存在', unsure: '发送时 Kettu 关闭了。再次发送前，请先到会话里确认是否已经收到。', waits: '等「{title}」', problem: '有一条消息没有发出',
+    sessionGone: '会话已不存在', otherGone: '它等待的会话已不存在', unsure: '发送时鱼鱼 Code 关闭了。再次发送前，请先到会话里确认是否已经收到。', waits: '等「{title}」', problem: '有一条消息没有发出',
   },
 }
 /** @typedef {keyof typeof TEXT.en} Word */
@@ -238,7 +239,7 @@ function alone(work) {
 /** @param {Message[]} messages */
 const write = (messages) => kettu.call('storage.set', 'messages', messages)
 
-/** Kettu wakes a script a minute from now at the earliest. @param {Message} message */
+/** Yuyu Code wakes a script a minute from now at the earliest. @param {Message} message */
 async function schedule({ id, when }) {
   if (when?.at === undefined) await kettu.call('background.cancel', id)
   else await kettu.call('background.schedule', id, { at: Math.max(when.at, Date.now() + MINUTE + 1_000) })
@@ -251,6 +252,21 @@ async function tell(sessions) {
   for (const session of new Set(sessions)) await kettu.call('ui.setItem', 'next', itemOf(messages, session, locale), { session }).catch(() => null)
 }
 
+// Persist the count before delivery so a restart cannot grant extra turns.
+/** @param {string} id */
+const chainKey = (id) => `chain:${id}`
+/** @param {string} id @returns {Promise<{ count: number, active: boolean }>} */
+const chain = async (id) => /** @type {any} */ ((await kettu.call('storage.get', chainKey(id))) ?? { count: 0, active: false })
+
+/** Called inside alone(). @param {string} session */
+async function cancelAgentMessages(session) {
+  const messages = await read()
+  const cancelled = messages.filter((one) => one.session === session && one.agent && !one.sending)
+  if (!cancelled.length) return
+  await write(messages.filter((one) => !cancelled.includes(one)))
+  for (const { id } of cancelled) await kettu.call('background.cancel', id)
+}
+
 /** @param {{ session: SessionInfo, text: string, when: When | null, agent?: boolean }} given */
 async function add({ session, text, when, agent }) {
   const id = await kettu.call('random.bytes', 8)
@@ -261,6 +277,9 @@ async function add({ session, text, when, agent }) {
     if (messages.length >= MOST_WAITING) throw new Problem('most', { count: MOST_WAITING })
     if (agent && messages.filter((one) => one.agent && one.session === session.id && !one.failed).length >= MOST_BY_AGENT) {
       throw new Error(`${MOST_BY_AGENT} of your messages wait in this session already. Wait for them, or ask the user to delete one.`)
+    }
+    if (agent && (await chain(session.id)).count >= MOST_CONSECUTIVE) {
+      throw new Error(`You have reached ${MOST_CONSECUTIVE} consecutive reminders. Wait for a new user message.`)
     }
     await write([...messages, message])
     await schedule(message)
@@ -321,6 +340,14 @@ async function send(id, byHand = false) {
       await schedule(next)
       return found.session
     }
+    if (found.agent && !byHand) {
+      const { count } = await chain(found.session)
+      if (count >= MOST_CONSECUTIVE) {
+        await cancelAgentMessages(found.session)
+        return found.session
+      }
+      await kettu.call('storage.set', chainKey(found.session), { count: count + 1, active: true })
+    }
     await put({ ...found, sending: true })
     return found
   })
@@ -341,6 +368,7 @@ async function send(id, byHand = false) {
     const messages = await read()
     const { held: _held, ...kept } = message
     await write(failed ? messages.map((one) => (one.id === id ? { ...kept, failed } : one)) : messages.filter((one) => one.id !== id))
+    if (!failed && (!message.agent || byHand)) await kettu.call('storage.delete', chainKey(message.session))
     await kettu.call('background.cancel', id)
   })
   await tell([message.session])
@@ -348,7 +376,7 @@ async function send(id, byHand = false) {
   return failed ? null : 'sent'
 }
 
-/** Kettu may read the new figures only a little after the reset. @param {Limit} limit @returns {When} */
+/** Yuyu Code may read the new figures only a little after the reset. @param {Limit} limit @returns {When} */
 const afterReset = ({ window, label, resetsAt }) => ({ at: (resetsAt ?? 0) + MINUTE, limit: { window, label } })
 /** The limits of the session's account that have yet to reset, the next one first. @param {SessionInfo} session @returns {Promise<Limit[]>} */
 async function limitsOf(session) {
@@ -392,8 +420,20 @@ kettu.on('background.wake', async ({ name }) => {
   await ready
   await send(name)
 })
-kettu.on('session.turnEnded', async ({ session }) => {
+kettu.on('session.turnEnded', async ({ session, outcome }) => {
   await ready
+  await alone(async () => {
+    const { count, active } = await chain(session.id)
+    if (outcome === 'cancelled') await cancelAgentMessages(session.id)
+    if (!count) return
+    if (active) {
+      await kettu.call('storage.set', chainKey(session.id), { count, active: false })
+    } else if (session.origin === 'user' && outcome === 'end_turn' && !session.background?.reportsBack) {
+      // Only a separate turn in a user session, outside our own deliveries.
+      await kettu.call('storage.delete', chainKey(session.id))
+    }
+  })
+  if (outcome === 'cancelled') await tell([session.id])
   const messages = await read()
   for (const { id } of messages.filter((one) => one.held && one.session === session.id)) await send(id)
   const waiting = messages.filter(({ when, held }) => !held && when?.after?.session === session.id)
