@@ -193,13 +193,18 @@ final class ScreenCover {
     private func remove() -> CoverStatus {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
-        if !panels.isEmpty {
+        func releaseInput() {
+            tap?.stop()
+            tap = nil
+        }
+        if !panels.isEmpty && !CoverLock.waitForScreen(
+            screens: panels.keys.map(CGDisplayBounds), releaseInput: releaseInput
+        ) {
             fade { progress in
                 for panel in self.panels.values { panel.alphaValue = 1 - progress }
             }
         }
-        tap?.stop()
-        tap = nil
+        releaseInput()
         DispatchQueue.main.sync {
             close(Array(panels.keys))
             Self.pumpEvents = false

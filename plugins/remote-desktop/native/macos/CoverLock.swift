@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import IOKit
 
 enum CoverLock {
@@ -14,6 +14,50 @@ enum CoverLock {
     static func lock() {
         retry(isLocked: isLocked, request: requestLock, sleepDisplay: sleepDisplay,
               now: { ProcessInfo.processInfo.systemUptime }, wait: Thread.sleep(forTimeInterval:))
+    }
+
+    // IOConsoleLocked can precede the first frame of the lock animation by seconds.
+    // Return false on unlock so the caller can use its ordinary fade.
+    static func waitForScreen(screens: [CGRect], isLocked: () -> Bool = isLocked,
+                              loginWindows: () -> [CGRect] = loginWindows, releaseInput: () -> Void,
+                              now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+                              wait: (TimeInterval) -> Void = Thread.sleep(forTimeInterval:)) -> Bool {
+        let deadline = now() + 5
+        var settledAt: TimeInterval?
+        var released = false
+        while isLocked() {
+            if now() >= deadline { return true }
+            let windows = loginWindows()
+            if screens.allSatisfy({ screen in windows.contains { $0.contains(screen) } }) {
+                if settledAt == nil { settledAt = now() + 0.6 }
+                if !released {
+                    releaseInput()
+                    released = true
+                }
+            } else {
+                settledAt = nil
+            }
+            let remaining = min(deadline, settledAt ?? deadline) - now()
+            if remaining <= 0 { return isLocked() }
+            wait(min(0.03, remaining))
+        }
+        return false
+    }
+
+    private static func loginWindows() -> [CGRect] {
+        autoreleasepool {
+            let level = Int(CGWindowLevelForKey(.screenSaverWindow))
+            guard let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
+                    as? [[String: Any]] else { return [] }
+            return list.compactMap { window in
+                guard let layer = window[kCGWindowLayer as String] as? Int, layer > level,
+                      let alpha = window[kCGWindowAlpha as String] as? Double, alpha >= 0.99,
+                      let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                      NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.loginwindow",
+                      let bounds = window[kCGWindowBounds as String] as? [String: Any] else { return nil }
+                return CGRect(dictionaryRepresentation: bounds as CFDictionary)
+            }
+        }
     }
 
     private static func requestLock() -> Bool {

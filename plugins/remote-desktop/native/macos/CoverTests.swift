@@ -8,6 +8,7 @@ struct CoverTests {
     static func main() {
         checkStreamSnapshot()
         checkLockDeadline()
+        checkLockScreen()
         checkArtworkSize()
         checkLocalInput()
         checkPassThrough()
@@ -59,6 +60,40 @@ struct CoverTests {
                         sleepDisplay: { fatalError("already locked") },
                         now: { time }, wait: { time += $0 })
         precondition(time < 0.5)
+    }
+
+    static func checkLockScreen() {
+        let screens = [CGRect(x: 0, y: 0, width: 1440, height: 900),
+                       CGRect(x: -1280, y: 0, width: 1280, height: 800)]
+        func check(full: (TimeInterval) -> Bool, unlock: TimeInterval = .infinity,
+                   release: TimeInterval?, finish: TimeInterval) {
+            var time = 0.0
+            var releases: [TimeInterval] = []
+            let locked = CoverLock.waitForScreen(
+                screens: screens, isLocked: { time < unlock },
+                loginWindows: {
+                    precondition(time < unlock)
+                    return full(time) ? screens : [screens[0], screens[1].insetBy(dx: 1, dy: 0)]
+                },
+                releaseInput: { releases.append(time) },
+                now: { time }, wait: { time += $0 })
+            if unlock == 0 { precondition(time == 0) }
+            precondition(locked == (finish < unlock))
+            precondition(time >= finish - 0.001 && time < finish + 0.04)
+            if let release {
+                precondition(releases.count == 1 && abs(releases[0] - release) < 0.031)
+            } else {
+                precondition(releases.isEmpty)
+            }
+        }
+
+        check(full: { $0 >= 1.5 }, release: 1.5, finish: 2.1)
+        check(full: { _ in false }, release: nil, finish: 5)
+        check(full: { (0.3..<0.6).contains($0) || $0 >= 1.5 }, release: 0.3, finish: 2.1)
+        check(full: { $0 >= 4.8 }, release: 4.8, finish: 5)
+        check(full: { _ in true }, unlock: 0.3, release: 0, finish: 0.3)
+        check(full: { _ in false }, unlock: 0.3, release: nil, finish: 0.3)
+        check(full: { _ in fatalError("unlocked") }, unlock: 0, release: nil, finish: 0)
     }
 
     static func checkArtworkSize() {
