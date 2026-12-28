@@ -32,3 +32,154 @@ final class CoverActivity {
         if accepted { send(kind) }
     }
 }
+
+struct CoverShortcut: Decodable {
+    let code: Int64
+    let flags: UInt64
+}
+
+struct CoverRules {
+    static let modifiers: CGEventFlags = [.maskControl, .maskCommand, .maskAlternate, .maskShift]
+    var rects: [CGRect]
+    var keys: [CoverShortcut]
+    private var buttons = Set<Int64>()
+    private var shortcuts = Set<Int64>()
+    private(set) var remoteFlags: CGEventFlags = []
+
+    init(rects: [CGRect], keys: [CoverShortcut]) {
+        self.rects = rects
+        self.keys = keys
+    }
+
+    mutating func decide(_ type: CGEventType, source: Int64, ownPID: Int64,
+                         point: CGPoint = .zero, button: Int64 = 0, key: Int64 = 0,
+                         flags: CGEventFlags = []) -> (allow: Bool, kind: LocalInputKind?) {
+        let modifiers = flags.intersection(Self.modifiers)
+        if source == ownPID {
+            if type == .keyDown || type == .keyUp || type == .flagsChanged { remoteFlags = modifiers }
+            return (true, nil)
+        }
+        switch type {
+        case .mouseMoved:
+            return (true, .move)
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            let allowed = rects.contains { $0.contains(point) }
+            if allowed { buttons.insert(button) } else { buttons.remove(button) }
+            return (allowed, .press)
+        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+            return (buttons.contains(button), .press)
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+            return (buttons.remove(button) != nil, .press)
+        case .keyDown, .keyUp:
+            // Volume, mute and brightness. System-defined media events bypass this mask too.
+            if [72, 73, 74, 144, 145].contains(key) { return (true, .press) }
+            if type == .keyUp { return (shortcuts.remove(key) != nil, .press) }
+            let lock = key == 12 && modifiers == [.maskControl, .maskCommand]
+            let allowed = lock || keys.contains { $0.code == key && $0.flags == modifiers.rawValue }
+            if allowed { shortcuts.insert(key) }
+            return (allowed, .press)
+        default:
+            // Includes flagsChanged. Local modifiers must never latch into the viewer's input.
+            return (false, .press)
+        }
+    }
+}
+
+final class CoverInputTap {
+    private let activity: CoverActivity
+    private let ownPID = Int64(getpid())
+    private let lock = NSLock()
+    private var rules: CoverRules
+    private var tap: CFMachPort?
+    private var loop: CFRunLoop?
+    private var stopped = false
+
+    init(rules: CoverRules, activity: CoverActivity) {
+        self.rules = rules
+        self.activity = activity
+    }
+
+    func update(_ newRules: CoverRules) {
+        lock.lock()
+        // An update between mouse-down and mouse-up must not lose the paired release.
+        rules.rects = newRules.rects
+        rules.keys = newRules.keys
+        lock.unlock()
+    }
+
+    func start() -> Bool {
+        let ready = DispatchSemaphore(value: 0)
+        Thread.detachNewThread { [self] in
+            let events: [CGEventType] = [
+                .keyDown, .keyUp, .flagsChanged, .mouseMoved, .scrollWheel,
+                .leftMouseDown, .leftMouseDragged, .leftMouseUp,
+                .rightMouseDown, .rightMouseDragged, .rightMouseUp,
+                .otherMouseDown, .otherMouseDragged, .otherMouseUp
+            ]
+            let mask = events.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
+            guard let port = CGEvent.tapCreate(
+                tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
+                eventsOfInterest: mask, callback: { _, type, event, context in
+                    guard let context else { return Unmanaged.passUnretained(event) }
+                    let owner = Unmanaged<CoverInputTap>.fromOpaque(context).takeUnretainedValue()
+                    return owner.handle(type, event) ? Unmanaged.passUnretained(event) : nil
+                }, userInfo: Unmanaged.passUnretained(self).toOpaque()
+            ), let source = CFMachPortCreateRunLoopSource(nil, port, 0) else {
+                ready.signal()
+                return
+            }
+            let current = CFRunLoopGetCurrent()
+            lock.lock()
+            if stopped {
+                lock.unlock()
+                CFMachPortInvalidate(port)
+                ready.signal()
+                return
+            }
+            tap = port
+            loop = current
+            CFRunLoopAddSource(current, source, .commonModes)
+            CGEvent.tapEnable(tap: port, enable: true)
+            lock.unlock()
+            ready.signal()
+            CFRunLoopRun()
+            withExtendedLifetime(self) { CFMachPortInvalidate(port) }
+        }
+        if ready.wait(timeout: .now() + .seconds(1)) == .timedOut { stop() }
+        lock.lock()
+        defer { lock.unlock() }
+        return tap != nil
+    }
+
+    func stop() {
+        lock.lock()
+        stopped = true
+        let port = tap
+        let current = loop
+        tap = nil
+        loop = nil
+        lock.unlock()
+        if let port { CFMachPortInvalidate(port) }
+        if let current { CFRunLoopStop(current) }
+    }
+
+    private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        lock.lock()
+        guard let tap else { lock.unlock(); return true }
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            CGEvent.tapEnable(tap: tap, enable: true)
+            lock.unlock()
+            return true
+        }
+        let decision = rules.decide(
+            type, source: event.getIntegerValueField(.eventSourceUnixProcessID), ownPID: ownPID,
+            point: event.location, button: event.getIntegerValueField(.mouseEventButtonNumber),
+            key: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags)
+        if decision.kind == .move {
+            event.flags = event.flags.subtracting(CoverRules.modifiers).union(rules.remoteFlags)
+        }
+        lock.unlock()
+        if let kind = decision.kind { activity.observed(kind) }
+        return decision.allow
+    }
+}
