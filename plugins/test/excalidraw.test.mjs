@@ -196,3 +196,23 @@ test('the editor notices include each bundled license', () => {
   assert.match(notices, /As a special exception/)
   assert.match(notices, /GNU GENERAL PUBLIC LICENSE/)
 })
+
+test('large saves and exports leave existing staging files untouched', async () => {
+  const { plugin, say, send } = open(drawing())
+  const image = { ...place, path: PATH + '.png' }
+  const existing = [place, image].map((file) => ({ ...file, path: file.path + '.saving' }))
+  for (const file of existing) await plugin.files.change(file, 'keep')
+  await say({ type: 'open' })
+  const large = drawing({ ...box('a'), text: 'x'.repeat(970_000) })
+  const png = Buffer.alloc(970_000, 17)
+  assert.equal((await send('save', large))[0].type, 'saved')
+  assert.equal(plugin.files.text(place), large)
+  await send('export', png.toString('base64'), { kind: 'png' })
+  assert.ok(plugin.files.bytes(image).equals(png))
+  await plugin.files.change(place, drawing(box('b')))
+  for (let n = 0; n < 2; n++) assert.equal((await send('save', large))[0].type, 'changed')
+  assert.equal(new Set(plugin.files.trashed).size, 2)
+  for (const file of existing) assert.equal(plugin.files.text(file), 'keep')
+  const { entries } = await plugin.call('files.list', { project: 'app', path: 'docs' })
+  assert.equal(entries.length, 4)
+})

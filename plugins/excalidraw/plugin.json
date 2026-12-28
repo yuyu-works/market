@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "excalidraw",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Edit .excalidraw drawings and export PNG or SVG. Open or create a drawing in the project and save edits automatically. Exports use the next free number beside an existing image. The editor and its fonts run locally.",
   "author": { "name": "Kettu" },
   "homepage": "https://github.com/KettuAI/plugins/tree/main/excalidraw",

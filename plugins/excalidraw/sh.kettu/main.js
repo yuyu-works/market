@@ -119,7 +119,7 @@ async function write(place, as, parts, version, create = false) {
   if (parts.reduce((sum, part) => sum + bytesOf(part), 0) <= WRITE_BYTES) {
     return (await kettu.call('files.write', { ...place, ...body(parts.join('')), ...(create ? { mode: /** @type {const} */ ('create') } : {}), ...(version ? { version } : {}) })).version
   }
-  const beside = { ...place, path: `${place.path}.saving` }
+  const beside = { ...place, path: `${place.path}.saving-${await kettu.call('random.bytes', 12)}` }
   let last = ''
   try {
     for (const part of parts) {
