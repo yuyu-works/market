@@ -209,6 +209,7 @@ test('a group of reminders cannot extend a chain past three deliveries', async (
   assert.equal(sent(plugin).length, 3)
   assert.equal(waiting(plugin).length, 0)
   await assert.rejects(remind(plugin), /3 consecutive/)
+  // A user session can also be woken by something other than its owner.
   await ends(plugin, session)
-  await remind(plugin)
+  await assert.rejects(remind(plugin), /3 consecutive/)
 })

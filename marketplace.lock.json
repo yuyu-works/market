@@ -629,16 +629,16 @@
     },
     "plugins/send-later": {
       "id": "yxlienusge",
-      "version": "1.0.1",
-      "files": "07ae6768a700c0a9b1fd3d02d2e795acc4d0300652f3dea4073999c5e3377f74",
+      "version": "1.0.2",
+      "files": "b02cfb9debb8e86d3a192911c593ccb0db07cace3c4ee4c8400bbdccc1058e97",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "send-later",
         "official": true,
-        "packageSha256": "d867baafcd09e391f4fa2ae363d0f9321dea3f02158339a7f85470428129106e",
-        "manifestSha256": "6af95e9dd814bde9be2b1c4ff01eec8ec86da9d641174571c07ae107abc0d2e3"
+        "packageSha256": "80e8c32ac0fcae69d9d613bf768d42aa52f2b7a68bd53407925fc8158fb0e788",
+        "manifestSha256": "49150e8d03504dcac705714b794e9e7e5f924f5f8856c41f6402136248748d49"
       },
-      "updatedAt": "2026-12-28T13:11:26Z"
+      "updatedAt": "2026-12-28T13:33:06Z"
     },
     "plugins/sentry": {
       "id": "zkpp355ubz",

@@ -255,8 +255,8 @@ async function tell(sessions) {
 // Persist the count before delivery so a restart cannot grant extra turns.
 /** @param {string} id */
 const chainKey = (id) => `chain:${id}`
-/** @param {string} id @returns {Promise<{ count: number, active: boolean }>} */
-const chain = async (id) => /** @type {any} */ ((await kettu.call('storage.get', chainKey(id))) ?? { count: 0, active: false })
+/** @param {string} id @returns {Promise<{ count: number }>} */
+const chain = async (id) => /** @type {any} */ ((await kettu.call('storage.get', chainKey(id))) ?? { count: 0 })
 
 /** Called inside alone(). @param {string} session */
 async function cancelAgentMessages(session) {
@@ -279,7 +279,7 @@ async function add({ session, text, when, agent }) {
       throw new Error(`${MOST_BY_AGENT} of your messages wait in this session already. Wait for them, or ask the user to delete one.`)
     }
     if (agent && (await chain(session.id)).count >= MOST_CONSECUTIVE) {
-      throw new Error(`You have reached ${MOST_CONSECUTIVE} consecutive reminders. Wait for a new user message.`)
+      throw new Error(`You have reached ${MOST_CONSECUTIVE} consecutive reminders. Wait for a user message sent through Send later.`)
     }
     await write([...messages, message])
     await schedule(message)
@@ -346,7 +346,7 @@ async function send(id, byHand = false) {
         await cancelAgentMessages(found.session)
         return found.session
       }
-      await kettu.call('storage.set', chainKey(found.session), { count: count + 1, active: true })
+      await kettu.call('storage.set', chainKey(found.session), { count: count + 1 })
     }
     await put({ ...found, sending: true })
     return found
@@ -368,6 +368,7 @@ async function send(id, byHand = false) {
     const messages = await read()
     const { held: _held, ...kept } = message
     await write(failed ? messages.map((one) => (one.id === id ? { ...kept, failed } : one)) : messages.filter((one) => one.id !== id))
+    // Session origin identifies the session creator, not the sender of a turn.
     if (!failed && (!message.agent || byHand)) await kettu.call('storage.delete', chainKey(message.session))
     await kettu.call('background.cancel', id)
   })
@@ -422,18 +423,10 @@ kettu.on('background.wake', async ({ name }) => {
 })
 kettu.on('session.turnEnded', async ({ session, outcome }) => {
   await ready
-  await alone(async () => {
-    const { count, active } = await chain(session.id)
-    if (outcome === 'cancelled') await cancelAgentMessages(session.id)
-    if (!count) return
-    if (active) {
-      await kettu.call('storage.set', chainKey(session.id), { count, active: false })
-    } else if (session.origin === 'user' && outcome === 'end_turn' && !session.background?.reportsBack) {
-      // Only a separate turn in a user session, outside our own deliveries.
-      await kettu.call('storage.delete', chainKey(session.id))
-    }
-  })
-  if (outcome === 'cancelled') await tell([session.id])
+  if (outcome === 'cancelled') {
+    await alone(() => cancelAgentMessages(session.id))
+    await tell([session.id])
+  }
   const messages = await read()
   for (const { id } of messages.filter((one) => one.held && one.session === session.id)) await send(id)
   const waiting = messages.filter(({ when, held }) => !held && when?.after?.session === session.id)

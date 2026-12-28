@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "send-later",
-  "version": "1.0.1",
-  "description": "Schedule messages for later or after a quota reset. Agents can queue 3 reminders per session and resume up to 3 times in a row without a new user message. Stop a session to cancel its agent reminders. These limits do not apply to messages you schedule.",
+  "version": "1.0.2",
+  "description": "Schedule messages for later or after a quota reset. Agents can queue 3 reminders per session and resume up to 3 times in a row. Only messages you send through Send later reset the count. Stop a session to cancel its agent reminders. These limits do not apply to messages you schedule.",
   "author": {
     "name": "Kettu"
   },
@@ -113,7 +113,7 @@
       "tools": [
         {
           "name": "send_later",
-          "description": "Sends a message to this very session later, so that you carry on by yourself then. Use it when the user asks you to look at something again after a while, such as a build, a deployment or a long job, or to go on at a certain time. Up to 3 messages can wait per session and up to 3 can run consecutively. Stopping the session cancels your reminders. End your turn afterwards. The user sees the waiting message and can change or delete it.",
+          "description": "Sends a message to this very session later, so that you carry on by yourself then. Use it when the user asks you to look at something again after a while, such as a build, a deployment or a long job, or to go on at a certain time. Up to 3 messages can wait per session and up to 3 can run consecutively until the user sends a message through Send later. Stopping the session cancels your reminders. End your turn afterwards. The user sees the waiting message and can change or delete it.",
           "inputSchema": {
             "type": "object",
             "properties": {
