@@ -110,6 +110,8 @@ async fn run_host(
     let writer = StdioWriter::new();
     // None means no cover. A preview is Some(false).
     let mut lock_on_exit = None;
+    let (_cover_tx, mut cover_events) =
+        tokio::sync::mpsc::unbounded_channel::<PluginStdioMessage>();
     #[cfg(target_os = "macos")]
     let mut terminate: Option<tokio::signal::unix::Signal> = None;
 
@@ -196,6 +198,7 @@ async fn run_host(
                     HostStdioMessage::RdCover { id, request } => {
                         #[cfg(target_os = "macos")]
                         if request.on && terminate.is_none() {
+                            platform::macos::subscribe_cover_events(_cover_tx.clone());
                             use tokio::signal::unix::{signal, SignalKind};
                             terminate = signal(SignalKind::terminate()).ok();
                             if terminate.is_none() {
@@ -266,6 +269,11 @@ async fn run_host(
                     HostStdioMessage::Quit => {
                         break;
                     }
+                }
+            }
+            Some(event) = cover_events.recv() => {
+                if lock_on_exit.is_some() && writer.send(&event).is_err() {
+                    break;
                 }
             }
             bus_ev = async {

@@ -1,0 +1,230 @@
+import AppKit
+import ApplicationServices
+
+struct CoverStatus: Encodable {
+    var ok = false
+    var displays: [CGDirectDisplayID] = []
+    var inputBlocked = false
+    var imageFailed = false
+}
+
+public typealias CoverCallback = @convention(c) (UnsafePointer<CChar>) -> Void
+
+/// Host requests and display changes run in order, off the AppKit and event tap threads.
+final class ScreenCover {
+    static let shared = ScreenCover()
+    // Used only on the main thread. Without a cover keep the original CFRunLoop.
+    static var pumpEvents = false
+    private var launched = false
+    private let queue = DispatchQueue(label: "rd.screen-cover")
+    private var settings: CoverSettings?
+    private var observer: NSObjectProtocol?
+    private var callback: CoverCallback?
+    private var activity: CoverActivity?
+    private var tap: CoverInputTap?
+    private let artwork = CoverArtwork()
+    private var offset = CGPoint.zero
+    private var panels: [CGDirectDisplayID: CoverPanel] = [:]
+
+    func apply(_ request: CoverSettings?, callback: CoverCallback? = nil) -> CoverStatus {
+        queue.sync {
+            guard let request else { return remove() }
+            self.callback = callback
+            if observer == nil {
+                observer = NotificationCenter.default.addObserver(
+                    forName: NSApplication.didChangeScreenParametersNotification,
+                    object: nil, queue: nil
+                ) { [weak self] _ in self?.screensChanged() }
+            }
+            let result = show(request)
+            if settings == nil { _ = remove() }
+            return result
+        }
+    }
+
+    private func screensChanged() {
+        queue.async { [self] in
+            guard let settings else { return }
+            let state = show(settings)
+            emit(["type": "rd.cover.state", "ok": state.ok, "displays": state.displays,
+                  "inputBlocked": state.inputBlocked])
+        }
+    }
+
+    private func emit(_ message: [String: Any]) {
+        guard let callback, let data = try? JSONSerialization.data(withJSONObject: message),
+              let line = String(data: data, encoding: .utf8) else { return }
+        line.withCString { callback($0) }
+    }
+
+    private func configureInput(_ request: CoverSettings) -> CoverActivity {
+        let reporter = activity ?? CoverActivity { [weak self] kind in
+            self?.queue.async { [weak self] in
+                guard let self, self.settings != nil else { return }
+                self.emit(["type": "rd.localInput", "kind": kind.rawValue])
+            }
+        }
+        activity = reporter
+        if let tap {
+            tap.update(request.rules)
+        } else if AXIsProcessTrusted() {
+            let candidate = CoverInputTap(rules: request.rules, activity: reporter)
+            if candidate.start() { tap = candidate }
+        }
+        return reporter
+    }
+
+    @MainActor
+    private func close(_ ids: [CGDirectDisplayID]) {
+        var windows = Set<CGWindowID>()
+        for id in ids {
+            guard let panel = panels.removeValue(forKey: id) else { continue }
+            if let number = CGWindowID(exactly: panel.windowNumber) { windows.insert(number) }
+            panel.orderOut(nil)
+            panel.close()
+        }
+        CoverFilters.shared.discard(windows)
+    }
+
+    @MainActor
+    private func layout() -> [CGDirectDisplayID: Int] {
+        if !launched {
+            NSApp.finishLaunching()
+            launched = true
+        }
+        Self.pumpEvents = true
+        var pixels: [CGDirectDisplayID: Int] = [:]
+        for screen in NSScreen.screens {
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            else { continue }
+            let id = number.uint32Value
+            let panel = panels[id] ?? CoverPanel(frame: screen.frame)
+            panel.setFrame(screen.frame, display: true)
+            panels[id] = panel
+            let size = screen.convertRectToBacking(screen.frame).size
+            pixels[id] = max(1, Int(max(size.width, size.height).rounded(.up)))
+        }
+        close(panels.keys.filter { pixels[$0] == nil })
+        return pixels
+    }
+
+    private func show(_ request: CoverSettings) -> CoverStatus {
+        let previous = Set(panels.keys)
+        let (pixels, windows, count) = DispatchQueue.main.sync {
+            let pixels = layout()
+            let ids = Set(panels.values.compactMap { CGWindowID(exactly: $0.windowNumber) })
+            return (pixels, ids, NSScreen.screens.count)
+        }
+        guard !pixels.isEmpty, windows.count == pixels.count,
+              CoverFilters.shared.prepare(windows) else {
+            DispatchQueue.main.sync { close(panels.keys.filter { !previous.contains($0) }) }
+            return CoverStatus(displays: panels.keys.sorted(), inputBlocked: tap != nil)
+        }
+
+        artwork.load(request.image)
+        var images: [CGDirectDisplayID: CGImage] = [:]
+        for (id, size) in pixels { images[id] = artwork.image(for: size) }
+        let reporter = configureInput(request)
+        if request.clock?.time != settings?.clock?.time {
+            let angle = CGFloat.random(in: 0..<(2 * .pi))
+            offset = CGPoint(x: 12 * cos(angle), y: 12 * sin(angle))
+        }
+        let changed = settings?.image != request.image
+        settings = request
+        // Always leave a fully painted view below a new image until its fade finishes.
+        var replacements: [CoverView] = []
+        var incoming: [CoverPanel] = []
+        DispatchQueue.main.sync {
+            for (id, panel) in panels {
+                panel.ignoresMouseEvents = tap != nil
+                guard let root = panel.contentView else { continue }
+                let old = root.subviews.last as? CoverView
+                let view: CoverView
+                if let old, !changed {
+                    view = old
+                } else {
+                    view = CoverView(frame: root.bounds)
+                    view.autoresizingMask = [.width, .height]
+                    if old == nil {
+                        incoming.append(panel)
+                    } else {
+                        view.alphaValue = 0
+                        replacements.append(view)
+                    }
+                    root.addSubview(view)
+                }
+                view.image = images[id]
+                view.clock = request.clock
+                view.offset = offset
+                view.hint = request.hint
+                view.activity = reporter
+                view.needsDisplay = true
+                panel.displayIfNeeded()
+            }
+        }
+        if !incoming.isEmpty || !replacements.isEmpty {
+            fade { alpha in
+                for panel in incoming { panel.alphaValue = alpha }
+                for view in replacements { view.alphaValue = alpha }
+            }
+        }
+        let covered = DispatchQueue.main.sync {
+            for view in replacements {
+                for old in view.superview?.subviews ?? [] where old !== view { old.removeFromSuperview() }
+            }
+            return panels.filter { $0.value.isVisible && $0.value.alphaValue == 1 }.keys.sorted()
+        }
+        return CoverStatus(ok: covered.count == count, displays: covered, inputBlocked: tap != nil,
+                           imageFailed: request.image != nil && images.count != pixels.count)
+    }
+
+    /// The last frame is committed on the main thread before returning the stdio result.
+    private func fade(_ draw: @MainActor (CGFloat) -> Void) {
+        let reduce = DispatchQueue.main.sync { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+        let start = ProcessInfo.processInfo.systemUptime
+        while true {
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            let alpha = reduce ? 1 : min(1, elapsed / 0.16)
+            DispatchQueue.main.sync { draw(alpha) }
+            if alpha >= 1 { return }
+            Thread.sleep(forTimeInterval: 1.0 / 120)
+        }
+    }
+
+    private func remove() -> CoverStatus {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+        if !panels.isEmpty {
+            fade { progress in
+                for panel in self.panels.values { panel.alphaValue = 1 - progress }
+            }
+        }
+        tap?.stop()
+        tap = nil
+        DispatchQueue.main.sync {
+            close(Array(panels.keys))
+            Self.pumpEvents = false
+        }
+        settings = nil
+        callback = nil
+        activity = nil
+        artwork.load(nil)
+        return CoverStatus(ok: true)
+    }
+}
+
+@_cdecl("kettu_rd_macos_cover")
+public func kettu_rd_macos_cover(_ json: UnsafePointer<CChar>?,
+                                 _ callback: CoverCallback?) -> UnsafeMutablePointer<CChar>? {
+    let request: CoverSettings?
+    if let json {
+        let data = Data(bytes: json, count: strlen(json))
+        guard let parsed = try? JSONDecoder().decode(CoverSettings.self, from: data) else { return nil }
+        request = parsed
+    } else {
+        request = nil
+    }
+    let result = ScreenCover.shared.apply(request, callback: callback)
+    guard let data = try? JSONEncoder().encode(result) else { return nil }
+    return strdup(String(decoding: data, as: UTF8.self))
+}

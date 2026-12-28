@@ -92,6 +92,15 @@ jobs:
           node --test test/remote-desktop.test.mjs test/remote-desktop-notices.test.mjs
           cp remote-desktop/THIRD_PARTY_NOTICES.md release/
 
+      - name: Test macOS screen cover and input recovery
+        if: inputs.target == 'remote-desktop-mac'
+        timeout-minutes: 4
+        env:
+          KETTU_RD_LIVE_COVER: '1'
+        run: |
+          swiftc -O -parse-as-library remote-desktop/native/macos/{KettuRDBridge,CoverLock,CoverInput,CoverFilters,CoverPanel,ScreenCover,CoverTests}.swift -o remote-desktop/target/cover-tests
+          remote-desktop/target/cover-tests
+
       # Only the binary leaves the runner, with its checksum, which the run's summary shows too,
       # and Remote Desktop's notices.
       - name: Checksum the binary

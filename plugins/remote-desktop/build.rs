@@ -1,11 +1,21 @@
 //! Build script for `yuyu-remote-desktop`.
-//! On macOS, compiles `native/macos/KettuRDBridge.swift` into a static archive and links Apple
+//! On macOS, compiles the Swift bridge into a static archive and links Apple
 //! frameworks (ScreenCaptureKit, VideoToolbox, CoreGraphics, ImageIO, AppKit) and Swift runtime.
+
+const SWIFT_SOURCES: &[&str] = &[
+    "native/macos/KettuRDBridge.swift",
+    "native/macos/CoverLock.swift",
+    "native/macos/CoverInput.swift",
+    "native/macos/CoverFilters.swift",
+    "native/macos/CoverPanel.swift",
+    "native/macos/ScreenCover.swift",
+];
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=native/macos/KettuRDBridge.swift");
-    println!("cargo:rerun-if-changed=native/macos/CoverLock.swift");
+    for file in SWIFT_SOURCES {
+        println!("cargo:rerun-if-changed={file}");
+    }
 
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if target_os == "macos" {
@@ -79,7 +89,6 @@ fn build_macos_swift_bridge() {
         other => panic!("Unsupported macOS architecture for Swift bridge: {other}"),
     };
     let swift_target = format!("{swift_arch}-apple-macos13.0");
-    let swift_src = PathBuf::from("native/macos/KettuRDBridge.swift");
     let obj_path = out_dir.join("KettuRDBridge.o");
     let lib_path = out_dir.join("libkettu_rd_macos.a");
 
@@ -97,11 +106,9 @@ fn build_macos_swift_bridge() {
             "-emit-object",
             "-target",
             &swift_target,
-            swift_src.to_str().expect("utf8 swift_src"),
-            "native/macos/CoverLock.swift",
-            "-o",
-            obj_path.to_str().expect("utf8 obj_path"),
         ])
+        .args(SWIFT_SOURCES)
+        .args(["-o", obj_path.to_str().expect("utf8 obj_path")])
         .status()
         .expect("Failed to execute `xcrun swiftc` — ensure Xcode Command Line Tools are installed");
     assert!(
