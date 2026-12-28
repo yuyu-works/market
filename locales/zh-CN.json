@@ -336,5 +336,8 @@
   },
   "plugins/notebook-viewer": {
     "about": "阅读 Jupyter 笔记本中的代码、图表和公式。在文件面板中打开 .ipynb 文件，查看已保存的输出和旁边的图片。阅读时不会运行代码。点击链接时可在浏览器中打开。"
+  },
+  "plugins/excalidraw": {
+    "about": "编辑 .excalidraw 白板，导出 PNG 或 SVG。在项目里新建或打开白板，修改时自动保存。导出图片时遇到同名文件，会另加编号。编辑器和字体都在本地运行。"
   }
 }

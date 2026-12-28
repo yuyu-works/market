@@ -1,4 +1,4 @@
-See Excalidraw drawings in Kettu, and draw in them beside the session.
+See Excalidraw drawings in Yuyu Code, and draw in them beside the session.
 
 What you get
 - An .excalidraw file opens as a drawing in the Files panel instead of as JSON.
@@ -8,7 +8,7 @@ What you get
 - Export as PNG or SVG, next to the drawing, for a README or a page.
 
 Set it up
-1. Install the plugin and open an .excalidraw file in the Files panel. When Kettu shows the text first, choose Drawing in the menu at the top of the file.
+1. Install the plugin and open an .excalidraw file in the Files panel. When Yuyu Code shows the text first, choose Drawing in the menu at the top of the file.
 2. Press Edit to open it in a tab, or open Drawings from the + of the side panel.
 
 What it may do
@@ -20,3 +20,8 @@ Keep in mind
 - Chinese, Japanese and Korean text is drawn in a font of your system, not by hand.
 
 Made with the open source Excalidraw editor (MIT). The notices of everything that comes with it are in THIRD-PARTY-NOTICES.md. This plugin is not made or endorsed by the Excalidraw team.
+
+Exports keep the name of the drawing. If flow.excalidraw.png exists, the next export is flow.excalidraw-2.png, then flow.excalidraw-3.png. SVG uses the same numbering.
+
+Rebuild the editor
+From the plugin's src directory, use Node.js 24 and run npm ci --ignore-scripts --legacy-peer-deps followed by npm run build. The lockfile pins the dependencies. Compare sh.kettu/ui/app.js, sh.kettu/ui/app.css and THIRD-PARTY-NOTICES.md with the checked-in files. The build reads the license texts in src/licenses.

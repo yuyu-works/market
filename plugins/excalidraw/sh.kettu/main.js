@@ -113,22 +113,22 @@ const why = (error, say) => (error instanceof TooLarge ? say('tooLarge', { size:
 /** @param {Place} place */
 const versionOf = async (place) => (await kettu.call('files.read', { ...place, as: 'base64', offset: 0, length: 1 })).version
 
-/** Writes content of any size; a large one beside the file first, so the file is always a whole drawing. @param {Place} place @param {'text' | 'base64'} as @param {string[]} parts @param {string} [version] */
-async function write(place, as, parts, version) {
+/** Writes content of any size; a large one beside the file first, so the file is always a whole drawing. @param {Place} place @param {'text' | 'base64'} as @param {string[]} parts @param {string} [version] @param {boolean} [create] */
+async function write(place, as, parts, version, create = false) {
   const body = (/** @type {string} */ part) => (as === 'text' ? { text: part } : { base64: part })
   if (parts.reduce((sum, part) => sum + bytesOf(part), 0) <= WRITE_BYTES) {
-    return (await kettu.call('files.write', { ...place, ...body(parts.join('')), ...(version ? { version } : {}) })).version
+    return (await kettu.call('files.write', { ...place, ...body(parts.join('')), ...(create ? { mode: /** @type {const} */ ('create') } : {}), ...(version ? { version } : {}) })).version
   }
   const beside = { ...place, path: `${place.path}.saving` }
+  let last = ''
   try {
-    let last = ''
     for (const part of parts) {
-      last = (await kettu.call('files.write', { ...beside, ...body(part), ...(last ? { mode: /** @type {const} */ ('append'), version: last } : {}) })).version
+      last = (await kettu.call('files.write', { ...beside, ...body(part), ...(last ? { mode: /** @type {const} */ ('append'), version: last } : { mode: /** @type {const} */ ('create') }) })).version
     }
     if (version && (await versionOf(place)) !== version) throw new Error('changed')
-    await kettu.call('files.move', { from: beside, to: place, replace: true })
+    await kettu.call('files.move', { from: beside, to: place, replace: !create })
   } catch (error) {
-    await kettu.call('files.delete', { ...beside }).catch(() => {})
+    if (last) await kettu.call('files.delete', { ...beside }).catch(() => {})
     throw error
   }
   return versionOf(place)
@@ -241,11 +241,14 @@ async function save(page, id, parts, force) {
 /** @param {Open} page @param {unknown} kind @param {string[]} parts */
 async function picture(page, kind, parts) {
   if (kind !== 'png' && kind !== 'svg') return
-  // Named after the drawing, so only an earlier picture of the same drawing is written over.
-  const path = `${page.place.path}.${kind}`
   const say = words(page.locale)
   try {
-    await write({ ...page.place, path }, kind === 'svg' ? 'text' : 'base64', parts)
+    let path = `${page.place.path}.${kind}`
+    for (let number = 2; await kettu.call('files.stat', { ...page.place, path }); number++) {
+      path = `${page.place.path}-${number}.${kind}`
+    }
+    // Another export may claim this path after the check. Create exclusively even after a staged write.
+    await write({ ...page.place, path }, kind === 'svg' ? 'text' : 'base64', parts, undefined, true)
     await tell(page.frame, { type: 'exported', text: say('exported', { name: path.split('/').pop() ?? path }) })
   } catch (error) {
     await tell(page.frame, { type: 'exported', text: say('failed', { why: reason(error) }) })

@@ -354,6 +354,19 @@
       },
       "updatedAt": "2026-12-28T12:57:36Z"
     },
+    "plugins/excalidraw": {
+      "id": "bli6orw36j",
+      "version": "1.0.1",
+      "files": "a506de1444b73c3a6cc32b18f5b1c155d3c60a7d3a13a35d19b1e7a99c5ec053",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "excalidraw",
+        "official": true,
+        "packageSha256": "7fe6a62463e00c37a1ca7217751d22edeca1e3356219856f8d14c109b16605d0",
+        "manifestSha256": "874d00e0e732dbcd5c7e0e9cb3d8fc2c87086638adade02375379231eb0a2db4"
+      },
+      "updatedAt": "2026-12-28T13:21:08Z"
+    },
     "plugins/feishu": {
       "id": "pe3jp4i5ww",
       "version": "1.1.3",

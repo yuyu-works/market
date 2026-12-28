@@ -70,8 +70,6 @@ const HELD = {
     'waits for page views; section settings; the statusbar.item slot',
   'plugins/docker':
     'waits for custom and page views; the sidebar.page slot; the process.run and system.open permissions',
-  'plugins/excalidraw':
-    'waits for custom and page views; the file.preview slot; the files.read and files.write permissions; the licenses of Excalidraw and its fonts in its notices',
 }
 
 const usage = `Usage: node scripts/pack.mjs [--client <dir>] [--out <dir>] [--app-version <v>] [--allow-dirty]
