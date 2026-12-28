@@ -6,6 +6,8 @@
 //! 2. Local `0600` Stream Bus binary socket (`KS` v1) carrying `rd/control` and `rd/video` channels.
 
 mod capture_feed;
+#[cfg(test)]
+mod cover_tests;
 mod cursor;
 #[cfg(test)]
 mod display_switch_tests;
@@ -26,6 +28,7 @@ use rd_protocol::{
     HostStdioMessage, PluginStdioMessage, PLUGIN_CAPABILITIES, PLUGIN_ID, PLUGIN_VERSION,
 };
 use session::SessionManager;
+use std::sync::Arc;
 use std::time::Duration;
 
 fn should_use_synthetic_source() -> bool {
@@ -95,8 +98,20 @@ fn main() {
 async fn async_main() {
     let synthetic = should_use_synthetic_source();
     let backend = create_backend(synthetic);
+    // Leave a second for removing the panels and stopping the runtime.
+    run_host(backend, read_stdio_lines(), Duration::from_secs(9)).await;
+}
+
+async fn run_host(
+    backend: Arc<dyn platform::PlatformBackend>,
+    mut stdio_rx: tokio::sync::mpsc::Receiver<HostStdioMessage>,
+    lock_budget: Duration,
+) {
     let writer = StdioWriter::new();
-    let mut stdio_rx = read_stdio_lines();
+    // None means no cover. A preview is Some(false).
+    let mut lock_on_exit = None;
+    #[cfg(target_os = "macos")]
+    let mut terminate: Option<tokio::signal::unix::Signal> = None;
 
     let mut bus_events: Option<tokio::sync::mpsc::Receiver<BusEvent>> = None;
     let mut sessions: Option<SessionManager> = None;
@@ -110,9 +125,17 @@ async fn async_main() {
     loop {
         tokio::select! {
             biased;
+            _ = async {
+                #[cfg(target_os = "macos")]
+                if let Some(signal) = terminate.as_mut() {
+                    signal.recv().await;
+                    return;
+                }
+                std::future::pending::<()>().await;
+            } => break,
             stdio_msg = stdio_rx.recv() => {
                 let Some(msg) = stdio_msg else {
-                    // Host closed stdin: shut down cleanly within 1000ms.
+                    // EOF, quit and SIGTERM share the same teardown.
                     break;
                 };
                 match msg {
@@ -171,11 +194,25 @@ async fn async_main() {
                         ready_emitted = true;
                     }
                     HostStdioMessage::RdCover { id, request } => {
+                        #[cfg(target_os = "macos")]
+                        if request.on && terminate.is_none() {
+                            use tokio::signal::unix::{signal, SignalKind};
+                            terminate = signal(SignalKind::terminate()).ok();
+                            if terminate.is_none() {
+                                let _ = writer.send(&PluginStdioMessage::RdCoverResult {
+                                    id, state: Default::default(), image_failed: false,
+                                });
+                                continue;
+                            }
+                        }
                         let result = if request.on {
                             backend.cover_screen(&request)
                         } else {
                             backend.uncover_screen()
                         };
+                        if result.state.ok || !result.state.displays.is_empty() {
+                            lock_on_exit = request.on.then_some(request.lock_if_host_gone.unwrap_or(false));
+                        }
                         if writer.send(&PluginStdioMessage::RdCoverResult {
                             id, state: result.state, image_failed: result.image_failed,
                         }).is_err() {
@@ -276,9 +313,30 @@ async fn async_main() {
         }
     }
 
+    if let Some(lock) = lock_on_exit {
+        // Even a stalled OS call or main run loop must never strand the local user.
+        #[cfg(all(target_os = "macos", not(test)))]
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(10));
+            unsafe { macos_emergency_exit(0) }
+        });
+        if lock {
+            let platform = backend.clone();
+            let task = tokio::task::spawn_blocking(move || platform.lock_screen());
+            let _ = tokio::time::timeout(lock_budget, task).await;
+        }
+        backend.uncover_screen();
+    }
+
     // Graceful teardown: stop all capture streams, release held inputs & free encoders immediately.
     if let Some(ref mut mgr) = sessions {
         mgr.disconnect_all().await;
     }
     backend.release_all_inputs();
+}
+
+#[cfg(all(target_os = "macos", not(test)))]
+extern "C" {
+    #[link_name = "_exit"]
+    fn macos_emergency_exit(status: i32) -> !;
 }

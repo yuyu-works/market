@@ -56,6 +56,7 @@ extern "C" {
     fn kettu_rd_macos_init_main_thread();
     fn kettu_rd_macos_run_main_loop();
     fn kettu_rd_macos_stop_main_loop();
+    fn kettu_rd_macos_lock_screen();
 
     fn kettu_rd_macos_free_string(ptr: *mut c_char);
     fn kettu_rd_macos_free_bytes(ptr: *mut u8);
@@ -917,6 +918,10 @@ fn query_macos_cursor(display_id: u32, images: bool) -> CursorState {
 }
 
 impl PlatformBackend for MacOsBackend {
+    fn lock_screen(&self) {
+        unsafe { kettu_rd_macos_lock_screen() }
+    }
+
     fn platform_name(&self) -> &'static str {
         "darwin"
     }

@@ -5,6 +5,7 @@
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=native/macos/KettuRDBridge.swift");
+    println!("cargo:rerun-if-changed=native/macos/CoverLock.swift");
 
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if target_os == "macos" {
@@ -92,10 +93,12 @@ fn build_macos_swift_bridge() {
             "-swift-version",
             "5",
             "-parse-as-library",
+            "-whole-module-optimization",
             "-emit-object",
             "-target",
             &swift_target,
             swift_src.to_str().expect("utf8 swift_src"),
+            "native/macos/CoverLock.swift",
             "-o",
             obj_path.to_str().expect("utf8 obj_path"),
         ])
@@ -166,6 +169,7 @@ fn build_macos_swift_bridge() {
         "CoreMedia",
         "CoreVideo",
         "ImageIO",
+        "IOKit",
         "UniformTypeIdentifiers",
         "VideoToolbox",
         "ScreenCaptureKit",

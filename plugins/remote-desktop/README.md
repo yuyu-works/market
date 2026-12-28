@@ -42,7 +42,7 @@ Streams multi-display desktop video over Yuyu Code's local `0600` binary Stream 
 (cd remote-desktop && cargo test --workspace)
 
 # Check macOS cursor recognition and PNG encoding without changing the system cursor
-(cd remote-desktop && mkdir -p target && swiftc -O -parse-as-library native/macos/KettuRDBridge.swift native/macos/CursorTests.swift -o target/cursor-tests && target/cursor-tests)
+(cd remote-desktop && mkdir -p target && swiftc -O -parse-as-library native/macos/KettuRDBridge.swift native/macos/CoverLock.swift native/macos/CursorTests.swift -o target/cursor-tests && target/cursor-tests)
 
 # Build host release binary (+ isolated macOS Yuyu Code Remote Desktop.app helper bundle on macOS)
 node remote-desktop/build.mjs remote-desktop/out --app-bundle
