@@ -55,7 +55,7 @@ Streams multi-display desktop video over Yuyu Code's local `0600` binary Stream 
 
 # Check cover input rules and throttling without opening a window.
 # The remote-desktop-mac workflow separately opts into live tests on a hosted Mac.
-(cd remote-desktop && mkdir -p target && swiftc -O -parse-as-library native/macos/{KettuRDBridge,CoverLock,CoverInput,CoverFilters,CoverPanel,ScreenCover,CoverTests}.swift -o target/cover-tests && target/cover-tests)
+(cd remote-desktop && mkdir -p target && swiftc -O -assert-config Debug -parse-as-library native/macos/{KettuRDBridge,CoverLock,CoverInput,CoverFilters,CoverPanel,ScreenCover,CoverTests}.swift -o target/cover-tests && target/cover-tests)
 
 # Build host release binary (+ isolated macOS Yuyu Code Remote Desktop.app helper bundle on macOS)
 node remote-desktop/build.mjs remote-desktop/out --app-bundle

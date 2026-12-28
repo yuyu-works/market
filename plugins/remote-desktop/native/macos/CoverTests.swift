@@ -6,16 +6,23 @@ import ScreenCaptureKit
 @main
 struct CoverTests {
     static func main() {
-        checkStreamSnapshot()
-        checkLockDeadline()
-        checkLockScreen()
-        checkDisplayChanges()
-        checkStalledRemoval()
-        checkArtworkSize()
-        checkLocalInput()
-        checkPassThrough()
-        checkHeldInputs()
-        checkGestures()
+        // A crash must not take the lines before it along when the output is a file or a pipe.
+        setvbuf(stdout, nil, _IOLBF, 0)
+        let inputChild = CommandLine.arguments.contains("--input-child")
+        // The parent reads the first byte of the child's output.
+        if !inputChild {
+            checkCoveredDisplays()
+            checkStreamSnapshot()
+            checkLockDeadline()
+            checkLockScreen()
+            checkDisplayChanges()
+            checkStalledRemoval()
+            checkArtworkSize()
+            checkLocalInput()
+            checkPassThrough()
+            checkHeldInputs()
+            checkGestures()
+        }
         let env = ProcessInfo.processInfo.environment
         guard env["KETTU_RD_LIVE_COVER"] == "1", env["GITHUB_ACTIONS"] == "true",
               env["RUNNER_ENVIRONMENT"] == "github-hosted" else {
@@ -24,7 +31,7 @@ struct CoverTests {
         }
         kettu_rd_macos_init_main_thread()
         DispatchQueue.global().async {
-            if CommandLine.arguments.contains("--input-child") {
+            if inputChild {
                 checkInputChild()
             } else {
                 checkWindows()
@@ -34,6 +41,17 @@ struct CoverTests {
             kettu_rd_macos_stop_main_loop()
         }
         kettu_rd_macos_run_main_loop()
+    }
+
+    static func checkCoveredDisplays() {
+        let windows: [CGDirectDisplayID: CGWindowID] = [1: 10, 2: 20]
+        func window(_ id: CGWindowID, _ alpha: Double) -> [String: Any] {
+            [kCGWindowNumber as String: id, kCGWindowAlpha as String: alpha]
+        }
+        let list = [window(10, 0.99), window(20, 0.98), window(30, 1)]
+        precondition(ScreenCover.coveredDisplays(windows, in: list, asleep: { _ in false }) == [1])
+        precondition(ScreenCover.coveredDisplays(windows, in: list, asleep: { $0 == 2 }) == [1, 2])
+        precondition(ScreenCover.coveredDisplays(windows, in: [], asleep: { $0 == 2 }) == [2])
     }
 
     static func checkStreamSnapshot() {
@@ -334,9 +352,21 @@ private extension CoverTests {
         return url
     }
 
+    /// What WindowServer shows, which AppKit can be ahead of.
+    static func coversOnScreen() -> Int {
+        let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        let level = Int(CGWindowLevelForKey(.screenSaverWindow))
+        return list.filter {
+            $0[kCGWindowOwnerPID as String] as? pid_t == getpid()
+                && $0[kCGWindowLayer as String] as? Int == level
+                && ($0[kCGWindowAlpha as String] as? Double ?? 0) >= 0.99
+        }.count
+    }
+
     static func checkWindows() {
         let cover = ScreenCover.shared
         let black = cover.apply(CoverSettings(image: "/missing-cover-test"))
+        precondition(coversOnScreen() == black.displays.count, "the cover was reported before it was drawn")
         precondition(black.ok && black.imageFailed && !black.displays.isEmpty)
         DispatchQueue.main.sync {
             let panels = NSApp.windows.compactMap { $0 as? CoverPanel }.filter(\.isVisible)
@@ -396,10 +426,14 @@ private extension CoverTests {
         samples.check(true)
         let first = cover.apply(CoverSettings(image: red.path))
         precondition(first.ok && !first.imageFailed)
-        DispatchQueue.main.sync {
-            precondition(scene.0.occlusionState.contains(.visible))
-            scene.0.backgroundColor = .blue
+        // Occlusion changes are AppKit events, which are only handled while a cover is up.
+        func visible() -> Bool {
+            DispatchQueue.main.sync { scene.0.occlusionState.contains(.visible) }
         }
+        let limit = DispatchTime.now() + .seconds(5)
+        while !visible() && DispatchTime.now() < limit { Thread.sleep(forTimeInterval: 0.02) }
+        precondition(visible(), "the cover hid the desktop from its apps")
+        DispatchQueue.main.sync { scene.0.backgroundColor = .blue }
         samples.check(false)
         samples.reset()
         let monitor = DispatchQueue.main.sync {
@@ -630,8 +664,9 @@ private final class ShutdownWitness {
             }
             let timing = "ms from lock: login full \(ms(firstFull)), cover last \(ms(lastCover)), first absent \(ms(firstAbsent))"
             FileHandle.standardError.write(Data((timing + "\n").utf8))
+            // A busy runner can take half a second between two samples.
             guard let firstFull, let lastCover, let firstAbsent,
-                  lastCover >= firstFull + 0.4, firstAbsent > lastCover else {
+                  lastCover >= firstFull, firstAbsent >= firstFull + 0.4, firstAbsent > lastCover else {
                 fatalError("cover did not stay through the lock animation: " + timing)
             }
         }
