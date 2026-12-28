@@ -408,6 +408,9 @@ private extension CoverTests {
         }
         let result = try! JSONSerialization.jsonObject(with: line) as! [String: Any]
         precondition(result["type"] as? String == "rd.cover.result" && result["ok"] as? Bool == true)
+        let displays = result["displays"] as! [CGDirectDisplayID]
+        let witness = ShutdownWitness(pid: child.processIdentifier, screens: displays.map(CGDisplayBounds))
+        witness.start()
         let start = DispatchTime.now()
         child.terminate()
         while child.isRunning && DispatchTime.now() < start + .milliseconds(10500) {
@@ -419,10 +422,97 @@ private extension CoverTests {
         }
         child.waitUntilExit()
         precondition(child.terminationReason == .exit && child.terminationStatus == 0)
-        if CoverLock.isLocked() {
+        let locked = CoverLock.isLocked()
+        witness.finish(locked: locked)
+        if locked {
             print("Verified lock after SIGTERM")
         } else {
             print("::warning::Lock not confirmed by IOConsoleLocked on this runner, verify on a physical Mac")
+        }
+    }
+}
+
+// Observe both windows in the same snapshot, independently of the helper's lock decision.
+private final class ShutdownWitness {
+    private let queue = DispatchQueue(label: "test.shutdown-windows")
+    private let ready = DispatchSemaphore(value: 0)
+    private let done = DispatchSemaphore(value: 0)
+    private let pid: pid_t
+    private let screens: [CGRect]
+    private var lockedAt: TimeInterval?
+    private var firstFull: TimeInterval?
+    private var lastCover: TimeInterval?
+    private var firstAbsent: TimeInterval?
+
+    init(pid: pid_t, screens: [CGRect]) {
+        self.pid = pid
+        self.screens = screens
+        precondition(!screens.isEmpty)
+    }
+
+    func start() {
+        queue.async { [self] in
+            sample()
+            precondition(lastCover != nil, "missing cover before SIGTERM")
+            ready.signal()
+            while done.wait(timeout: .now() + .milliseconds(10)) == .timedOut {
+                autoreleasepool { sample() }
+            }
+        }
+        ready.wait()
+    }
+
+    private func sample() {
+        let time = ProcessInfo.processInfo.systemUptime
+        if lockedAt == nil && CoverLock.isLocked() { lockedAt = time }
+        guard let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
+                as? [[String: Any]] else { return }
+        let level = Int(CGWindowLevelForKey(.screenSaverWindow))
+        var panels: [CGRect] = [], login: [CGRect] = []
+        for window in list {
+            guard let layer = window[kCGWindowLayer as String] as? Int, layer >= level,
+                  let owner = window[kCGWindowOwnerPID as String] as? pid_t,
+                  let alpha = window[kCGWindowAlpha as String] as? Double, alpha >= 0.99,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
+            if owner == pid && layer == level {
+                panels.append(rect)
+            } else if layer > level,
+                      NSRunningApplication(processIdentifier: owner)?.bundleIdentifier == "com.apple.loginwindow" {
+                login.append(rect)
+            }
+        }
+        if screens.allSatisfy({ screen in panels.contains { $0.contains(screen) } }) {
+            lastCover = time
+        } else if firstAbsent == nil {
+            firstAbsent = time
+        }
+        if firstFull == nil && screens.allSatisfy({ screen in login.contains { $0.contains(screen) } }) {
+            firstFull = time
+        }
+    }
+
+    func finish(locked: Bool) {
+        done.signal()
+        queue.sync {
+            guard locked else { return }
+            // Even if the helper exited early, measure when the lock screen finally appeared.
+            let end = ProcessInfo.processInfo.systemUptime + 5
+            sample()
+            while firstFull == nil && ProcessInfo.processInfo.systemUptime < end {
+                Thread.sleep(forTimeInterval: 0.01)
+                sample()
+            }
+            let origin = lockedAt!
+            func ms(_ time: TimeInterval?) -> String {
+                time.map { String(Int((($0 - origin) * 1000).rounded())) } ?? "missing"
+            }
+            let timing = "ms from lock: login full \(ms(firstFull)), cover last \(ms(lastCover)), first absent \(ms(firstAbsent))"
+            FileHandle.standardError.write(Data((timing + "\n").utf8))
+            guard let firstFull, let lastCover, let firstAbsent,
+                  lastCover >= firstFull + 0.4, firstAbsent > lastCover else {
+                fatalError("cover did not stay through the lock animation: " + timing)
+            }
         }
     }
 }
