@@ -25,7 +25,7 @@ mod win_clicks;
 use platform::create_backend;
 use rd_ipc::{stdio::read_stdio_with_exit, BusEvent, StdioWriter, StreamBusClient};
 use rd_protocol::{
-    HostStdioMessage, PluginStdioMessage, PLUGIN_CAPABILITIES, PLUGIN_ID, PLUGIN_VERSION,
+    HostStdioMessage, PluginStdioMessage, PLUGIN_ID, PLUGIN_VERSION,
 };
 use session::SessionManager;
 use std::sync::{Arc, Mutex};
@@ -106,26 +106,32 @@ async fn async_main() {
 #[derive(Default)]
 struct CoverExit {
     started: Option<Instant>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     timeout: Option<Duration>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     armed: bool,
 }
 
 impl CoverExit {
     fn begin(&mut self) -> Instant {
         let start = *self.started.get_or_insert_with(Instant::now);
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         if let Some(timeout) = self.timeout.take_if(|_| self.armed) {
             std::thread::spawn(move || {
                 std::thread::sleep(timeout.saturating_sub(start.elapsed()));
+                #[cfg(target_os = "macos")]
                 unsafe { macos_emergency_exit(0) }
+                #[cfg(target_os = "windows")]
+                unsafe {
+                    use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+                    let _ = TerminateProcess(GetCurrentProcess(), 0);
+                }
             });
         }
         start
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     fn arm(&mut self) {
         self.armed = true;
         if self.started.is_some() {
@@ -136,7 +142,7 @@ impl CoverExit {
 
 async fn run_stdio(backend: Arc<dyn platform::PlatformBackend>, timeout: Duration) {
     let exit = Arc::new(Mutex::new(CoverExit {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         timeout: Some(timeout),
         ..Default::default()
     }));
@@ -144,12 +150,17 @@ async fn run_stdio(backend: Arc<dyn platform::PlatformBackend>, timeout: Duratio
     let rx = read_stdio_with_exit(move || {
         reader.lock().unwrap().begin();
     });
-    // Leave a second for removing the panels and stopping the runtime.
+    // macOS reserves a second for panel removal. Windows keeps retrying
+    // until the hard deadline unless the session lock is confirmed.
     run_host(
         backend,
         rx,
         exit,
-        timeout.saturating_sub(Duration::from_secs(1)),
+        if cfg!(target_os = "windows") {
+            timeout
+        } else {
+            timeout.saturating_sub(Duration::from_secs(1))
+        },
     )
     .await;
 }
@@ -161,11 +172,15 @@ async fn run_host(
     lock_budget: Duration,
 ) {
     let writer = StdioWriter::new();
+    #[cfg(target_os = "windows")]
+    let cover_supported = platform::windows::cover_supported();
+    #[cfg(not(target_os = "windows"))]
+    let cover_supported = cfg!(target_os = "macos");
     // None means no cover. A preview is Some(false).
     let mut lock_on_exit = None;
     let (_cover_tx, mut cover_events) =
         tokio::sync::mpsc::unbounded_channel::<PluginStdioMessage>();
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     let mut listening = false;
     let (_term_tx, mut term_rx) = tokio::sync::mpsc::channel(1);
 
@@ -231,7 +246,7 @@ async fn run_host(
                         let ready = PluginStdioMessage::RdReady {
                             version: PLUGIN_VERSION.to_string(),
                             protocol_version,
-                            capabilities: PLUGIN_CAPABILITIES.iter().copied().map(String::from).collect(),
+                            capabilities: rd_protocol::stdio::ready_capabilities(cover_supported),
                             platform: backend.platform_name().to_string(),
                             hardware_encoder: backend.hardware_encoder_available(),
                             permissions: last_permissions,
@@ -243,24 +258,27 @@ async fn run_host(
                         ready_emitted = true;
                     }
                     HostStdioMessage::RdCover { id, request } => {
-                        #[cfg(target_os = "macos")]
+                        #[cfg(any(target_os = "macos", target_os = "windows"))]
                         if request.on && !listening {
-                            platform::macos::subscribe_cover_events(_cover_tx.clone());
-                            use tokio::signal::unix::{signal, SignalKind};
-                            let Ok(mut signal) = signal(SignalKind::terminate()) else {
-                                let _ = writer.send(&PluginStdioMessage::RdCoverResult {
-                                    id, state: Default::default(), image_failed: false,
+                            backend.subscribe_cover_events(_cover_tx.clone());
+                            #[cfg(target_os = "macos")]
+                            {
+                                use tokio::signal::unix::{signal, SignalKind};
+                                let Ok(mut signal) = signal(SignalKind::terminate()) else {
+                                    let _ = writer.send(&PluginStdioMessage::RdCoverResult {
+                                        id, state: Default::default(), image_failed: false,
+                                    });
+                                    continue;
+                                };
+                                let tx = _term_tx.clone();
+                                let shutdown = exit.clone();
+                                tokio::spawn(async move {
+                                    signal.recv().await;
+                                    shutdown.lock().unwrap().begin();
+                                    let _ = tx.send(()).await;
                                 });
-                                continue;
-                            };
-                            let tx = _term_tx.clone();
-                            let shutdown = exit.clone();
+                            }
                             exit.lock().unwrap().arm();
-                            tokio::spawn(async move {
-                                signal.recv().await;
-                                shutdown.lock().unwrap().begin();
-                                let _ = tx.send(()).await;
-                            });
                             listening = true;
                         }
                         let result = if request.on {

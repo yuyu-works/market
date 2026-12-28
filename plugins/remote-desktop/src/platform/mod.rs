@@ -16,6 +16,9 @@ mod windows_saver;
 #[cfg(any(target_os = "windows", test))]
 mod windows_cursor;
 
+#[cfg(any(target_os = "windows", test))]
+mod windows_cover_rules;
+
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub mod stub;
 
@@ -149,6 +152,8 @@ pub trait PlatformBackend: Send + Sync {
     fn probe_permissions(&self) -> PermissionsState;
     fn request_permission(&self, permission: PermissionKind) -> (bool, PermissionsState);
     fn list_displays(&self) -> Vec<DisplayInfo>;
+
+    fn subscribe_cover_events(&self, _tx: mpsc::UnboundedSender<rd_protocol::PluginStdioMessage>) {}
 
     fn cover_screen(&self, _request: &CoverRequest) -> CoverResult {
         CoverResult::default()
