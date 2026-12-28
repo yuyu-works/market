@@ -1,11 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "read-aloud",
-  "version": "1.0.0",
-  "description": "Hear replies read by the voices of your computer",
+  "version": "1.0.1",
+  "description": "Listen to replies or selected text using your computer’s voices. Yuyu Code reads the reply and runs the system speech program on the host computer. You can enable automatic playback for new replies, including while the app is in the background.",
   "author": { "name": "Kettu" },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/read-aloud",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["read aloud", "speech", "voice", "tts", "accessibility"],
   "extensions": {
@@ -15,8 +13,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "Read aloud", "zh-CN": "朗读" },
       "description": {
-        "en": "Hear replies read by the voices of your computer",
-        "zh-CN": "用电脑自带的语音朗读回复或选中的文字，自动跳过代码"
+        "en": "Hear replies or selections with system voices.",
+        "zh-CN": "用电脑自带的语音朗读回复或选中文字，自动跳过代码。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
@@ -40,8 +38,8 @@
           "type": "boolean",
           "title": { "en": "Read new replies aloud", "zh-CN": "自动朗读新回复" },
           "description": {
-            "en": "Reads each reply once its turn ends, one after the other, also while Kettu is in the background.",
-            "zh-CN": "每轮结束后朗读回复，多个会话依次朗读；Kettu 在后台时也会出声。"
+            "en": "Reads each reply once its turn ends, one after the other, also while Yuyu Code is in the background.",
+            "zh-CN": "每轮结束后朗读回复，多个会话依次朗读；鱼鱼 Code 在后台时也会出声。"
           },
           "default": false
         }

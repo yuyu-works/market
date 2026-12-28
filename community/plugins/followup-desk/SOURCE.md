@@ -15,7 +15,7 @@ snapshot: 2f559befb4358614e270077f4173e5810d41908b5a6bcc82ee04001af0496c0d
 
 # Changes
 
-- None to the plugin itself. It is in `HELD` in `scripts/pack.mjs`, with what it waits for. Where Kettu means the client, the name changes when it opens.
+- Updated the English and Chinese listing text, client name and icon for Yuyu Code. The local version is 0.4.1. The script is unchanged.
 - Left out: the author's tests and development files, which the plugin does not use.
 
 # Review

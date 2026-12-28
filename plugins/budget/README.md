@@ -12,9 +12,9 @@ Set it up
 3. To get the notifications on your phone as well, choose a channel for them on the same page.
 
 What it may do
-It reads the use Kettu recorded on this computer: tokens and cost by model and day, never what was said. It shows notifications. It asks nothing of any provider, reaches no website and cannot read your files.
+It reads the use Yuyu Code recorded on this computer: tokens and cost by model and day, never what was said. It shows notifications. It asks nothing of any provider, reaches no website and cannot read your files.
 
 Keep in mind
 - It only tells you. It does not stop an agent when a budget is spent.
 - Costs are worked out from the published API prices, so a provider's bill can differ a little. Use of a model without a known price is not in the sum, and the panel says how much that is.
-- A day and a month are those of the calendar of the computer Kettu runs on.
+- A day and a month are those of the calendar of the computer Yuyu Code runs on.

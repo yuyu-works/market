@@ -1,4 +1,4 @@
-Open SQLite databases right in Kettu: browse the tables, find rows and see the structure.
+Open SQLite databases right in Yuyu Code: browse the tables, find rows and see the structure.
 
 What you get
 - The tables and views of a database, with the number of rows, and their rows page by page, also in tables with millions of them.
@@ -7,7 +7,7 @@ What you get
 - The newest changes too: what a running app has written to the -wal file beside the database is read along.
 
 Set it up
-Install it and open a .db, .db3, .sqlite, .sqlite3, .sdb or .s3db file in the Files panel. When Kettu shows its own view first, as it does for files over 1 MB, choose SQLite in the menu at the top of the file.
+Install it and open a .db, .db3, .sqlite, .sqlite3, .sdb or .s3db file in the Files panel. When Yuyu Code shows its own view first, as it does for files over 1 MB, choose SQLite in the menu at the top of the file.
 
 What it may do
 It reads the database file you open, and the -wal file beside it. It never writes to them, so it cannot change or lock your data. It needs no program on your computer, runs no commands and reaches no website.

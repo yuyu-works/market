@@ -59,7 +59,7 @@
 const TEXT = {
   en: {
     notSqlite: 'This is not a SQLite database, or it is encrypted.',
-    notHere: 'Kettu passes on files of this size only from the project’s own folder. Open the project, not a session in a worktree, to see it.',
+    notHere: 'Yuyu Code passes on files of this size only from the project’s own folder. Open the project, not a session in a worktree, to see it.',
     damaged: 'The database is damaged at page {page}.',
     walTooLarge: 'The latest changes, still in the -wal file, are not shown: that file is too large.',
     walUnseen: 'Changes a program has not yet written into the database may be missing here.',
@@ -78,7 +78,7 @@ const TEXT = {
   },
   'zh-CN': {
     notSqlite: '这不是 SQLite 数据库，或者它已加密。',
-    notHere: '这么大的文件，Kettu 只能从项目自己的目录读取。请在项目里打开，而不是在使用工作树的会话里打开。',
+    notHere: '这么大的文件，鱼鱼 Code 只能从项目自己的目录读取。请在项目里打开，而不是在使用工作树的会话里打开。',
     damaged: '数据库在第 {page} 页损坏。',
     walTooLarge: '-wal 文件太大，其中还没有写入数据库的最新改动没有显示。',
     walUnseen: '程序还没有写入数据库的改动，可能没有显示在这里。',

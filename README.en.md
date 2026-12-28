@@ -10,12 +10,12 @@ Yuyu Code reads the Marketplace over a read-only API. What it serves is the data
 
 | Folder | Content | From |
 | --- | --- | --- |
-| `plugins/` | 42 sandboxed plugins, 23 of them not listed yet because they wait for a newer client (`HELD` in `scripts/pack.mjs`). Each has a folder (`plugin.json`, `sh.kettu/main.js`, `assets/icon.png`, `README.md`). There are two native ones as well: `dynamic-island/` (Swift, macOS) and `remote-desktop/` (Rust, macOS and Windows). Tests are in `test/` and `test-support/`, the plugin API's types in `types/` | KettuAI/plugins; `session-board/`, `pelican-test/`, `image-studio/` and `delivery-team/` are by yuyu-works |
+| `plugins/` | 42 sandboxed plugins, 7 of them not listed yet (`HELD` in `scripts/pack.mjs`). Each has a folder (`plugin.json`, `sh.kettu/main.js`, `assets/icon.png`, `README.md`). There are two native ones as well: `dynamic-island/` (Swift, macOS) and `remote-desktop/` (Rust, macOS and Windows). Tests are in `test/` and `test-support/`, the plugin API's types in `types/` | KettuAI/plugins; `session-board/`, `pelican-test/`, `image-studio/` and `delivery-team/` are by yuyu-works |
 | `skills/` | 8 skills, each a folder with a `SKILL.md` | yuyu-works |
 | `workflows/` | 20 workflows, each a folder with `workflow.yaml` and `README.md` | KettuAI/workflows, yuyu-works |
 | `themes/` | 22 themes: 12 single files (`themes/<name>.json`) and 10 with a stylesheet or images (`packages/<name>/`), with the catalog `index.json` and `scripts/build-index.mjs`, which writes it | KettuAI/themes, yuyu-works; ported palettes are credited in `themes/NOTICE.md` |
 | `avatar-packs/` | 14 Bot avatar packs, one folder each (`packs/<name>/` with `avatars.json`, `README.md` and images in `assets/`), and the format's specification, `SPEC.md` | KettuAI/avatar-packs; eight packs use artwork by others, credited in their `LICENSE` |
-| `community/` | Items by other authors: 5 plugins (3 of them wait for a newer client) and 21 themes, each with its `LICENSE` and a `SOURCE.md` | The author each `SOURCE.md` names |
+| `community/` | Items by other authors: 5 plugins (2 not yet listed) and 21 themes, each with its `LICENSE` and a `SOURCE.md` | The author each `SOURCE.md` names |
 | `locales/` | Chinese titles and descriptions of skills and themes, and longer Chinese texts of plugins and avatar packs | yuyu-works |
 | `scripts/`, `docs/` | Packing, checks and the [data package's format](docs/data-package.md) | yuyu-works |
 | `native-public/` | The README, notices, license and CI of [yuyu-works/native-plugins](https://github.com/yuyu-works/native-plugins) | yuyu-works |

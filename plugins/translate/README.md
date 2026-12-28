@@ -8,13 +8,13 @@ What you get
 - 32 languages. A text that is already in yours goes into the other one.
 
 Which model translates
-Kettu's lightweight model, the one it uses for small tasks such as titles, so there is nothing to set up. Under Model on the page you can choose any model of your model providers instead, such as one that runs on your own computer. If that model is no longer there, the plugin says so and does not send your text to another one.
+Yuyu Code's lightweight model, the one it uses for small tasks such as titles, so there is nothing to set up. Under Model on the page you can choose any model of your model providers instead, such as one that runs on your own computer. If that model is no longer there, the plugin says so and does not send your text to another one.
 
 Set it up
-Install it and click Translate on a message. In the plugin's settings you choose the language for messages (that of Kettu unless you change it), the one for drafts (English), and any terms or tone to keep to.
+Install it and click Translate on a message. In the plugin's settings you choose the language for messages (that of Yuyu Code unless you change it), the one for drafts (English), and any terms or tone to keep to.
 
 What it may do
-It asks your models to translate the texts you give it, which counts towards your use of them; the usage page lists it under the plugin's name. It reads the names of your model providers and their models, never their keys. A text goes only to the model that translates it. The translations are kept in the plugin's own storage on the computer Kettu runs on until you delete them. It cannot read your sessions, your files or anything you did not click.
+It asks your models to translate the texts you give it, which counts towards your use of them; the usage page lists it under the plugin's name. It reads the names of your model providers and their models, never their keys. A text goes only to the model that translates it. The translations are kept in the plugin's own storage on the computer Yuyu Code runs on until you delete them. It cannot read your sessions, your files or anything you did not click.
 
 Keep in mind
 - A model can get things wrong. Look at the original before you act on something that matters.

@@ -1,4 +1,4 @@
-Keep the repositories you choose up to date with their remotes, without ever touching your work.
+Fast-forward selected repositories on a schedule. Pulls can run Git hooks. Pull only from repositories you trust.
 
 What you get
 - The branch you are on is pulled on a schedule, every 10 minutes unless you choose otherwise, so an agent starts from the newest code.
@@ -15,8 +15,8 @@ How it pulls
 Only by fast-forward. It never merges, rebases, stashes, switches branches or throws a change away. When a branch has gone its own way, has no remote branch, is in the middle of a merge or has conflicts, the repository is left as it is and the panel says why. With local changes, Git keeps them, and refuses the pull when it would overwrite one of them; you can also have those repositories skipped.
 
 What it may do
-It reads the state of the repositories in your projects and pulls the ones you added, with the sign-in Git already has on this computer. It looks at the folders in a project to find repositories, and at whether a session is running there. It cannot run other commands and does not push.
+It reads the state of the repositories in your projects and pulls the ones you added, with the sign-in Git already has on this computer. It looks at the folders in a project to find repositories, and at whether a session is running there. It does not push. Git hooks can run scripts during a pull.
 
 Keep in mind
-- It pulls while Kettu runs, also in the background, and not while the computer sleeps.
+- It pulls while Yuyu Code runs, also in the background, and not while the computer sleeps.
 - A repository whose remote asks for a password or a passphrase each time cannot be pulled by itself.

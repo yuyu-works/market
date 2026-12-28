@@ -68,56 +68,22 @@ const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 const HELD = {
   'community/plugins/cliproxyapi-quota':
     'waits for page views; section settings; the statusbar.item slot',
-  'community/plugins/followup-desk':
-    'waits for page views; the sidebar.page slot',
   'community/plugins/hindsight-kettu':
     'waits for custom and page views; section settings; the sidebar.page slot; streaming network calls',
-  'plugins/auto-pull':
-    'waits for page views; number settings; the board.status and notice.kind slots; the git.read, git.write, files.read, workspace.read, background and system.notify permissions',
-  'plugins/budget':
-    'waits for page views; number settings; the notice.kind, statusbar.item, tray.widget and usage.card slots; the background and system.notify permissions',
-  'plugins/dependency-check':
-    'waits for page views; text settings; the menu.item and statusbar.item slots; the files.read and git.read permissions',
   'plugins/docker':
     'waits for custom and page views; the sidebar.page slot; the process.run and system.open permissions',
   'plugins/excalidraw':
     'waits for custom and page views; the file.preview slot; the files.read and files.write permissions; the licenses of Excalidraw and its fonts in its notices',
-  'plugins/gitee':
-    'waits for page views; the git.read and system.open permissions',
   'plugins/gitlab':
     'waits for page views; the sidebar.page slot; the git.read and system.open permissions',
   'plugins/http-requests':
     'waits for page views; number and section settings; the file.preview slot; the files.read and network:* permissions',
   'plugins/jira':
     'waits for page views; the sidebar.page slot; the git.read and projects.paths permissions',
-  'plugins/json-log-viewer':
-    'waits for custom and page views; the file.preview slot; the files.read permission',
   'plugins/notebook-viewer':
     'waits for custom and page views; the file.preview slot; the files.read and system.open permissions; the license of its fonts in its notices',
-  'plugins/notes':
-    'waits for custom and page views; the menu.item, message.action, search.source and sidebar.page slots; the workspace.read and system.open permissions',
-  'plugins/prompts':
-    'waits for custom and page views; the composer.action, menu.item and search.source slots; the extensions.register and workspace.read permissions',
-  'plugins/quota-bar':
-    'waits for page views; the statusbar.item and tray.widget slots',
-  'plugins/read-aloud':
-    'waits for the message.action and statusbar.item slots; the process.run permission',
   'plugins/send-later':
     'waits for page views; the composer.action and statusbar.item slots; the sessions.control and background permissions',
-  'plugins/service-status':
-    'waits for page views; the notice.kind, statusbar.item and tray.widget slots; the background and system.notify permissions; streaming network calls',
-  'plugins/sqlite-viewer':
-    'waits for custom and page views; the file.preview slot; the files.read permission',
-  'plugins/system-monitor':
-    'waits for page views; the sidebar.page and tray.widget slots; the process.run and system.open permissions',
-  'plugins/todo-board':
-    'waits for custom and page views; the menu.item, message.action, overview.card and sidebar.page slots; the workspace.read and projects.paths permissions',
-  'plugins/toolbox':
-    'waits for custom and page views; the message.action, search.source and sidebar.page slots',
-  'plugins/translate':
-    'waits for page views; text settings; the composer.action and message.action slots; the models.ask permission',
-  'plugins/work-report':
-    'waits for custom and page views; text settings; the sidebar.page slot; the workspace.read, git.read and models.ask permissions',
 }
 
 const usage = `Usage: node scripts/pack.mjs [--client <dir>] [--out <dir>] [--app-version <v>] [--allow-dirty]

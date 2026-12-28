@@ -1,4 +1,4 @@
-Opens JSON and log files in Kettu the way they are easiest to read: JSON as a tree or a table, logs by their entries, with filters for what matters.
+Opens JSON and log files in Yuyu Code the way they are easiest to read: JSON as a tree or a table, logs by their entries, with filters for what matters.
 
 What you get for JSON
 - A tree you can open and close, with a search through keys and values that shows only what matches.
@@ -15,14 +15,14 @@ What you get for logs
 - When a program writes on, the view follows and keeps your filter.
 
 Setup
-None. Open a .json, .jsonl or .log file in the Files panel and pick "Tree and table" or "Log" in the menu at its top. Kettu remembers the choice for files of that kind.
+None. Open a .json, .jsonl or .log file in the Files panel and pick "Tree and table" or "Log" in the menu at its top. Yuyu Code remembers the choice for files of that kind.
 
 What it may do
 It reads the file you open and nothing else. It never writes to a file, keeps nothing, and sends nothing anywhere.
 
 Keep in mind
-- It is for reading. To change a file, pick "Kettu" in the same menu.
+- It is for reading. To change a file, pick "Yuyu Code" in the same menu.
 - JSON opens up to 64 MB. Of a longer log or JSON Lines file the end is read first, and you can read more from before, up to 64 MB.
 - The level of a log entry is told from how common loggers write it. A program with a way of its own may show under Other.
-- Files over 1 MB need Kettu 0.1.103 or newer and a folder that is one of your projects.
+- Files over 1 MB need Yuyu Code 0.2.17 or newer and a folder that is one of your projects.
 - The phone apps show the text without the tree and the filters.

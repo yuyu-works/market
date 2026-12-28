@@ -1,11 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "system-monitor",
-  "version": "1.0.0",
-  "description": "See the load, processes, and what holds which port",
+  "version": "1.0.1",
+  "description": "Check system load and find the processes listening on a port. Yuyu Code runs system utilities on the host computer. You can inspect memory and CPU use, open a local service in the browser or stop a process after confirmation.",
   "author": { "name": "Kettu" },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/system-monitor",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["ports", "processes", "cpu", "memory", "monitor"],
   "extensions": {
@@ -15,8 +13,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "System monitor", "zh-CN": "系统监控" },
       "description": {
-        "en": "See the load, processes, and what holds which port",
-        "zh-CN": "查看电脑的负载和进程，以及端口被哪个程序占用"
+        "en": "Check system load, processes and listening ports.",
+        "zh-CN": "查看电脑负载和进程，查找占用端口的程序。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

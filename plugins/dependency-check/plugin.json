@@ -1,13 +1,11 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dependency-check",
-  "version": "1.0.0",
-  "description": "Find vulnerable packages, and check what an agent added",
+  "version": "1.0.1",
+  "description": "Check dependencies by sending package names and versions to OSV and deps.dev. Exclude private package names in settings before scanning. Yuyu Code reads lockfiles and Git changes to show known vulnerabilities, updates and packages added by an agent. Both lookup services are public.",
   "author": {
     "name": "Kettu"
   },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/dependency-check",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": [
     "dependencies",
@@ -27,8 +25,8 @@
         "zh-CN": "依赖检查"
       },
       "description": {
-        "en": "Find vulnerable packages, and check what an agent added",
-        "zh-CN": "查出有漏洞的依赖，核对智能体新加的包"
+        "en": "Send package names and versions to OSV and deps.dev.",
+        "zh-CN": "发包名和版本到 OSV 和 deps.dev，请先排除私有包。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

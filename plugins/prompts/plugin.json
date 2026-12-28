@@ -1,11 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "prompts",
-  "version": "1.0.0",
-  "description": "Save prompts you reuse and call them with / or @",
+  "version": "1.0.1",
+  "description": "Save reusable prompts and insert them with / or @. Organize prompts by project in Yuyu Code and leave blanks for details that change. Assign a slash command or insert a prompt by name in the composer.",
   "author": { "name": "Kettu" },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/prompts",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["prompts", "templates", "snippets", "slash commands"],
   "extensions": {
@@ -15,8 +13,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "Prompts", "zh-CN": "常用提示词" },
       "description": {
-        "en": "Save prompts you reuse and call them with / or @",
-        "zh-CN": "保存常用的提示词，输入 / 或 @ 就能取用"
+        "en": "Save reusable prompts and insert them with / or @.",
+        "zh-CN": "把常用提示词存成模板，输入 / 或 @ 即可调用。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

@@ -28,14 +28,14 @@ const TEXT = {
     unknownEnd: 'Unknown',
     resets: 'resets in {time}',
     resetsLong: 'Resets in {time}',
-    resetSince: 'Has reset since Kettu read it',
+    resetSince: 'Has reset since Yuyu Code read it',
     days: '{d}d {h}h',
     hours: '{h}h {m}m',
     minutes: '{m}m',
     read: 'Read',
     monthly: 'Monthly',
     emptyTitle: 'No limits to show',
-    empty: 'Kettu shows the limits of agents signed in with a subscription, once it has read them.',
+    empty: 'Yuyu Code shows the limits of agents signed in with a subscription, once it has read them.',
   },
   'zh-CN': {
     lineUsed: '额度已用',
@@ -56,7 +56,7 @@ const TEXT = {
     read: '读取于',
     monthly: '每月',
     emptyTitle: '没有可显示的额度',
-    empty: '用订阅账号登录的智能体，在 Kettu 读取到额度后会显示在这里。',
+    empty: '用订阅账号登录的智能体，在 鱼鱼 Code 读取到额度后会显示在这里。',
   },
 }
 

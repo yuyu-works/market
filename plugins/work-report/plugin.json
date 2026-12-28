@@ -1,11 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "work-report",
-  "version": "1.0.0",
-  "description": "Your day, week or month as a report you can send",
+  "version": "1.0.1",
+  "description": "Turn session summaries and Git commits into a daily, weekly or monthly report. Choose projects and dates in Yuyu Code. Drafting with a model sends it the selected entries. Agents with access to the report tool can read records across projects.",
   "author": { "name": "Kettu" },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/work-report",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["report", "standup", "daily", "weekly", "journal", "commits"],
   "extensions": {
@@ -15,8 +13,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "Work report", "zh-CN": "工作日报" },
       "description": {
-        "en": "Your day, week or month as a report you can send",
-        "zh-CN": "把会话和提交整理成能直接交的日报、周报、月报"
+        "en": "Draft work reports from session summaries and Git commits.",
+        "zh-CN": "把会话摘要和 Git 提交整理成日报、周报或月报。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

@@ -21,4 +21,4 @@ Keep in mind
 - A service writes its own status page, often only minutes after a problem began. "Working" there does not rule out a problem.
 - What happened is shown in the words of the service, most of the time in English.
 - Services without a status page that can be read this way are not included.
-- When Kettu runs on a server without a desktop there are no notifications; the line and the panel work as usual.
+- When Yuyu Code runs on a server without a desktop there are no notifications; the line and the panel work as usual.

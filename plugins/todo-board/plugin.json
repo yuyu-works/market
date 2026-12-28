@@ -1,11 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "todo-board",
-  "version": "1.0.0",
-  "description": "Collect to-dos on a board and hand them to an agent",
+  "version": "1.0.1",
+  "description": "Move tasks across a board and start agent sessions from cards. Group cards by project in Yuyu Code and drag them between columns. The plugin can read project paths and session summaries, start sessions and offer task tools to agents.",
   "author": { "name": "Kettu" },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/todo-board",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["todo", "kanban", "board", "tasks", "planning"],
   "extensions": {
@@ -15,8 +13,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "To-do board", "zh-CN": "待办看板" },
       "description": {
-        "en": "Collect to-dos on a board and hand them to an agent",
-        "zh-CN": "把要做的事记成卡片，拖动流转，也可以直接交给智能体"
+        "en": "Track tasks on a board and start sessions from cards.",
+        "zh-CN": "用卡片整理待办，拖动更新进度，或直接交给智能体。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

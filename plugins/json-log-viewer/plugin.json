@@ -1,11 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "json-log-viewer",
-  "version": "1.0.0",
-  "description": "Browse JSON as a tree or table and filter long logs",
+  "version": "1.0.1",
+  "description": "Explore JSON as a tree or table and filter logs by severity or keyword. Open a file in Yuyu Code to inspect nested values and narrow down long logs. The viewer reads project files locally and has no network access.",
   "author": { "name": "Kettu" },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/json-log-viewer",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["json", "jsonl", "log", "logs", "viewer", "table", "preview"],
   "extensions": {
@@ -15,8 +13,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "JSON and log viewer", "zh-CN": "JSON 与日志查看器" },
       "description": {
-        "en": "Browse JSON as a tree or table and filter long logs",
-        "zh-CN": "用树或表格浏览 JSON，按级别和关键词筛选长日志"
+        "en": "Browse JSON and filter logs by level or keyword.",
+        "zh-CN": "在树形视图和表格之间切换，按级别或关键词筛选日志。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

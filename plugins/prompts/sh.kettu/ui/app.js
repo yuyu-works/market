@@ -7,7 +7,7 @@ const TEXT = {
     search: 'Search prompts', add: 'New', every: 'Every project', all: 'All prompts', back: 'Back to the list', untitled: 'New prompt', none: 'No prompts yet', noneFound: 'No prompt has these words',
     noneText: 'Save what you keep typing: how to review, how to plan, what to check.', nothing: 'Choose a prompt, or write a new one', examples: 'Examples to start from', project: 'Project',
     title: 'Name', text: 'What should the agent do?', command: 'Command', saving: 'Saving…', saved: 'Saved',
-    how: 'Type {usage} in a message, or @ and its name.', howNone: 'With a command you call it with /. Without one, type @ and its name in a message.', howHoles: '{{name}} in the text is filled in when you use it. With a question mark, as in {{name?}}, it may stay empty.', refused: 'Kettu does not offer it with /: {why}',
+    how: 'Type {usage} in a message, or @ and its name.', howNone: 'With a command you call it with /. Without one, type @ and its name in a message.', howHoles: '{{name}} in the text is filled in when you use it. With a question mark, as in {{name?}}, it may stay empty.', refused: 'Yuyu Code does not offer it with /: {why}',
     pin: 'Keep at the top', unpin: 'No longer keep at the top', copy: 'Copy the text', copied: 'Copied', remove: 'Delete', removed: '“{title}” was deleted', undo: 'Undo', gone: 'This prompt was deleted elsewhere.',
     bring: 'Import', give: 'Copy all', gave: '{count} prompts copied. Paste them into a file, or into Import on another computer.', paste: 'Paste what Copy all gave on another computer.', bringNow: 'Import', cancel: 'Cancel', noPrompts: 'There are no prompts in this text.', brought: '{added} added', broughtSame: '{added} added, {same} already here',
   },

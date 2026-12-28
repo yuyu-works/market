@@ -126,8 +126,8 @@ test('starts nothing for a card whose project is gone', async () => {
   const again = board({ storage: Object.fromEntries(plugin.storage), workspace: { projects: [], agents: [AGENT] } })
   const [{ id }] = cards(plugin)
   const run = (locale) => again.hook('view.action', { view: 'cards', params: {}, action: 'start', row: id, locale })
-  assert.match((await run('en')).error, /no longer in Kettu/)
-  assert.match((await run('zh-CN')).error, /已不在 Kettu 里/)
+  assert.match((await run('en')).error, /no longer in Yuyu Code/)
+  assert.match((await run('zh-CN')).error, /已不在 鱼鱼 Code 里/)
   assert.deepEqual([again.sessionActions.length, cards(again)[0].column], [0, 'todo'])
 })
 

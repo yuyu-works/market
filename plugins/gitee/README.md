@@ -1,11 +1,11 @@
-Work with the issues and pull requests of Gitee from Kettu.
+Work with the issues and pull requests of Gitee from Yuyu Code.
 
 What you get
 - A panel beside the session with the issues and pull requests of the project's repository. Open one to read it with its comments, and to close an issue.
 - Mention an issue or a pull request: type @ in the message box and pick one. The agent reads its title, state, labels, author and text.
 - References: a gitee.com address of an issue or a pull request in a reply is drawn as a link with its title and state, and shows its details when you point at it.
 - Open a pull request from the branch you are on.
-- Tools for agents: list, read, create and update issues, list, read and create pull requests, and add a comment. Kettu asks you before an agent uses them, as it does for any tool.
+- Tools for agents: list, read, create and update issues, list, read and create pull requests, and add a comment. Yuyu Code asks you before an agent uses them, as it does for any tool.
 
 Set it up
 1. Open a project whose Git remote is on gitee.com. Public repositories can be read right away.

@@ -1,11 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "auto-pull",
-  "version": "1.0.0",
-  "description": "Keep repositories up to date, by fast-forward only",
+  "version": "1.0.1",
+  "description": "Fast-forward selected repositories on a schedule. Pulls can run Git hooks. Choose trusted repositories in Yuyu Code. Pulls use your existing Git sign-in and may run repository scripts through Git hooks. You can skip working trees with local changes and wait until active sessions finish.",
   "author": { "name": "Kettu" },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/auto-pull",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["git", "pull", "sync", "fast-forward", "repositories"],
   "extensions": {
@@ -15,8 +13,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "Auto-pull", "zh-CN": "自动拉取" },
       "description": {
-        "en": "Keep repositories up to date, by fast-forward only",
-        "zh-CN": "定时拉取你选中的仓库，只做快进更新，不合并也不变基"
+        "en": "Fast-forward on a schedule. Git hooks may run.",
+        "zh-CN": "定时快进更新选中的仓库，拉取时可能运行仓库的 Git 钩子。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

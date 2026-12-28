@@ -1,4 +1,4 @@
-Small tools you would otherwise look for on a website, in a page of Kettu. Everything is worked out on your computer: the plugin asks for no permission and cannot reach the network.
+Small tools you would otherwise look for on a website, in a page of Yuyu Code. Everything is worked out on your computer: the plugin asks for no permission and cannot reach the network.
 
 What you get
 - Paste anything: JSON, Base64, a token, a timestamp, a color, a schedule or an address is recognized, and you see it decoded as you type.
@@ -23,6 +23,6 @@ What it may do
 It needs no permission, so it cannot read your projects or sessions, run anything or send anything. It gets only what you type, what you select and open with it, and what you type in Search, as for every plugin with results there.
 
 Keep in mind
-- What you paste is kept in memory until Kettu quits, so that it is still there when you come back to the page. Only the options you chose are saved.
+- What you paste is kept in memory until Yuyu Code quits, so that it is still there when you come back to the page. Only the options you chose are saved.
 - The signature of a token is not checked.
 - MD5 and SHA-1 are there to compare with older checksums. Do not protect anything with them.

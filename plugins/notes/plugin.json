@@ -1,11 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "notes",
-  "version": "1.0.0",
-  "description": "Keep notes for each project beside your sessions",
+  "version": "1.0.1",
+  "description": "Keep searchable project notes beside your sessions. Yuyu Code saves notes locally as you type. Add a note to a message or let an agent use the note tools. Content shared with an agent goes to its model.",
   "author": { "name": "Kettu" },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/notes",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["notes", "markdown", "checklist", "scratchpad"],
   "extensions": {
@@ -15,8 +13,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "Notes", "zh-CN": "笔记" },
       "description": {
-        "en": "Keep notes for each project beside your sessions",
-        "zh-CN": "在会话旁边为每个项目记笔记，也能交给智能体"
+        "en": "Keep searchable project notes beside your sessions.",
+        "zh-CN": "在会话旁记录项目笔记，随时搜索或引用到消息里。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

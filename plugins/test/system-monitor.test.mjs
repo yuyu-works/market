@@ -110,7 +110,7 @@ test('stops a process only while it is the one that was shown', async () => {
     return work
   }
 
-  assert.deepEqual(await wait(act(plugin, 'stop', 'ports', kettu)), { error: 'Kettu runs in this process' })
+  assert.deepEqual(await wait(act(plugin, 'stop', 'ports', kettu)), { error: 'Yuyu Code runs in this process' })
   const launchd = (await view(plugin)).processes.at(-1)
   assert.equal(launchd.actions.every(({ disabled }) => disabled), true)
   assert.deepEqual(await wait(act(plugin, 'stop', 'processes', launchd.id)), { error: 'All others run under this process' })
