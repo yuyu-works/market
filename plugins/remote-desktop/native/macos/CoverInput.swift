@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -138,7 +139,9 @@ final class CoverInputTap {
             .rightMouseDown, .rightMouseDragged, .rightMouseUp,
             .otherMouseDown, .otherMouseDragged, .otherMouseUp
         ]
-        return events.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
+        // Core Graphics delivers trackpad gestures under the AppKit event numbers.
+        let gestures: NSEvent.EventTypeMask = [.gesture, .magnify, .smartMagnify, .rotate, .swipe]
+        return events.reduce(CGEventMask(gestures.rawValue)) { $0 | (1 << $1.rawValue) }
     }
 
     func start() -> Bool {

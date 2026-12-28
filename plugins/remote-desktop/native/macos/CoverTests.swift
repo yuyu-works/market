@@ -11,6 +11,7 @@ struct CoverTests {
         checkLocalInput()
         checkPassThrough()
         checkHeldInputs()
+        checkGestures()
         let env = ProcessInfo.processInfo.environment
         guard env["KETTU_RD_LIVE_COVER"] == "1", env["GITHUB_ACTIONS"] == "true",
               env["RUNNER_ENVIRONMENT"] == "github-hosted" else {
@@ -121,6 +122,18 @@ struct CoverTests {
         check(.leftMouseUp, true, nil)
         check(.leftMouseDown, false, .press)
         check(.leftMouseUp, false, .press)
+    }
+
+    static func checkGestures() {
+        var rules = CoverRules(rects: [], keys: [])
+        for raw: UInt32 in [18, 29, 30, 31, 32] {
+            precondition(CoverInputTap.eventMask & (1 << raw) != 0)
+            let type = CGEventType(rawValue: raw)!
+            let local = rules.decide(type, source: 0, ownPID: 12)
+            precondition(!local.allow && local.kind == .press)
+            let remote = rules.decide(type, source: 12, ownPID: 12)
+            precondition(remote.allow && remote.kind == nil)
+        }
     }
 
     static func checkLocalInput() {
