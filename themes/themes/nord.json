@@ -2,10 +2,10 @@
   "kettuTheme": 2,
   "name": "Nord",
   "author": "Arctic Ice Studio",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "license": "MIT",
   "source": "https://github.com/nordtheme/nord",
-  "description": "Arctic, north-bluish color palette with Snow Storm light and Polar Night dark.",
+  "description": "Snow white and polar blue-gray pair with icy blue accents for a calm, cool workspace.",
   "options": [
     {
       "id": "accent",

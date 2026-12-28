@@ -10,7 +10,11 @@ extension IslandTestRunner {
     private let store = Store()
     private var seq = 0
 
-    init() {
+    init(legacy: Bool = false) {
+      let hello = legacy
+        ? #"{"type":"hello"}"#
+        : #"{"type":"hello","features":["denyDuringRefresh"]}"#
+      store.hello(try! JSONDecoder().decode(MainMessage.self, from: Data(hello.utf8)))
       var note: ((HelperMessage) -> Void)?
       model = IslandModel(store: store, send: { note?($0) })
       model.geometry = IslandGeometry(
@@ -28,11 +32,28 @@ extension IslandTestRunner {
       model.refresh()
     }
 
+    func change(_ request: String?) {
+      seq += 1
+      let update = request.map { #""requests":[\#($0)]"# } ?? #""removedRequests":["a"]"#
+      let json = #"{"type":"change","seq":\#(seq),\#(update)}"#
+      _ = store.change(try! JSONDecoder().decode(MainMessage.self, from: Data(json.utf8)))
+      model.refresh()
+    }
+
     func answer(_ style: String) {
       guard let request = model.requests.first,
         let option = request.options.first(where: { $0.style == style })
       else { return }
       model.answer(request, option: option)
+    }
+
+    func receipt(_ index: Int, _ result: String) {
+      guard answers.indices.contains(index), let id = answers[index]["id"] as? String else {
+        IslandTestRunner.expect(false, "missing answer \(index)")
+        return
+      }
+      let json = #"{"type":"answered","id":"\#(id)","result":"\#(result)"}"#
+      model.answered(try! JSONDecoder().decode(MainMessage.self, from: Data(json.utf8)))
     }
 
     var answers: [[String: Any]] { sent.filter { $0["type"] as? String == "answer" } }
@@ -45,13 +66,16 @@ extension IslandTestRunner {
     }
   }
 
-  private static func request(_ key: String, _ lines: [String], whole: String?) -> String {
+  private static func request(
+    _ key: String, _ lines: [String], whole: String?, requestId: String? = nil, askedAt: Int = 1
+  ) -> String {
     let text = String(data: try! JSONEncoder().encode(lines), encoding: .utf8)!
     let token = whole.map { #""whole":"\#($0)","# } ?? ""
+    let identity = requestId.map { #""requestId":"\#($0)","# } ?? ""
     return #"{"key":"\#(key)","row":null,"task":null,"kind":"permission","title":"Wants to run","#
-      + #""lines":\#(text),"code":true,\#(token)"options":["#
+      + #""lines":\#(text),"code":true,\#(identity)\#(token)"options":["#
       + #"{"id":"p0","label":"Deny","style":"deny"},{"id":"p1","label":"Allow once","style":"allow_once"},"#
-      + #"{"id":"p2","label":"Always allow","style":"allow_always"}],"askedAt":1}"#
+      + #"{"id":"p2","label":"Always allow","style":"allow_always"}],"askedAt":\#(askedAt)}"#
   }
 
   private static func wait(_ seconds: TimeInterval) {
@@ -61,6 +85,8 @@ extension IslandTestRunner {
   static func testWholeText() {
     testReading()
     testAnswersToEitherKettu()
+    testPendingDenial()
+    testReusedEntry()
     testNextRequest()
     testScrolling()
   }
@@ -81,15 +107,33 @@ extension IslandTestRunner {
   private static func testAnswersToEitherKettu() {
     let ready = HelperMessage.ready.json
     expect(ready["protocol"] as? Int == 4, "the protocol stays the one an older Kettu takes")
-    expect(ready["features"] as? [String] == ["wholeText"], "the helper says it draws whole texts")
+    expect(
+      ready["features"] as? [String] == ["wholeText", "denyDuringRefresh"],
+      "the helper advertises whole texts and cancellation")
 
-    // An older Kettu sends no `whole`, and offers to allow only what fits its card.
-    let old = Island()
-    old.view([request("a", ["ls"], whole: nil)])
-    old.model.expand(by: .request)
-    old.answer("allow_once")
-    expect(old.answers.count == 1, "an older Kettu's request is answered as before")
-    expect(old.answers.first?["seen"] == nil, "with nothing it does not know")
+    // A desktop without cancellation support gets one choice, even across a refresh.
+    for token in [nil, "t"] {
+      let old = Island(legacy: true)
+      let card = request("a", ["ls"], whole: token)
+      old.view([card])
+      old.model.expand(by: .request)
+      old.read()
+      old.answer("allow_once")
+      expect(old.answers.first?["option"] as? String == "p1", "an older desktop can grant once")
+      expect(old.answers.first?["seen"] as? String == token, "the grant identifies the text read")
+      expect(old.answers.first?["requestId"] == nil, "legacy answers carry no request identity")
+      old.change(card)
+      let current = old.model.requests[0]
+      expect(current.options.count == 3, "a change preserves all choices")
+      expect(old.model.isPending(current), "the same card stays pending")
+      expect(
+        current.options.allSatisfy { !old.model.mayAnswer(current, option: $0) },
+        "all buttons are disabled until the older desktop replies")
+      old.answer("deny")
+      // The digit 1 selects the first option even when the button is disabled.
+      old.model.answer(current, option: current.options[0])
+      expect(old.answers.count == 1, "neither a click nor a shortcut sends another answer")
+    }
 
     let new = Island()
     new.view([request("a", ["ls"], whole: "t1")])
@@ -106,6 +150,126 @@ extension IslandTestRunner {
     denied.model.expand(by: .request)
     denied.answer("deny")
     expect(denied.answers.count == 1, "a denial never waits")
+  }
+
+  private static func testPendingDenial() {
+    let card = request("a", ["ls"], whole: "t")
+    let island = Island()
+    island.view([card])
+    island.model.expand(by: .request)
+    island.read()
+    island.answer("allow_once")
+    island.view([card])
+    island.answer("allow_always")
+    island.answer("deny")
+    island.answer("deny")
+    expect(
+      island.answers.compactMap { $0["option"] as? String } == ["p1", "p0"],
+      "only a single denial can follow a pending allow")
+    island.receipt(0, "elsewhere")
+    expect(island.model.note == nil, "the canceled allow does not cover the card")
+    island.answer("deny")
+    island.answer("allow_once")
+    expect(island.answers.count == 2, "the denial still waits for its own receipt")
+    island.receipt(1, "answered")
+    expect(island.model.note?.text == "answered", "the denial owns the result")
+
+    let early = Island()
+    early.view([request("a", ["ls"], whole: nil)])
+    early.answer("allow_once")
+    early.answer("deny")
+    early.receipt(0, "answered")
+    expect(early.model.note == nil, "an earlier receipt cannot settle the later click")
+    early.answer("deny")
+    expect(early.answers.count == 2, "the denial remains pending until its receipt")
+    early.receipt(1, "failed")
+    expect(early.model.note?.ok == false, "a denial that was too late reports failure")
+
+    // A grant already sent to the host can no longer be canceled.
+    for (style, label) in [("allow_once", "Allow once"), ("allow_always", "Always allow")] {
+      let late = Island()
+      late.view([request("a", ["ls"], whole: nil)])
+      late.answer(style)
+      late.answer("deny")
+      late.receipt(1, "failed")
+      expect(late.model.note?.ok == false, "the refused denial reports failure first")
+      late.answer("allow_once")
+      late.answer("deny")
+      expect(late.answers.count == 2, "a refused denial does not release the original grant")
+      late.receipt(0, "answered")
+      expect(
+        late.model.note == Note(text: "answered · \(label)", ok: true),
+        "the receipt identifies the original choice: \(label)")
+    }
+
+    for kind in ["origin", "app", "plan", "question"] {
+      let style = kind == "plan" ? "recommended" : "normal"
+      let other = Island()
+      let json = #"{"key":"b","kind":"\#(kind)","title":"Choose","lines":[],"code":false,"options":["#
+        + #"{"id":"yes","label":"Yes","style":"\#(style)"},{"id":"no","label":"No","style":"deny"}]}"#
+      other.view([json])
+      other.answer(style)
+      other.answer(style)
+      other.answer("deny")
+      other.answer("deny")
+      expect(
+        other.answers.count == (kind == "question" ? 1 : 2), "only grants on \(kind) can be denied")
+    }
+  }
+
+  private static func testReusedEntry() {
+    let old = request("a", ["ls"], whole: "t")
+    let identified = request("a", ["ls"], whole: "t", requestId: "r1")
+    let same = Island()
+    same.view([identified])
+    same.answer("deny")
+    same.change(request("a", ["pwd"], whole: "next", requestId: "r1"))
+    same.answer("deny")
+    expect(same.answers.count == 1, "updating the same permission cannot resubmit it")
+    expect(same.answers.first?["requestId"] as? String == "r1", "an explicit identity is echoed")
+
+    let reappeared = Island()
+    reappeared.view([old])
+    reappeared.answer("deny")
+    reappeared.change(nil)
+    reappeared.change(old)
+    reappeared.answer("deny")
+    expect(reappeared.answers.count == 2, "removing a legacy entry ends its pending state")
+
+    let replaced = Island()
+    replaced.view([old])
+    replaced.model.expand(by: .request)
+    replaced.read()
+    replaced.answer("allow_once")
+    replaced.view([request("a", ["pwd"], whole: "next")])
+    replaced.receipt(0, "elsewhere")
+    replaced.answer("deny")
+    expect(replaced.answers.count == 2, "a stale grant cannot cover an unanswered replacement")
+
+    for (before, after) in [
+      (old, request("a", ["pwd"], whole: "next")),
+      (old, request("a", ["ls"], whole: "t", askedAt: 2)),
+      (identified, request("a", ["ls"], whole: "t", requestId: "r2")),
+    ] {
+      let island = Island()
+      island.view([before])
+      island.model.expand(by: .request)
+      island.read()
+      island.answer("deny")
+      island.change(after)
+      expect(!island.model.readAll, "a replacement must be read again")
+      island.answer("allow_once")
+      island.answer("deny")
+      expect(
+        island.answers.compactMap { $0["option"] as? String } == ["p0", "p0"],
+        "a replacement can be denied before the old receipt")
+      island.receipt(0, "answered")
+      expect(island.model.note == nil, "a stale receipt cannot hide the replacement")
+      island.answer("deny")
+      expect(island.answers.count == 2, "a stale receipt cannot unlock the replacement")
+      island.receipt(1, "failed")
+      expect(island.model.note?.ok == false, "the replacement reports its own failure")
+    }
   }
 
   private static func testNextRequest() {

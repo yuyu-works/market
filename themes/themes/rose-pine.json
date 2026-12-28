@@ -2,10 +2,10 @@
   "kettuTheme": 2,
   "name": "Rosé Pine",
   "author": "Rosé Pine",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "license": "MIT",
   "source": "https://github.com/rose-pine/rose-pine-theme",
-  "description": "All natural pine, faux fur, and a bit of soho vibes — Dawn for light, Main or Moon for dark.",
+  "description": "Rose and pine accents soften creamy Dawn and the deep violet shades of Main and Moon.",
   "options": [
     {
       "id": "dark-variant",

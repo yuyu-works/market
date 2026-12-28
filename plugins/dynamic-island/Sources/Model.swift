@@ -294,6 +294,16 @@ struct Note: Equatable {
   let ok: Bool
 }
 
+private struct PendingAnswer {
+  let request: IslandRequest
+  let id: String
+  let canDeny: Bool
+  let originalLabel: String
+  /// Until main accepts the denial, the grant may already be on its way to the host.
+  var previousGrant: String?
+  var denialFailed = false
+}
+
 /// The island's state: the view main sent, kept in `store`, and what the user is doing with it.
 /// Everything here runs on the main thread.
 final class IslandModel: ObservableObject {
@@ -305,7 +315,7 @@ final class IslandModel: ObservableObject {
   @Published private(set) var pop: Pop?
   @Published private(set) var queued = 0
   @Published private(set) var note: Note?
-  @Published private(set) var pending: Set<String> = []
+  @Published private var pending: [String: PendingAnswer] = [:]
   @Published private(set) var revision = 0
   @Published private(set) var now = Date()
   @Published var geometry = IslandGeometry()
@@ -348,7 +358,6 @@ final class IslandModel: ObservableObject {
   /// Failed, finished and limited rows the user saw on the open island, which stop marking the
   /// collapsed one.
   private var seen: Set<String> = []
-  private var answers: [String: String] = [:]
   private var nextAnswer = 1
 
   init(store: Store, send: @escaping (HelperMessage) -> Void) {
@@ -494,6 +503,10 @@ final class IslandModel: ObservableObject {
   func refresh() {
     now = Date()
     followCard()
+    // followCard needs to know whether the user answered the card that just went away.
+    if !pending.isEmpty {
+      pending = pending.filter { key, answer in answer.request.matchesPending(store.requests[key]) }
+    }
     let all = rows
     let live = Set(all.filter { Self.marksUntilSeen($0) }.map(seenKey))
     seen.formIntersection(live)
@@ -525,7 +538,7 @@ final class IslandModel: ObservableObject {
       return
     }
     forgetReading()
-    guard mode == .open, note == nil, !pending.contains(last.key), let next else { return }
+    guard mode == .open, note == nil, pending[last.key] == nil, let next else { return }
     holding = true
     holdTimer?.invalidate()
     holdTimer = Timer.scheduledTimer(withTimeInterval: Self.holdSeconds, repeats: false) {
@@ -549,12 +562,17 @@ final class IslandModel: ObservableObject {
 
   func showWhole() { showsWhole = true }
 
+  func isPending(_ request: IslandRequest) -> Bool { pending[request.key] != nil }
+
   /// Whether an option may be chosen now: none for a moment after the card changed by itself, and
   /// only a denial until all of the text was on screen. An older Kettu offers no allowing of a text
   /// that may not show whole, so without `whole` every option it sent may be chosen.
   func mayAnswer(_ request: IslandRequest, option: IslandOption) -> Bool {
-    guard !holding, note == nil, !pending.contains(request.key), requests.first == request else {
+    guard !holding, note == nil, requests.first == request, request.options.contains(option) else {
       return false
+    }
+    if let answer = pending[request.key] {
+      return answer.canDeny && option.style == "deny"
     }
     return request.whole == nil || option.style == "deny" || readAll
   }
@@ -771,11 +789,29 @@ final class IslandModel: ObservableObject {
   }
 
   func answered(_ message: MainMessage) {
-    guard let id = message.id, let key = answers.removeValue(forKey: id) else { return }
-    pending.remove(key)
+    guard let id = message.id,
+      let (key, answer) = pending.first(where: { $0.value.id == id || $0.value.previousGrant == id })
+    else { return }
+    if id == answer.previousGrant {
+      // A superseded grant normally reports "elsewhere". Even if it finished first, wait for
+      // the denial's own result so the user knows whether that click was accepted.
+      pending[key]?.previousGrant = nil
+      return
+    }
+    if message.result == "failed", let grant = answer.previousGrant {
+      // Too late to cancel. Keep the original submission locked until its own receipt.
+      pending[key] = PendingAnswer(
+        request: answer.request, id: grant, canDeny: false, originalLabel: answer.originalLabel,
+        denialFailed: true)
+    } else {
+      pending[key] = nil
+    }
+    guard requests.first?.key == key else { return }
     switch message.result {
     case "answered":
-      show(Note(text: text("answered"), ok: true))
+      let answered = text("answered")
+      let result = answer.denialFailed ? "\(answered) · \(answer.originalLabel)" : answered
+      show(Note(text: result, ok: true))
     case "elsewhere":
       show(Note(text: text("answeredElsewhere"), ok: true))
     default:
@@ -896,11 +932,14 @@ final class IslandModel: ObservableObject {
     guard mayAnswer(request, option: option) else { return }
     let id = "a\(nextAnswer)"
     nextAnswer += 1
-    answers[id] = request.key
-    pending.insert(request.key)
+    let previous = pending[request.key]
+    pending[request.key] = PendingAnswer(
+      request: request, id: id, canDeny: store.canCancelGrant && request.grants(option),
+      originalLabel: previous?.originalLabel ?? option.label, previousGrant: previous?.id)
     send(
       .answer(
-        id: id, request: request.key, option: option.id, seen: readAll ? request.whole : nil))
+        id: id, request: request.key, option: option.id, seen: readAll ? request.whole : nil,
+        requestId: request.requestId))
   }
 
   func setPanelHeight(_ height: CGFloat) {

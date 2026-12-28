@@ -2,10 +2,10 @@
   "kettuTheme": 2,
   "name": "Solarized",
   "author": "Ethan Schoonover",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "license": "MIT",
   "source": "https://github.com/altercation/solarized",
-  "description": "Precision colors for machines and people, with an optional high-contrast text mode.",
+  "description": "Pale cream and deep teal backgrounds with blue and green accents. Turn up text contrast for clearer reading.",
   "options": [
     {
       "id": "high-contrast",
