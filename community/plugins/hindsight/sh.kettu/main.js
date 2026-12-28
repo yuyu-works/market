@@ -1232,7 +1232,7 @@ function mapHttpError(status, body, apiKey) {
  * @param {string} url
  * @param {FetchInit} init
  * @param {number} [maxChars]
- * @returns {Promise<FetchResponse>}
+ * @returns {Promise<FetchResponse & { truncated: boolean }>}
  */
 async function fetchViaOpen(url, init, maxChars) {
   const cap = maxChars || MAX_STREAM_CHARS
@@ -2597,7 +2597,7 @@ async function renderStatusView(hintLocale) {
 /**
  * Renders the declarative `overview` fallback page (for clients without custom views).
  * @param {string} [hintLocale]
- * @returns {Promise<PageViewData>}
+ * @returns {Promise<PageViewData & { title: string }>}
  */
 async function renderOverviewFallback(hintLocale) {
   const zh = await isChineseLocale(hintLocale)

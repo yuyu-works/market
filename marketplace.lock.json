@@ -100,16 +100,16 @@
     },
     "community/plugins/hindsight": {
       "id": "o7osmralyu",
-      "version": "0.1.5",
-      "files": "3157b78d2bd657bb690ee236ab359a1261b207142400f7514b31cbdcb8237703",
+      "version": "0.1.6",
+      "files": "fd3b52d5de325b5c265fb05ba1795931acfc2f0ceb9f3634a91e372c252d88ec",
       "plugin": {
         "handle": "lastnever",
         "slug": "hindsight",
         "official": false,
-        "packageSha256": "ffcbdb511faf0fc17de2527fcbc15ead2bbbc19ec55f76ac93e39893047fd913",
-        "manifestSha256": "7ba742bc86b9e4adbfb44622e5a0bc38215f8cc45ff9c3ea249b80be11086141"
+        "packageSha256": "d3a6682a2d97e9ebfcf31a71cc1d994f3a72cdbcc9b5624d7d0769f26058a3a8",
+        "manifestSha256": "ffeaed22835ce6c951037ab32df7abd8ff7cbbd5e6d0283b4c7b7808f2d12741"
       },
-      "updatedAt": "2026-12-28T13:49:59Z"
+      "updatedAt": "2026-12-28T13:54:33Z"
     },
     "community/plugins/kettu-hybrid-memory": {
       "id": "33pr7s36zb",
