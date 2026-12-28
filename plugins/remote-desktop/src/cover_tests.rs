@@ -276,12 +276,12 @@ fn late_lock_exit() {
         let mut backend = SyntheticTestBackend::new();
         backend.lock_confirmed = case != "unconfirmed";
         *backend.lock_delay.lock().unwrap() =
-            Duration::from_millis(if case == "timeout" { 600 } else { 200 });
+            Duration::from_millis(if case == "timeout" { 1700 } else { 200 });
         backend.before_call = Some(|call| {
             if call == "uncover" {
                 println!("removing");
                 let stalled = std::env::var(CASE).unwrap() == "stalled";
-                std::thread::sleep(Duration::from_millis(if stalled { 3600 } else { 1600 }));
+                std::thread::sleep(Duration::from_millis(if stalled { 4600 } else { 2600 }));
             }
         });
         let backend = Arc::new(backend);
@@ -290,7 +290,7 @@ fn late_lock_exit() {
             .enable_all()
             .build()
             .unwrap()
-            .block_on(run_stdio(backend.clone(), Duration::from_millis(1300)));
+            .block_on(run_stdio(backend.clone(), Duration::from_millis(2300)));
         assert_eq!(
             *backend.cover_calls.lock().unwrap(),
             ["cover", "lock", "locked", "uncover"]
@@ -299,7 +299,8 @@ fn late_lock_exit() {
         return;
     }
 
-    for case in ["confirmed", "unconfirmed", "timeout", "stalled"] {
+    let run_case = |case: &str| {
+        let start = Instant::now();
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "cover_tests::late_lock_exit", "--nocapture"])
             .env(CASE, case)
@@ -307,7 +308,6 @@ fn late_lock_exit() {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        let start = Instant::now();
         writeln!(child.stdin.take().unwrap(), "{PROTECTED}\n{QUIT}").unwrap();
         let output = child.wait_with_output().unwrap();
         let elapsed = start.elapsed();
@@ -318,13 +318,19 @@ fn late_lock_exit() {
         );
         assert_eq!(stdout.contains("removed"), case == "confirmed", "{case}");
         let expected = match case {
-            "confirmed" => 1800..2800,
-            "stalled" => 2800..3700,
-            _ => 1300..2500,
+            "confirmed" => 2800..3800,
+            "stalled" => 3800..4700,
+            _ => 2300..3700,
         };
         assert!(
             expected.contains(&elapsed.as_millis()),
             "{case}: {elapsed:?}"
         );
-    }
+    };
+
+    std::thread::scope(|scope| {
+        for case in ["confirmed", "unconfirmed", "timeout", "stalled"] {
+            scope.spawn(move || run_case(case));
+        }
+    });
 }
