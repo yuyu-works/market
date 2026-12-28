@@ -44,6 +44,7 @@ struct IslandTestRunner {
   }
 
   static func main() {
+    testChannelReads()
     testCompactAndOpenSizing()
     testTopAnchorPixelAlignment()
     testHitAreaAndShoulderContainment()
