@@ -581,9 +581,9 @@
     },
     "themes/themes/catppuccin.json": {
       "id": "nbebfugu7h",
-      "version": "1.1.0",
-      "files": "159ab9a1052574c65a4dac37c21f01e43aa3c1fe8f657a616069a06e9985353a",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "b14561ce96a9588a1ecbdfb664f1ea19e406b93952a9a2a2af5a26895ef73a11",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/everforest.json": {
       "id": "lptmozupxf",
@@ -593,39 +593,39 @@
     },
     "themes/themes/gruvbox.json": {
       "id": "xqhwwt562e",
-      "version": "1.1.0",
-      "files": "aacc9cd837585e17abb782d931a116cc483908cda52aebf8d9fe4ce2f525579d",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "64c09bd5bfcddcaf841763e1b347884aaa6aa710909f3390bd532639fa9185de",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/nord.json": {
       "id": "356522cj64",
-      "version": "1.1.0",
-      "files": "179a2c4d8e3b30012e63a63ebb67acd621ef03f26ebbddfa2dc385589e7ba593",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "79b2f7bbd1ce8d5316de8f71e9a6502fc02e909988c2230e82e6586b5be170fe",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/paper.json": {
       "id": "rhsd76tjeo",
-      "version": "1.1.0",
-      "files": "f87d94af3b73a1e297f8f97a46bf4a01ab90398776f584cd8555366da8c3af33",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "9a2f7a8effacfeecfe1b042202d3e433df4aa06a1d59c39be680597885e84722",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/rose-pine.json": {
       "id": "ysczvvq6cd",
-      "version": "1.1.0",
-      "files": "c49ba56bf1459c783fb3808b66bb5ef169fd09102daedb5513c3ab172de7a839",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "f9f7cbb2d885eb2e089f27d661f2b424df13ee46e6273b9d109ef1fd2d2ae78a",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/solarized.json": {
       "id": "xpar3v2a5o",
-      "version": "1.1.0",
-      "files": "73222a76012be8873043e834229625c2e977d48a0f89857e605cf7df7c618fa6",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "b688f338b7962387b132043388cf51cafde6f6c91a5e8e7948882ae5bddfb6fc",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/tokyo-night.json": {
       "id": "p7xoedkbfg",
-      "version": "1.1.0",
-      "files": "9d1b4443dbb443181a788be42c5a62a9dc8c62f0849499eae46a700862f0ef55",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "5fc76db7d00df56c8a61024d8799a020070c99c9ad7cac16ebbd93d075b174f8",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/vesper-dusk.json": {
       "id": "6yojo4pr6v",
