@@ -68,8 +68,6 @@ const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 const HELD = {
   'community/plugins/cliproxyapi-quota':
     'waits for page views; section settings; the statusbar.item slot',
-  'plugins/docker':
-    'waits for custom and page views; the sidebar.page slot; the process.run and system.open permissions',
 }
 
 const usage = `Usage: node scripts/pack.mjs [--client <dir>] [--out <dir>] [--app-version <v>] [--allow-dirty]

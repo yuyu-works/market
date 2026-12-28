@@ -1,4 +1,4 @@
-See the Docker containers of the computer Kettu runs on, follow what they write, and start, stop or clean them up.
+See the Docker containers of the computer Yuyu Code runs on, follow what they write, and start, stop or clean them up.
 
 What you get
 - Containers: all of them by project, with their state, ports, processor time and memory. One that ended with an error shows its exit code.
@@ -14,11 +14,11 @@ Set it up
 Install it and open Docker in the sidebar. It finds the docker command of Docker Desktop, OrbStack or your system by itself. If it does not, give its path in the settings.
 
 What it may do
-It runs the docker command: to list and read while a page of it is open or while you search with @, and to start, stop or remove something only when you press the button for it. It asks first before it stops or removes anything. It opens a container's port in your browser when you ask it to, and adds a container's log to a message only when you pick it. It never reads the environment variables of a container, sends nothing anywhere and keeps nothing.
+It runs the docker command: to list and read while a page of it is open or while you search with @, and to start, stop, restart or remove something only when you press the button for it. It asks first before it stops, restarts or removes anything. It opens a container's port in your browser when you ask it to, and adds a container's log to a message only when you pick it. It never reads the environment variables of a container, sends nothing anywhere and keeps nothing.
 
 Keep in mind
 - Logs may hold private data. Look at them before you hand them to an agent.
-- It shows the containers of the computer Kettu runs on. When you use Kettu from another device, a port opens only on that computer.
+- It shows the containers of the computer Yuyu Code runs on. When you use Yuyu Code from another device, a port opens only on that computer.
 - An image or volume in use cannot be removed. A deleted volume does not come back.
 - It uses the Docker context that is set on the computer.
 - Docker has to be running; the page says so when it is not, and fills by itself once it is.

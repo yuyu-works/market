@@ -354,6 +354,19 @@
       },
       "updatedAt": "2026-12-28T12:57:36Z"
     },
+    "plugins/docker": {
+      "id": "2pczh4dflh",
+      "version": "1.1.1",
+      "files": "de892048fc552bef4c8355f6fc2fd867023a7c2df0d34f20f535b578d54798c8",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "docker",
+        "official": true,
+        "packageSha256": "0f8a192b096e58848be3dc94dc7948174da9ca5946adb7e3992798c0c5be1b15",
+        "manifestSha256": "5d8c3a4e0a61c957b0cf98c41a6bccff5826f36402be098362d39cbd8e24f38b"
+      },
+      "updatedAt": "2026-12-28T13:21:55Z"
+    },
     "plugins/excalidraw": {
       "id": "bli6orw36j",
       "version": "1.0.1",

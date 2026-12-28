@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { load } from '../test-support/load.mjs'
@@ -148,4 +149,74 @@ test('follows a log for the page that asked, and ends it with the page', async (
   const before = reader()
   await open('one')
   assert.deepEqual([before.running, reader().running], [false, true])
+})
+
+test('workbench sends a live snapshot, streams logs, and stops the reader on unfollow', async () => {
+  const { plugin, ran } = docker(SHOP, {
+    'context show': 'orbstack\n',
+    'version --format': '29.8.2\n',
+  })
+  await plugin.emit('ui.message', { view: 'containers', frame: 'wb', message: { type: 'init' }, params: {}, locale: 'zh-CN' })
+  const snap = plugin.posted.find(({ frame, message }) => frame === 'wb' && message.type === 'snapshot')?.message
+  assert.ok(snap)
+  assert.equal(snap.engine.context, 'orbstack')
+  assert.equal(snap.engine.version, '29.8.2')
+  assert.equal(snap.containers.length, 4)
+  assert.equal(snap.containers.find((c) => c.id === id('a')).ports[0].web, true)
+  assert.equal(snap.containers.find((c) => c.id === id('b')).ports[0].web, false)
+
+  await plugin.emit('ui.message', { view: 'containers', frame: 'wb', message: { type: 'follow', id: id('a') }, params: {}, locale: 'zh-CN' })
+  const reader = plugin.programs.at(-1)
+  await reader.output('2026-12-24T04:00:01.000000000Z hello\n')
+  const lineMsg = plugin.posted.find(({ frame, message }) => frame === 'wb' && message.type === 'log-lines')?.message
+  assert.equal(lineMsg.id, id('a'))
+  assert.match(lineMsg.text, /hello/)
+
+  await plugin.emit('ui.message', { view: 'containers', frame: 'wb', message: { type: 'unfollow' }, params: {}, locale: 'zh-CN' })
+  assert.equal(reader.running, false)
+
+  await plugin.emit('ui.message', { view: 'containers', frame: 'wb', message: { type: 'act', action: 'all-stop', project: 'shop' }, params: {}, locale: 'en' })
+  assert.ok(ran.includes(`stop ${id('b')} ${id('a')}`))
+})
+
+test('workbench reports stopped engine with detected desktop app and only launches allowed apps', async () => {
+  const launched = []
+  const plugin = load('docker', {
+    processRun: ({ command, args = [] }) => {
+      if (command === '/usr/bin/open') {
+        if (args[0] === '-Ra') return { exitCode: args[1] === 'OrbStack' ? 0 : 1, stdout: '', stderr: '' }
+        launched.push(args.join(' '))
+        return { exitCode: 0, stdout: '', stderr: '' }
+      }
+      if (args[0] === 'context') return { exitCode: 0, stdout: 'orbstack\n', stderr: '' }
+      return { exitCode: 1, stdout: '', stderr: 'failed to connect to the docker API at unix:///Users/x/.orbstack/run/docker.sock' }
+    },
+  })
+  await plugin.emit('ui.message', { view: 'containers', frame: 'wb', message: { type: 'init' }, params: {}, locale: 'zh-CN' })
+  const status = plugin.posted.find(({ frame, message }) => frame === 'wb' && message.type === 'status')?.message
+  assert.equal(status.kind, 'stopped')
+  assert.equal(status.context, 'orbstack')
+  assert.deepEqual(status.apps, ['OrbStack'])
+
+  await plugin.emit('ui.message', { view: 'containers', frame: 'wb', message: { type: 'launch', app: 'Calculator' }, params: {}, locale: 'zh-CN' })
+  assert.deepEqual(launched, [])
+  await plugin.emit('ui.message', { view: 'containers', frame: 'wb', message: { type: 'launch', app: 'OrbStack' }, params: {}, locale: 'zh-CN' })
+  assert.deepEqual(launched, ['-a OrbStack'])
+})
+
+test('single and project restarts ask for confirmation', async () => {
+  const { plugin, ran } = docker()
+  const detail = await page(plugin, 'container', { id: id('a') })
+  const single = detail.blocks.flatMap((b) => b.actions ?? []).find((action) => action.id === 'restart')
+  assert.match(single.confirm, /Restart .+\?/)
+  const stack = detail.blocks.flatMap((b) => b.actions ?? []).find((action) => action.id === 'all-restart')
+  assert.match(stack.confirm, /Restart .*shop.*\?/)
+  assert.ok(!ran.some((line) => line.startsWith('restart')))
+})
+
+test('the workbench sends restarts only from a confirmation dialog', () => {
+  const source = readFileSync(new URL('../docker/src/app.jsx', import.meta.url), 'utf8')
+  const restarts = source.split('\n').filter((line) => /action: '(all-)?restart'/.test(line))
+  assert.equal(restarts.length, 4)
+  for (const line of restarts) assert.match(line, /onConfirm\(.*onOk: \(\) => onRunAction/)
 })

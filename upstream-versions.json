@@ -15,6 +15,7 @@
   "plugins/custom-quota": "1.0.0",
   "plugins/dependency-check": "1.0.0",
   "plugins/discord-bot": "1.1.0",
+  "plugins/docker": "1.1.0",
   "plugins/dynamic-island": "1.1.0",
   "plugins/excalidraw": "1.0.0",
   "plugins/feishu": "1.1.1",
