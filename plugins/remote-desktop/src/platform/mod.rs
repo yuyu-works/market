@@ -16,6 +16,9 @@ mod windows_saver;
 #[cfg(any(target_os = "windows", test))]
 mod windows_cursor;
 
+#[cfg(any(target_os = "windows", test))]
+mod windows_cover_rules;
+
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub mod stub;
 

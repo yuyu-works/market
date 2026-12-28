@@ -1,0 +1,272 @@
+//! Platform-independent decisions, also runnable with rustc --test.
+pub fn supported(build: Option<u32>) -> bool {
+    matches!(build, Some(19041..))
+}
+
+#[derive(PartialEq)]
+pub enum Layer {
+    Owner,
+    Panel,
+    Other,
+}
+
+/// Visible, overlapping topmost windows in front-to-back order. Some(None)
+/// means raise to the top. Never compete with a window above the host.
+pub fn reorder(layers: &[Layer]) -> Option<Option<usize>> {
+    let panel = layers.iter().position(|l| *l == Layer::Panel)?;
+    let owner = layers.iter().rposition(|l| *l == Layer::Owner);
+    (panel != owner.map_or(0, |index| index + 1)).then_some(owner)
+}
+
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub enum Activity {
+    Move,
+    Press,
+}
+use self::Activity::*;
+
+#[derive(Default)]
+pub struct Limiter([Option<u64>; 2]);
+impl Limiter {
+    pub fn accept(&mut self, kind: Activity, ms: u64) -> bool {
+        let last = &mut self.0[kind as usize];
+        if last.is_some_and(|t| ms.saturating_sub(t) < 1000) {
+            return false;
+        }
+        *last = Some(ms);
+        true
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Event {
+    Key(u8, bool),
+    Button(usize, bool, i32, i32),
+    Motion,
+    Wheel,
+}
+use self::Event::*;
+
+pub const BUTTONS: [usize; 5] = [1, 2, 4, 5, 6];
+const SHIFT: u8 = 1;
+const CTRL: u8 = 2;
+const ALT: u8 = 4;
+const META: u8 = 8;
+pub fn modifier(vk: u8) -> u8 {
+    match vk {
+        160 | 161 | 16 => SHIFT,
+        162 | 163 | 17 => CTRL,
+        164 | 165 | 18 => ALT,
+        91 | 92 => META,
+        _ => 0,
+    }
+}
+
+#[derive(Default)]
+struct Device {
+    // Left and right modifiers must be released independently.
+    modifiers: [bool; 11],
+    shortcuts: [u64; 4],
+    buttons: [Option<bool>; 5],
+}
+
+impl Device {
+    fn key(&mut self, vk: u8, down: bool, keys: &[(u8, u8)]) -> bool {
+        const MODIFIERS: [u8; 11] = [16, 17, 18, 91, 92, 160, 161, 162, 163, 164, 165];
+        if let Some(i) = MODIFIERS.iter().position(|&m| m == vk) {
+            self.modifiers[i] = down;
+            return false;
+        }
+        if (173..=175).contains(&vk) {
+            return true;
+        }
+        let slot = &mut self.shortcuts[vk as usize / 64];
+        let bit = 1u64 << (vk % 64);
+        if !down {
+            let paired = *slot & bit != 0;
+            *slot &= !bit;
+            return paired;
+        }
+        let flags = MODIFIERS
+            .iter()
+            .zip(self.modifiers)
+            .filter(|(_, down)| *down)
+            .fold(0, |flags, (k, _)| flags | modifier(*k));
+        if keys.contains(&(vk, flags)) {
+            *slot |= bit;
+            return true;
+        }
+        false
+    }
+}
+
+pub struct Rules {
+    pub rects: Vec<[f64; 4]>,
+    pub keys: Vec<(u8, u8)>,
+    pub held: [bool; 256],
+    sources: [Device; 2],
+}
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            rects: Vec::new(),
+            keys: Vec::new(),
+            held: [false; 256],
+            sources: Default::default(),
+        }
+    }
+}
+
+impl Rules {
+    pub fn decide(
+        &mut self,
+        event: Event,
+        injected: bool,
+        extra: usize,
+        tag: usize,
+    ) -> (bool, Option<Activity>) {
+        if injected && extra == tag && tag != 0 {
+            return (true, None);
+        }
+        if !injected {
+            let transition = match event {
+                Key(vk, down) => Some((vk as usize, down)),
+                Button(index, down, ..) => Some((BUTTONS[index], down)),
+                Motion if BUTTONS.iter().any(|i| self.held[*i]) => return (false, None),
+                _ => None,
+            };
+            if let Some((vk, down)) = transition {
+                if self.held[vk] {
+                    self.held[vk] = down;
+                    return (!down, None);
+                }
+            }
+        }
+        let source = &mut self.sources[injected as usize];
+        let allow = match event {
+            Key(vk, down) => source.key(vk, down, &self.keys),
+            Button(i, true, x, y) => {
+                let (x, y) = (x as f64, y as f64);
+                let pass = self
+                    .rects
+                    .iter()
+                    .any(|&[l, t, w, h]| x >= l && x < l + w && y >= t && y < t + h);
+                source.buttons[i] = Some(pass);
+                pass
+            }
+            Button(i, false, ..) => source.buttons[i].take() == Some(true),
+            Motion => {
+                if source.buttons.iter().all(Option::is_none) {
+                    return (true, Some(Move));
+                }
+                !source.buttons.contains(&Some(false))
+            }
+            Wheel => false,
+        };
+        (allow, Some(Press))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requires_capture_exclusion() {
+        assert!(!supported(None));
+        assert!(!supported(Some(19040)));
+        assert!(supported(Some(19041)));
+        assert!(supported(Some(22631)));
+    }
+
+    #[test]
+    fn only_correct_inversions() {
+        use super::Layer::*;
+        assert_eq!(reorder(&[Owner, Panel, Other]), None);
+        assert_eq!(reorder(&[Panel, Owner, Other]), Some(Some(1)));
+        assert_eq!(reorder(&[Other, Panel]), Some(None));
+        assert_eq!(reorder(&[Owner, Other, Panel]), Some(Some(0)));
+        assert_eq!(reorder(&[Other, Owner, Panel]), None);
+        assert_eq!(reorder(&[Owner, Owner, Panel]), None);
+    }
+
+    #[test]
+    fn independent_throttles() {
+        let mut limit = Limiter::default();
+        assert!(limit.accept(Move, 0));
+        assert!(limit.accept(Press, 1));
+        assert!(!limit.accept(Move, 999));
+        assert!(!limit.accept(Press, 1000));
+        assert!(limit.accept(Move, 1000));
+        assert!(limit.accept(Press, 1001));
+    }
+
+    #[test]
+    fn injection_needs_both_flags_and_tag() {
+        let mut r = Rules::default();
+        for e in [Key(65, true), Button(0, true, 0, 0), Wheel] {
+            assert_eq!(r.decide(e, true, 42, 42), (true, None));
+            assert_eq!(r.decide(e, false, 42, 42), (false, Some(Press)));
+            assert_eq!(r.decide(e, true, 0, 42), (false, Some(Press)));
+        }
+    }
+
+    #[test]
+    fn drag_follows_its_own_down_across_updates() {
+        let mut r = Rules::default();
+        r.rects.push([-120., 0., 120., 44.]);
+        assert_eq!(r.local(Motion), (true, Some(Move)));
+        assert!(!r.local(Button(0, true, 0, 20)).0);
+        assert!(!r.local(Motion).0);
+        assert!(!r.local(Button(0, false, -40, 20)).0);
+        assert!(r.local(Button(0, true, -40, 20)).0);
+        r.rects.clear();
+        assert!(!r.decide(Button(0, false, 0, 0), true, 0, 42).0);
+        assert_eq!(r.local(Motion), (true, Some(Press)));
+        assert!(r.local(Button(0, false, 200, 20)).0);
+        assert!(!r.local(Wheel).0);
+    }
+
+    #[test]
+    fn exact_local_modifiers_and_paired_releases() {
+        let mut r = Rules::default();
+        r.keys.push((190, CTRL | ALT | META));
+        for k in [162, 164] {
+            assert!(!r.local(Key(k, true)).0);
+        }
+        assert!(!r.local(Key(190, true)).0);
+        assert!(!r.decide(Key(91, true), true, 0, 42).0);
+        assert!(!r.local(Key(190, true)).0);
+        r.local(Key(91, true));
+        r.local(Key(160, true));
+        assert!(!r.local(Key(190, true)).0);
+        r.local(Key(160, false));
+        assert!(r.local(Key(190, true)).0);
+        r.local(Key(91, false));
+        assert!(!r.decide(Key(190, false), true, 0, 42).0);
+        assert!(r.local(Key(190, false)).0);
+        assert!(!r.local(Key(190, false)).0);
+        assert!(r.local(Key(175, true)).0);
+    }
+
+    #[test]
+    fn held_releases_belong_to_physical_devices() {
+        let mut r = Rules::default();
+        r.held[13] = true;
+        r.held[1] = true;
+        for up in [Key(13, false), Button(0, false, 0, 0)] {
+            assert_eq!(r.decide(up, true, 0, 42), (false, Some(Press)));
+        }
+        assert_eq!(r.local(Key(13, true)), (false, None));
+        assert_eq!(r.local(Motion), (false, None));
+        assert_eq!(r.local(Key(13, false)), (true, None));
+        assert_eq!(r.local(Button(0, false, 0, 0)), (true, None));
+        assert_eq!(r.local(Key(13, false)), (false, Some(Press)));
+    }
+
+    impl Rules {
+        fn local(&mut self, e: Event) -> (bool, Option<Activity>) {
+            self.decide(e, false, 0, 42)
+        }
+    }
+}
