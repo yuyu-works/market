@@ -145,6 +145,12 @@ impl Canvas {
         }
     }
 
+    pub fn black(&self) {
+        unsafe {
+            ptr::write_bytes(self.data, 0, self.w as usize * self.h as usize * 4);
+        }
+    }
+
     pub fn blend(&self, base: &Canvas, over: &Canvas, alpha: u8) -> bool {
         unsafe {
             BitBlt(self.dc, 0, 0, self.w, self.h, base.dc, 0, 0, SRCCOPY).is_ok()

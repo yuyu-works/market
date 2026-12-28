@@ -7,7 +7,7 @@ pub(super) mod input;
 
 use super::{cover_supported, ensure_mta_com, enumerate_dxgi_displays, foreground_access};
 use crate::platform::{
-    windows_cover_rules::{reorder, Activity, Layer, Limiter},
+    windows_cover_rules::{panel_assignment, reorder, Activity, Layer, Limiter},
     CoverResult,
 };
 use crate::uipi::ForegroundAccess;
@@ -305,35 +305,52 @@ impl Panel {
         Some(())
     }
 
+    // Complete all geometry changes before touching WIC. A replacement
+    // panel starts with black at full opacity, never an incoming fade.
+    fn cover_black(&mut self, rect: RECT) -> Option<()> {
+        let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
+        let black = Canvas::new(w, h)?;
+        black.black();
+        unsafe {
+            SetWindowPos(
+                self.hwnd,
+                None,
+                rect.left,
+                rect.top,
+                w,
+                h,
+                SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW,
+            )
+            .ok()?;
+        }
+        self.rect = rect;
+        self.draw(&black)?;
+        self.current = Some(black);
+        self.alpha(255)?;
+        self.opaque = self.covers(rect);
+        self.opaque.then_some(())
+    }
+
+    fn covers(&self, rect: RECT) -> bool {
+        let mut actual = RECT::default();
+        unsafe {
+            GetWindowRect(self.hwnd, &mut actual).is_ok()
+                && actual == rect
+                && IsWindowVisible(self.hwnd).as_bool()
+                && self.excluded()
+        }
+    }
+
     fn prepare(
         &mut self,
-        rect: RECT,
         request: &CoverRequest,
         offset: (f64, f64),
         changed: bool,
     ) -> Option<bool> {
+        let rect = self.rect;
         let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
         let image = Canvas::new(w, h)?;
         let failed = image.paint(&mut self.art, request, offset);
-        if self.rect != rect {
-            unsafe {
-                SetWindowPos(
-                    self.hwnd,
-                    None,
-                    rect.left,
-                    rect.top,
-                    w,
-                    h,
-                    SWP_NOACTIVATE | SWP_NOZORDER,
-                )
-            }
-            .ok()?;
-            self.rect = rect;
-            unsafe {
-                SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0);
-            }
-            self.current = None;
-        }
         if self.current.is_some() && changed {
             self.mix = Canvas::new(w, h);
         }
@@ -345,7 +362,7 @@ impl Panel {
         let Some(new) = &self.next else {
             return Some(());
         };
-        if self.current.is_none() {
+        if !self.opaque {
             if !unsafe { IsWindowVisible(self.hwnd) }.as_bool() {
                 unsafe {
                     // Keep the position already chosen below the host's reminder.
@@ -375,11 +392,7 @@ impl Panel {
             self.alpha(255)?;
             self.current = self.next.take();
             self.mix = None;
-            let mut actual = RECT::default();
-            unsafe { GetWindowRect(self.hwnd, &mut actual) }.ok()?;
-            self.opaque = actual == self.rect
-                && unsafe { IsWindowVisible(self.hwnd) }.as_bool()
-                && self.excluded();
+            self.opaque = self.covers(self.rect);
             if !self.opaque {
                 return None;
             }
@@ -410,7 +423,13 @@ fn fade(animated: bool, mut draw: impl FnMut(u8)) {
     }
 }
 
+fn bounds(rect: RECT) -> [i32; 4] {
+    [rect.left, rect.top, rect.right, rect.bottom]
+}
+
 struct Desktop {
+    // Keep unmatched opaque windows until all destinations are covered.
+    retiring: Vec<Panel>,
     panels: BTreeMap<u32, Panel>,
     settings: Option<CoverRequest>,
     input: Input,
@@ -448,27 +467,54 @@ impl Desktop {
             let angle = self.start.elapsed().as_micros() as f64;
             self.offset = (12. * angle.cos(), 12. * angle.sin());
         }
-        let mut failed = false;
-        let mut animate = changed;
-        let mut prepared = 0;
-        if !displays.is_empty() {
-            self.panels
-                .retain(|id, _| displays.iter().any(|d| d.info.id == *id));
-        }
-        for d in &displays {
-            let id = d.info.id;
-            if self.panels.get(&id).is_some_and(|p| !p.excluded()) {
-                self.panels.remove(&id);
-            }
-            if let std::collections::btree_map::Entry::Vacant(entry) = self.panels.entry(id) {
-                let Some(panel) = Panel::create(d.rect) else {
+        let mut old: Vec<_> = std::mem::take(&mut self.panels)
+            .into_values()
+            .chain(self.retiring.drain(..))
+            .filter(Panel::excluded)
+            .map(Some)
+            .collect();
+        let positions: Vec<_> = old.iter().flatten().map(|p| bounds(p.rect)).collect();
+        let targets: Vec<_> = displays.iter().map(|d| bounds(d.rect)).collect();
+        let assignment = panel_assignment(&positions, &targets);
+        // New locations first. Shrinking an existing window must not
+        // expose a newly attached monitor while its image is decoding.
+        for (d, index) in displays.iter().zip(assignment) {
+            let panel = if let Some(i) = index {
+                old[i].take().unwrap()
+            } else {
+                let Some(mut p) = Panel::create(d.rect) else {
                     continue;
                 };
-                entry.insert(panel);
-                animate = true;
+                if !first {
+                    p.order(self.parent, &windows_in_order());
+                    if p.cover_black(d.rect).is_none() {
+                        continue;
+                    }
+                }
+                p
+            };
+            self.panels.insert(d.info.id, panel);
+        }
+        self.retiring.extend(old.into_iter().flatten());
+        if !first {
+            for d in &displays {
+                let Some(p) = self.panels.get_mut(&d.info.id) else {
+                    continue;
+                };
+                if p.rect != d.rect || !p.covers(d.rect) {
+                    if p.cover_black(d.rect).is_none() {
+                        self.retiring.push(self.panels.remove(&d.info.id).unwrap());
+                    }
+                }
             }
-            let panel = self.panels.get_mut(&id).unwrap();
-            if let Some(bad) = panel.prepare(d.rect, &request, self.offset, changed) {
+            unsafe {
+                let _ = DwmFlush();
+            }
+        }
+        let mut failed = false;
+        let mut prepared = 0;
+        for panel in self.panels.values_mut() {
+            if let Some(bad) = panel.prepare(&request, self.offset, changed) {
                 failed |= bad;
                 prepared += 1;
             }
@@ -483,9 +529,9 @@ impl Desktop {
             panel.passthrough(blocked);
         }
         self.order();
-        fade(animate, |alpha| {
+        fade(changed, |alpha| {
             for panel in self.panels.values_mut() {
-                if panel.frame(alpha).is_none() {
+                if panel.frame(alpha).is_none() && alpha == 255 {
                     panel.opaque = false;
                 }
             }
@@ -499,6 +545,9 @@ impl Desktop {
         let ok = !displays.is_empty()
             && self.panels.len() == displays.len()
             && prepared == displays.len();
+        if ok {
+            self.retiring.clear();
+        }
         self.settings = Some(request);
         self.state = CoverState {
             ok,
@@ -513,11 +562,12 @@ impl Desktop {
 
     fn remove(&mut self) -> CoverResult {
         fade(!self.panels.is_empty(), |alpha| {
-            for p in self.panels.values() {
+            for p in self.panels.values().chain(&self.retiring) {
                 let _ = p.alpha(255 - alpha);
             }
         });
         self.panels.clear();
+        self.retiring.clear();
         self.input = Input::default();
         self.settings = None;
         self.limiter = Limiter::default();
@@ -567,6 +617,7 @@ fn run(rx: mpsc::Receiver<Command>, events: Events, elevated: bool) {
         });
     }
     let mut desktop = Desktop {
+        retiring: Vec::new(),
         panels: Default::default(),
         settings: None,
         input: Default::default(),

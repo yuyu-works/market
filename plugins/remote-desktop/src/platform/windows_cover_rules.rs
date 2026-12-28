@@ -378,3 +378,56 @@ fn marker_survives_mouse_packet_width() {
 pub fn packet_tag(random: u64) -> usize {
     (random as usize & i32::MAX as usize).max(1)
 }
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+    const LEFT: [i32; 4] = [-1920, 0, 0, 1080];
+    const MAIN: [i32; 4] = [0, 0, 1920, 1080];
+    const SMALL: [i32; 4] = [0, 0, 1280, 720];
+    #[test]
+    fn unplug_first_output_preserves_remaining_window() {
+        assert_eq!(panel_assignment(&[LEFT, MAIN], &[MAIN]), [Some(1)]);
+    }
+    #[test]
+    fn insert_before_existing_output_reserves_original_first() {
+        assert_eq!(panel_assignment(&[MAIN], &[LEFT, MAIN]), [None, Some(0)]);
+    }
+    #[test]
+    fn swap_outputs_reuses_both_positions() {
+        assert_eq!(
+            panel_assignment(&[LEFT, MAIN], &[MAIN, LEFT]),
+            [Some(1), Some(0)]
+        );
+    }
+    #[test]
+    fn resolution_change_keeps_the_opaque_window() {
+        assert_eq!(
+            panel_assignment(&[LEFT, MAIN], &[LEFT, SMALL]),
+            [Some(0), Some(1)]
+        );
+    }
+}
+
+/// Match positions before considering size changes. DXGI output indices
+/// can be reassigned even when a monitor hasn't moved a single pixel.
+pub fn panel_assignment(old: &[[i32; 4]], new: &[[i32; 4]]) -> Vec<Option<usize>> {
+    let mut used = vec![false; old.len()];
+    let mut result = vec![None; new.len()];
+    for fields in [4, 2] {
+        for (target, slot) in new.iter().zip(result.iter_mut()) {
+            if slot.is_some() {
+                continue;
+            }
+            if let Some(i) = old
+                .iter()
+                .enumerate()
+                .position(|(i, r)| !used[i] && r[..fields] == target[..fields])
+            {
+                used[i] = true;
+                *slot = Some(i);
+            }
+        }
+    }
+    result
+}

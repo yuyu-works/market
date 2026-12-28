@@ -400,13 +400,13 @@ unsafe fn run() {
     )
     .unwrap();
     let mut line = String::new();
-    BufReader::new(app.0.stdout.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
+    let mut output = BufReader::new(app.0.stdout.take().unwrap());
+    output.read_line(&mut line).unwrap();
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&line).unwrap()["ok"],
         true
     );
+    check_resolution(app.0.id());
     let start = Instant::now();
     drop(stdin);
     while app.0.try_wait().unwrap().is_none() {
@@ -542,4 +542,143 @@ unsafe fn check_shell() {
     });
     dismiss();
     assert!(backend.uncover_screen().state.ok);
+}
+
+unsafe fn check_resolution(pid: u32) {
+    use windows::core::PCWSTR;
+    fn mode() -> DEVMODEW {
+        DEVMODEW {
+            dmSize: size_of::<DEVMODEW>() as u16,
+            ..Default::default()
+        }
+    }
+    let mut original = mode();
+    if !EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut original).as_bool() {
+        println!("::warning::SKIP resolution change: no current mode");
+        return;
+    }
+    let mut candidate = None;
+    for i in 0..1024 {
+        let mut m = mode();
+        if !EnumDisplaySettingsW(PCWSTR::null(), ENUM_DISPLAY_SETTINGS_MODE(i), &mut m).as_bool() {
+            break;
+        }
+        if m.dmBitsPerPel != original.dmBitsPerPel
+            || m.dmPelsWidth < 800
+            || m.dmPelsHeight < 600
+            || (m.dmPelsWidth, m.dmPelsHeight) == (original.dmPelsWidth, original.dmPelsHeight)
+        {
+            continue;
+        }
+        m.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
+        if ChangeDisplaySettingsExW(PCWSTR::null(), Some(&m), None, CDS_TEST, None)
+            == DISP_CHANGE_SUCCESSFUL
+        {
+            candidate = Some(m);
+            break;
+        }
+    }
+    let Some(candidate) = candidate else {
+        println!("::warning::SKIP resolution change: no alternate mode passed CDS_TEST");
+        return;
+    };
+    struct Restore(Option<DEVMODEW>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            if let Some(mode) = &self.0 {
+                unsafe {
+                    let _ = ChangeDisplaySettingsExW(
+                        PCWSTR::null(),
+                        Some(mode),
+                        None,
+                        CDS_TYPE(0),
+                        None,
+                    );
+                }
+            }
+        }
+    }
+    let panel = cover::windows_in_order()
+        .into_iter()
+        .find(|&h| {
+            let mut owner = 0;
+            let mut rect = RECT::default();
+            GetWindowThreadProcessId(h, Some(&mut owner));
+            owner == pid
+                && IsWindowVisible(h).as_bool()
+                && GetWindowRect(h, &mut rect).is_ok()
+                && rect.left == 0
+                && rect.top == 0
+        })
+        .unwrap();
+    let change = |target: DEVMODEW| {
+        let w = target.dmPelsWidth;
+        let h = target.dmPelsHeight;
+        let worker = thread::spawn(move || {
+            ChangeDisplaySettingsExW(PCWSTR::null(), Some(&target), None, CDS_TYPE(0), None)
+                == DISP_CHANGE_SUCCESSFUL
+        });
+        let start = Instant::now();
+        let mut stable = None;
+        loop {
+            let mut opacity = 0;
+            GetLayeredWindowAttributes(panel, None, Some(&mut opacity), None)
+                .expect("original panel disappeared");
+            assert!(
+                IsWindowVisible(panel).as_bool() && opacity == 255,
+                "panel lost opacity during mode switch"
+            );
+            let mut rect = RECT::default();
+            GetWindowRect(panel, &mut rect).unwrap();
+            if worker.is_finished()
+                && rect
+                    == (RECT {
+                        left: 0,
+                        top: 0,
+                        right: w as i32,
+                        bottom: h as i32,
+                    })
+            {
+                if stable.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(500) {
+                    break;
+                }
+            } else {
+                stable = None;
+            }
+            if worker.is_finished() && start.elapsed() > Duration::from_secs(6) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        if !worker.join().unwrap() {
+            return false;
+        }
+        let mut actual = mode();
+        assert!(EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut actual).as_bool());
+        if (actual.dmPelsWidth, actual.dmPelsHeight) != (w, h) {
+            return false;
+        }
+        assert!(
+            stable.is_some(),
+            "panel did not follow the new display bounds"
+        );
+        true
+    };
+    original.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL | DM_DISPLAYFREQUENCY;
+    let mut restore = Restore(Some(original));
+    let changed = change(candidate);
+    let mut actual = mode();
+    if changed
+        || !EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut actual).as_bool()
+        || (actual.dmPelsWidth, actual.dmPelsHeight)
+            != (original.dmPelsWidth, original.dmPelsHeight)
+    {
+        assert!(change(original), "could not restore the original mode");
+    }
+    restore.0 = None;
+    if changed {
+        println!("Verified temporary resolution change and restoration, same panel at full opacity throughout");
+    } else {
+        println!("::warning::SKIP resolution change: runner refused the alternate mode");
+    }
 }
