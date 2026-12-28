@@ -87,13 +87,13 @@ final class ScreenCover {
     }
 
     @MainActor
-    private func layout() -> [CGDirectDisplayID: Int] {
+    private func layout() -> [CGDirectDisplayID: CGSize] {
         if !launched {
             NSApp.finishLaunching()
             launched = true
         }
         Self.pumpEvents = true
-        var pixels: [CGDirectDisplayID: Int] = [:]
+        var pixels: [CGDirectDisplayID: CGSize] = [:]
         for screen in NSScreen.screens {
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
             else { continue }
@@ -101,8 +101,7 @@ final class ScreenCover {
             let panel = panels[id] ?? CoverPanel(frame: screen.frame)
             panel.setFrame(screen.frame, display: true)
             panels[id] = panel
-            let size = screen.convertRectToBacking(screen.frame).size
-            pixels[id] = max(1, Int(max(size.width, size.height).rounded(.up)))
+            pixels[id] = screen.convertRectToBacking(screen.frame).size
         }
         close(panels.keys.filter { pixels[$0] == nil })
         return pixels

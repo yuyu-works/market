@@ -8,6 +8,7 @@ struct CoverTests {
     static func main() {
         checkStreamSnapshot()
         checkLockDeadline()
+        checkArtworkSize()
         checkLocalInput()
         checkPassThrough()
         checkHeldInputs()
@@ -58,6 +59,18 @@ struct CoverTests {
                         sleepDisplay: { fatalError("already locked") },
                         now: { time }, wait: { time += $0 })
         precondition(time < 0.5)
+    }
+
+    static func checkArtworkSize() {
+        let screen = CGSize(width: 1440, height: 900)
+        precondition(CoverArtwork.decodeSize(width: 2000, height: 4000, orientation: 1,
+                                             screen: screen) == 2880)
+        precondition(CoverArtwork.decodeSize(width: 4000, height: 2000, orientation: 6,
+                                             screen: screen) == 2880)
+        precondition(CoverArtwork.decodeSize(width: 4000, height: 2000, orientation: 1,
+                                             screen: screen) == 1800)
+        precondition(CoverArtwork.decodeSize(width: 600, height: 800, orientation: 1,
+                                             screen: screen) == 800)
     }
 
     static func checkPassThrough() {

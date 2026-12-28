@@ -40,9 +40,24 @@ final class CoverArtwork {
         source = CGImageSourceCreateWithData(data as CFData, nil)
     }
 
-    func image(for pixels: Int) -> CGImage? {
+    static func decodeSize(width: Int, height: Int, orientation: Int, screen: CGSize) -> Int {
+        // EXIF orientations 5–8 swap the axes before the centered aspect-fill crop.
+        let rotated = (5...8).contains(orientation)
+        let w = CGFloat(rotated ? height : width)
+        let h = CGFloat(rotated ? width : height)
+        let scale = min(1, max(screen.width / w, screen.height / h))
+        return max(1, Int((max(w, h) * scale).rounded(.up)))
+    }
+
+    func image(for screen: CGSize) -> CGImage? {
+        guard let source,
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? Int, width > 0,
+              let height = info[kCGImagePropertyPixelHeight] as? Int, height > 0 else { return nil }
+        let pixels = Self.decodeSize(width: width, height: height,
+                                     orientation: info[kCGImagePropertyOrientation] as? Int ?? 1,
+                                     screen: screen)
         if let cached = images[pixels] { return cached }
-        guard let source else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
