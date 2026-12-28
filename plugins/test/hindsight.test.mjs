@@ -27,3 +27,27 @@ test('the status view asks for a fresh key when the Hindsight server changes', a
   assert.equal((await next.hook('memory.getStatus', {})).healthy, false)
   assert.equal(next.requests.length, 0)
 })
+
+test('a key entered before setup binds on the first Hindsight request', async () => {
+  for (const endpoint of ['', 'incomplete']) {
+    const plugin = memory()
+    const status = () => plugin.hook('memory.getStatus', {})
+    plugin.setSetting('endpoint', endpoint)
+    await plugin.emit('settings.changed', { key: 'apiKey', secret: true, value: null })
+    assert.equal(plugin.storage.has('keyOrigin'), false)
+    plugin.setSetting('endpoint', 'https://first.example.org')
+    plugin.setSetting('bankId', 'a/b')
+    assert.equal((await status()).healthy, false)
+    assert.equal(plugin.requests.length, 0)
+    assert.equal(plugin.storage.has('keyOrigin'), false)
+    plugin.setSetting('bankId', 'notes')
+    plugin.setSetting('endpoint', 'https://notes.example.org')
+    assert.equal((await status()).healthy, true)
+    assert.equal(plugin.storage.get('keyOrigin'), 'https://notes.example.org')
+    const count = plugin.requests.length
+    assert.ok(count)
+    plugin.setSetting('endpoint', 'https://other.example.org')
+    assert.equal((await status()).healthy, false)
+    assert.equal(plugin.requests.length, count)
+  }
+})

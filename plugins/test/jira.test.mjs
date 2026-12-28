@@ -232,3 +232,24 @@ test('keeps the first origin across reloads, with a normalized default port', as
   await assert.rejects(read(next), /enter.*token/i)
   assert.equal(next.requests.length, 0)
 })
+
+test('a token entered before setup binds on the first Jira request', async () => {
+  for (const server of ['', 'incomplete']) {
+    const plugin = jira({ settings: { server, account: '' } })
+    const read = () => plugin.tool('read_issue', { issue: 'SHOP-12' }, here)
+    await plugin.emit('settings.changed', { key: 'token', secret: true, value: null })
+    assert.equal(plugin.storage.has('tokenOrigin'), false)
+    plugin.setSetting('server', CLOUD)
+    await assert.rejects(read(), /email/i)
+    assert.equal(plugin.requests.length, 0)
+    assert.equal(plugin.storage.has('tokenOrigin'), false)
+    plugin.setSetting('server', 'https://jira.example.org')
+    await read()
+    assert.equal(plugin.storage.get('tokenOrigin'), 'https://jira.example.org')
+    const count = plugin.requests.length
+    assert.ok(count)
+    plugin.setSetting('server', 'https://other.example.org')
+    await assert.rejects(read(), /enter.*token/i)
+    assert.equal(plugin.requests.length, count)
+  }
+})

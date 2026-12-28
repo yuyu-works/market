@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "jira",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Track Jira issues and sprints beside your session. Yuyu Code reads the current Git branch to find issues. Agents can search and edit issues. Set the server before entering a token. Enter a new token if the scheme, host or port changes.",
   "author": {
     "name": "Kettu"

@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "hindsight",
   "displayName": "Hindsight",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Search and map memories with Hindsight. Memory contents, search terms, project and Bot names, agent and session IDs go to the configured server. Set the server first. Enter a new API key if the scheme, host or port changes.",
   "homepage": "https://github.com/LastNever/hindsight-kettu",
   "repository": "https://github.com/LastNever/hindsight-kettu",

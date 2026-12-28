@@ -426,17 +426,19 @@ kettu.on('settings.changed', async ({ key }) => {
   if (key !== 'token') return
   if (!(await readToken())) return void (await kettu.call('storage.delete', TOKEN_ORIGIN))
   const server = await site().catch(() => '')
-  await kettu.call('storage.set', TOKEN_ORIGIN, originOf(server) ?? '')
+  const origin = originOf(server)
+  if (origin) await kettu.call('storage.set', TOKEN_ORIGIN, origin)
 })
 
-/** Use the same server string for the check and the outgoing request. @param {string} server */
-async function tokenFor(server) {
+/** Use the same server string for the check and the outgoing request. @param {string} server @param {string} account */
+async function tokenFor(server, account) {
   const known = await kettu.call('storage.get', TOKEN_ORIGIN)
   const token = await readToken()
   if (!token) return ''
   const origin = originOf(server)
-  if (!origin || (known !== null && origin !== known)) throw new Error(MOVED)
-  if (known === null) await kettu.call('storage.set', TOKEN_ORIGIN, origin)
+  if (!origin || (known && origin !== known)) throw new Error(MOVED)
+  if (!account && CLOUD.test(server)) throw new Error(NEEDS_EMAIL)
+  if (!known) await kettu.call('storage.set', TOKEN_ORIGIN, origin)
   return token
 }
 
@@ -468,9 +470,8 @@ async function readAll(handle) {
 /** @param {string} path @param {{ method?: string, body?: Record<string, unknown>, timeoutMs?: number }} [options] @returns {Promise<any>} */
 async function jira(path, { method = 'GET', body, timeoutMs } = {}) {
   const [server, account] = await Promise.all([site(), setting('account')])
-  const token = await tokenFor(server)
+  const token = await tokenFor(server, account)
   if (method !== 'GET' && !token) throw new Error(NEEDS_TOKEN)
-  if (token && !account && CLOUD.test(server)) throw new Error(NEEDS_EMAIL)
   const answer = await kettu.call('network.open', `${server}/rest/api/2${path}`, {
     method,
     headers: {

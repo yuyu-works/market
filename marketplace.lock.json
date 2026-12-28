@@ -100,16 +100,16 @@
     },
     "community/plugins/hindsight": {
       "id": "o7osmralyu",
-      "version": "0.1.4",
-      "files": "f546568cd2c01f6ce7f7a158d16687efac9f8dff35146dd5c48ce086cd70f8b7",
+      "version": "0.1.5",
+      "files": "3157b78d2bd657bb690ee236ab359a1261b207142400f7514b31cbdcb8237703",
       "plugin": {
         "handle": "lastnever",
         "slug": "hindsight",
         "official": false,
-        "packageSha256": "254f31c0e407b04727f8e849ed405006d685e7ce174634afb4ce5bda0432b986",
-        "manifestSha256": "4198f31767fcd93174e8f10a7340d619e064731359f133750dde4e06e59f357c"
+        "packageSha256": "ffcbdb511faf0fc17de2527fcbc15ead2bbbc19ec55f76ac93e39893047fd913",
+        "manifestSha256": "7ba742bc86b9e4adbfb44622e5a0bc38215f8cc45ff9c3ea249b80be11086141"
       },
-      "updatedAt": "2026-12-28T13:04:39Z"
+      "updatedAt": "2026-12-28T13:49:59Z"
     },
     "community/plugins/kettu-hybrid-memory": {
       "id": "33pr7s36zb",
@@ -473,16 +473,16 @@
     },
     "plugins/jira": {
       "id": "xm3s6wvcu7",
-      "version": "1.0.1",
-      "files": "a174aa76862e1bd3b57d7146571f51128f38bed4801ebe8c2cbc0283857f4c34",
+      "version": "1.0.2",
+      "files": "0035e5f491cd8154a629aecc7ddbceaf72a0d94a0f47ea4ce5fe8d917d22999d",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "jira",
         "official": true,
-        "packageSha256": "b0d8e53e150f1c88ed1ed0dc6844865bae2b1a3fee22ff20d0cfa692cd6ab547",
-        "manifestSha256": "479c4c524cfaf1ea86c6e79434087b110eb24cde00bb9c3db08b20b461e22b44"
+        "packageSha256": "070275c5c83e60ecc998f389a65e77c9a00c11b1998d280c3fa71b9acf87b26c",
+        "manifestSha256": "2725ea605d596ac8ed7ac9ad4a98feec4bcd744d562a2b7983737b3ebc942f06"
       },
-      "updatedAt": "2026-12-28T13:00:26Z"
+      "updatedAt": "2026-12-28T13:49:59Z"
     },
     "plugins/json-log-viewer": {
       "id": "rsqvc2jauz",

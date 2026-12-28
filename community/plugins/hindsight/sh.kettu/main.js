@@ -562,7 +562,6 @@ async function readConfig() {
   const recallTypesRaw = String((await kettu.call('settings.get', 'recallTypes')) || DEFAULT_RECALL_TYPES).trim()
   const contextLimitRaw = String((await kettu.call('settings.get', 'contextLimit')) || String(DEFAULT_CONTEXT_LIMIT)).trim()
   const recallMinScoreRaw = String((await kettu.call('settings.get', 'recallMinScore')) || '').trim()
-  const keyOrigin = await kettu.call('storage.get', 'keyOrigin')
   const apiKeySecret = await kettu.call('settings.secret', 'apiKey')
   const apiKey = apiKeySecret && String(apiKeySecret).trim() ? String(apiKeySecret).trim() : null
 
@@ -571,12 +570,6 @@ async function readConfig() {
   }
   const endpoint = parseEndpointUrl(endpointRaw)
 
-  if (apiKey && keyOrigin !== null && keyOrigin !== endpoint.origin) {
-    throw new HindsightError('needs_setup', (await isChineseLocale())
-      ? '服务器已更换，请在插件设置里重新填写 API 密钥。'
-      : 'The server changed. Enter a new API key in the plugin settings.')
-  }
-  if (apiKey && keyOrigin === null) await kettu.call('storage.set', 'keyOrigin', endpoint.origin)
   if (endpoint.isCloud && !apiKey) {
     throw new HindsightError(
       'needs_setup',
@@ -1296,6 +1289,13 @@ async function hindsightFetch(cfg, method, pathAndQuery, opts) {
     Accept: 'application/json',
   }
   if (cfg.apiKey) {
+    const keyOrigin = await kettu.call('storage.get', 'keyOrigin')
+    if (keyOrigin && keyOrigin !== cfg.endpoint.origin) {
+      throw new HindsightError('needs_setup', (await isChineseLocale())
+        ? '服务器已更换，请在插件设置里重新填写 API 密钥。'
+        : 'The server changed. Enter a new API key in the plugin settings.')
+    }
+    if (!keyOrigin) await kettu.call('storage.set', 'keyOrigin', cfg.endpoint.origin)
     headers['Authorization'] = 'Bearer ' + cfg.apiKey
   }
   /** @type {string | undefined} */
@@ -3110,9 +3110,9 @@ kettu.on('settings.changed', async ({ key }) => {
       try {
         origin = parseEndpointUrl(raw).origin
       } catch {
-        // Require another key entry after the address has been corrected.
+        // Keep any existing binding until a valid endpoint is available.
       }
-      await kettu.call('storage.set', 'keyOrigin', origin)
+      if (origin) await kettu.call('storage.set', 'keyOrigin', origin)
     } else {
       await kettu.call('storage.delete', 'keyOrigin')
     }
