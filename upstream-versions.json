@@ -22,6 +22,7 @@
   "plugins/github": "1.0.1",
   "plugins/github-bot": "1.2.6",
   "plugins/gitlab": "1.0.0",
+  "plugins/http-requests": "1.0.0",
   "plugins/jira": "1.0.0",
   "plugins/json-log-viewer": "1.0.0",
   "plugins/linear": "1.1.1",

@@ -432,6 +432,19 @@
       },
       "updatedAt": "2026-12-28T13:02:03Z"
     },
+    "plugins/http-requests": {
+      "id": "zg6un5g2vv",
+      "version": "1.0.1",
+      "files": "b37f313d168873f705d2e8747552fa04e5ad868fd599edea54bf155401a1be37",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "http-requests",
+        "official": true,
+        "packageSha256": "668f1259b0afe398250e873c998eb01f0b8e3c682ef5a2a557854f8f0ddb9865",
+        "manifestSha256": "c80cf2f2fa7e095fa602b48ceae72481fe3f2246491bcad267f906d35d8b332f"
+      },
+      "updatedAt": "2026-12-28T13:05:35Z"
+    },
     "plugins/jira": {
       "id": "xm3s6wvcu7",
       "version": "1.0.1",

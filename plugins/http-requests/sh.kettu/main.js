@@ -47,19 +47,19 @@
 const TEXT = {
   en: {
     noPlace: 'Open a project first', noPlaceText: 'This page shows the requests of the project in front.', none: 'No .http files here yet', noneText: 'Write requests into a file such as api.http, or ask an agent to. They show here, ready to send.', more: '{count} more files are not shown.',
-    environment: 'Environment', noEnvironment: 'None', send: 'Send', again: 'Send again', show: 'Open', noRequests: 'No requests in this file', outside: 'This file is in no project Kettu knows, so its requests cannot be sent from here.',
+    environment: 'Environment', noEnvironment: 'None', send: 'Send', again: 'Send again', show: 'Open', noRequests: 'No requests in this file', outside: 'This file is in no project Yuyu Code knows, so its requests cannot be sent from here.',
     gone: 'This request is not in the file any more, or its address has changed. Go back and open it again.', values: 'Values this request needs', pick: 'Pick an environment, or enter the values yourself.', missing: 'These variables have no value: {names}', answer: 'Answer', body: 'Body', headers: 'Headers', sent: 'Sent', request: 'Request', name: 'Name', value: 'Value',
     noBody: 'The answer has no body.', other: '{type}, {size}. Only text and pictures are shown.', bigImage: 'A picture of {size}, too large to show.', cut: 'The first {size} are shown.', scripts: 'This request has scripts. They are not run.', led: 'Redirected to {url}',
-    failed: 'No answer', closed: 'Kettu lets plugins reach this computer and private networks only at addresses you entered. Add {origin} on this plugin’s page in the Marketplace.', sendFirst: 'Send “{name}” first: this request uses its answer.', noSuch: 'The answer of “{name}” has no {path}.', unknown: 'This plugin does not know {{{name}}}.', noFile: '{path} could not be read.', badUrl: 'The address is not complete: {url}', now: 'now', minutes: '{count} min ago', hours: '{count} h ago',
-    late: 'Nothing came within {count} seconds.', stream: 'This answer goes on. What came in the first {count} seconds is shown.', kept: 'Kept until Kettu quits. Leave it empty to use it again.',
+    failed: 'No answer', closed: 'Yuyu Code lets plugins reach this computer and private networks only at addresses you entered. Add {origin} on this plugin’s page in the Marketplace.', sendFirst: 'Send “{name}” first: this request uses its answer.', noSuch: 'The answer of “{name}” has no {path}.', unknown: 'This plugin does not know {{{name}}}.', noFile: '{path} could not be read.', badUrl: 'The address is not complete: {url}', now: 'now', minutes: '{count} min ago', hours: '{count} h ago',
+    late: 'Nothing came within {count} seconds.', stream: 'This answer goes on. What came in the first {count} seconds is shown.', kept: 'Kept until Yuyu Code quits. Leave it empty to use it again.',
   },
   'zh-CN': {
     noPlace: '请先打开一个项目', noPlaceText: '这里显示当前项目的请求。', none: '还没有 .http 文件', noneText: '把请求写进 api.http 这样的文件，或者让智能体来写。它们会显示在这里，可以直接发送。', more: '还有 {count} 个文件没有显示。',
-    environment: '环境', noEnvironment: '不使用', send: '发送', again: '重新发送', show: '打开', noRequests: '这个文件里没有请求', outside: '这个文件不在 Kettu 已知的项目里，无法从这里发送。',
+    environment: '环境', noEnvironment: '不使用', send: '发送', again: '重新发送', show: '打开', noRequests: '这个文件里没有请求', outside: '这个文件不在鱼鱼 Code 已知的项目里，无法从这里发送。',
     gone: '文件里已经没有这个请求，或者它的地址改过。请返回后重新打开。', values: '这个请求需要的值', pick: '请选择一个环境，或者自己填写这些值。', missing: '这些变量没有值：{names}', answer: '响应', body: '正文', headers: '响应头', sent: '已发送', request: '请求', name: '名称', value: '值',
     noBody: '响应没有正文。', other: '{type}，{size}。只能显示文本和图片。', bigImage: '图片大小为 {size}，太大，无法显示。', cut: '只显示前 {size}。', scripts: '这个请求带有脚本，脚本不会运行。', led: '重定向到 {url}',
     failed: '没有收到响应', closed: '插件只能访问你填写过的本机和内网地址。请在 Marketplace 里这个插件的页面添加 {origin}。', sendFirst: '请先发送“{name}”：这个请求要用到它的响应。', noSuch: '“{name}”的响应里没有 {path}。', unknown: '这个插件不认识 {{{name}}}。', noFile: '无法读取 {path}。', badUrl: '地址不完整：{url}', now: '刚刚', minutes: '{count} 分钟前', hours: '{count} 小时前',
-    late: '{count} 秒内没有收到响应。', stream: '这个响应会一直持续，只显示前 {count} 秒收到的内容。', kept: '保留到 Kettu 退出。留空则继续使用。',
+    late: '{count} 秒内没有收到响应。', stream: '这个响应会一直持续，只显示前 {count} 秒收到的内容。', kept: '保留到鱼鱼 Code 退出。留空则继续使用。',
   },
 }
 /** @typedef {keyof typeof TEXT.en} Word */
@@ -333,9 +333,9 @@ function partOf(answer, part) {
 
 /** Names of variables that hold something private. */
 const SECRET = /pass|secret|token|key|auth|credential/i
-/** Values the user typed for a project, until Kettu quits. @type {Map<string, Record<string, string>>} */
+/** Values the user typed for a project, until Yuyu Code quits. @type {Map<string, Record<string, string>>} */
 const typed = new Map()
-/** The answers of this run of Kettu, the latest last. @type {Map<string, Answer>} */
+/** The answers of this run of Yuyu Code, the latest last. @type {Map<string, Answer>} */
 const answers = new Map()
 const MOST_ANSWERS = 30
 
@@ -487,7 +487,7 @@ function clean(from, to) {
   return names.join('/')
 }
 
-/** Kettu sets these itself. */
+/** Yuyu Code sets these itself. */
 const NOT_OURS = ['host', 'content-length', 'connection', 'transfer-encoding', 'accept-encoding']
 
 /**
@@ -745,7 +745,7 @@ async function filePage({ subject, context, locale }) {
   return { blocks: [...environmentButtons(environments, current, say), listOf(place, path, { ...parsed, requests: parsed.requests.slice(0, 900) }, say, 'file', file.name)] }
 }
 /**
- * How to name a file the user opened: as Kettu says, or before it did, in what is in front.
+ * How to name a file the user opened: as Yuyu Code says, or before it did, in what is in front.
  * @param {{ path: string, at?: ({ project: string } | { session: string }) & { path: string } }} file @param {Place | null} front
  * @returns {{ place: Place, path: string } | null}
  */
@@ -904,10 +904,17 @@ function forAgent(answer, max) {
   ].join('\n')
 }
 
+/** @param {string} file */
+function requestPath(file) {
+  const path = clean('', file)
+  if (!/\.(?:http|rest)$/i.test(path)) throw new Error('Choose a .http or .rest request file.')
+  return path
+}
+
 exports.list_requests = async (/** @type {{ file?: string }} */ { file } = {}, /** @type {{ session?: string | null }} */ { session } = {}) => {
   const place = session ? { session } : null
   if (!place) throw new Error('There is no session whose project could be read.')
-  const paths = file ? [clean('', file)] : (await filesIn(place)).slice(0, 200)
+  const paths = file ? [requestPath(file)] : (await filesIn(place)).slice(0, 200)
   if (paths.length === 0) return 'There are no .http or .rest files in this project.'
   const files = await Promise.all(paths.map(async (path) => ({ path, text: await readIf(place, path), environments: namesOf(await environmentsFor(place, path)) })))
   if (file && files[0].text === null) throw new Error(`${file} could not be read.`)
@@ -926,7 +933,7 @@ const pairs = (text) => Object.fromEntries([...text.matchAll(/^\s*([^=\s][^=\n]*
 exports.send_request = async (/** @type {{ request: string, file?: string, environment?: string, variables?: string }} */ { request, file, environment, variables }, /** @type {{ session?: string | null }} */ { session } = {}) => {
   if (!session) throw new Error('There is no session whose project could be read.')
   const place = { session }
-  const paths = file ? [clean('', file)] : await filesIn(place)
+  const paths = file ? [requestPath(file)] : await filesIn(place)
   const wantedName = String(request ?? '').trim()
   const found = []
   for (const path of paths) {
@@ -961,6 +968,6 @@ kettu.on('mention.search', ({ query, locale }) => {
 })
 kettu.on('mention.content', ({ item }) => {
   const answer = [...answers.values()].find(({ key }) => hash(key) === item)
-  if (!answer) throw new Error('This answer is gone: answers are kept until Kettu quits. Send the request again.')
+  if (!answer) throw new Error('This answer is gone: answers are kept until Yuyu Code quits. Send the request again.')
   return { title: clip(`${answer.title}: ${answer.failed ? 'no answer' : answer.status}`, 200), text: clip(forAgent(answer, 13_000), 15_900) }
 })
