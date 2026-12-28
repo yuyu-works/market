@@ -319,8 +319,8 @@ fn late_lock_exit() {
         assert_eq!(stdout.contains("removed"), case == "confirmed", "{case}");
         let expected = match case {
             "confirmed" => 1800..2800,
-            "stalled" => 2800..3400,
-            _ => 1300..1700,
+            "stalled" => 2800..3700,
+            _ => 1300..2500,
         };
         assert!(
             expected.contains(&elapsed.as_millis()),

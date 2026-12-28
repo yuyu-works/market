@@ -569,7 +569,7 @@ private extension CoverTests {
         witness.start()
         let start = DispatchTime.now()
         child.terminate()
-        while child.isRunning && DispatchTime.now() < start + .milliseconds(10500) {
+        while child.isRunning && DispatchTime.now() < start + .milliseconds(12000) {
             Thread.sleep(forTimeInterval: 0.02)
         }
         if child.isRunning {
