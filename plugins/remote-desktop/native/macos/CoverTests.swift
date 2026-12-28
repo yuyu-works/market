@@ -1,10 +1,12 @@
 // Window-free checks run everywhere. Only an explicitly opted-in hosted runner may touch the desktop.
 import AppKit
 import ApplicationServices
+import ScreenCaptureKit
 
 @main
 struct CoverTests {
     static func main() {
+        checkStreamSnapshot()
         checkLocalInput()
         checkPassThrough()
         let env = ProcessInfo.processInfo.environment
@@ -25,6 +27,18 @@ struct CoverTests {
             kettu_rd_macos_stop_main_loop()
         }
         kettu_rd_macos_run_main_loop()
+    }
+
+    static func checkStreamSnapshot() {
+        let streams = CoverStreams()
+        autoreleasepool {
+            let stream = SCStream(filter: SCContentFilter(), configuration: SCStreamConfiguration(),
+                                  delegate: nil)
+            streams.add(stream, display: 42)
+            let active = streams.snapshot()
+            precondition(active.count == 1 && active[0].0 === stream && active[0].1 == 42)
+        }
+        precondition(streams.snapshot().isEmpty)
     }
 
     static func checkPassThrough() {

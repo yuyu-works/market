@@ -1,12 +1,37 @@
 import Foundation
 import ScreenCaptureKit
 
+/// Accessed only under the filter lock. Streams own their registration lifetime.
+final class CoverStreams {
+    private let entries = NSMapTable<SCStream, NSNumber>.weakToStrongObjects()
+
+    func add(_ stream: SCStream, display: CGDirectDisplayID) {
+        entries.setObject(NSNumber(value: display), forKey: stream)
+    }
+
+    func remove(_ stream: SCStream) {
+        entries.removeObject(forKey: stream)
+    }
+
+    func snapshot() -> [(SCStream, CGDirectDisplayID)] {
+        // SCStream cannot be copied as a dictionary key. Retain it for the entire update.
+        var active: [(SCStream, CGDirectDisplayID)] = []
+        let keys = entries.keyEnumerator()
+        while let stream = keys.nextObject() as? SCStream {
+            if let id = entries.object(forKey: stream) {
+                active.append((stream, id.uint32Value))
+            }
+        }
+        return active
+    }
+}
+
 /// Registration and the snapshot for a filter change share a lock. A racing stream either
 /// participates in that change or starts with the new exclusions, even on a capture retry.
 final class CoverFilters {
     static let shared = CoverFilters()
     private let lock = NSLock()
-    private let streams = NSMapTable<SCStream, NSNumber>.weakToStrongObjects()
+    private let streams = CoverStreams()
     private var excluded = Set<CGWindowID>()
     private let updates = DispatchGroup()
 
@@ -18,13 +43,13 @@ final class CoverFilters {
         guard windows.count == excluded.count else { return nil }
         let filter = SCContentFilter(display: display, excludingWindows: windows)
         let stream = SCStream(filter: filter, configuration: config, delegate: delegate)
-        streams.setObject(NSNumber(value: display.displayID), forKey: stream)
+        streams.add(stream, display: display.displayID)
         return stream
     }
 
     func remove(_ stream: SCStream) {
         lock.lock()
-        streams.removeObject(forKey: stream)
+        streams.remove(stream)
         lock.unlock()
     }
 
@@ -43,12 +68,8 @@ final class CoverFilters {
         // A late completion of a timed-out update must never undo a newer filter.
         guard updates.wait(timeout: .now()) == .success else { lock.unlock(); return false }
         excluded = ids
-        let active = streams.dictionaryRepresentation() as? [SCStream: NSNumber]
+        let active = streams.snapshot()
         lock.unlock()
-        guard let active else {
-            discard(added)
-            return false
-        }
         if active.isEmpty { return true }
 
         guard let content = shareableContent(including: ids) else {
@@ -58,7 +79,7 @@ final class CoverFilters {
         let windows = content.windows.filter { ids.contains($0.windowID) }
         let result = UpdateResult()
         for (stream, id) in active {
-            guard let display = content.displays.first(where: { $0.displayID == id.uint32Value }) else {
+            guard let display = content.displays.first(where: { $0.displayID == id }) else {
                 result.fail()
                 continue
             }
