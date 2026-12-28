@@ -7,6 +7,7 @@ import ScreenCaptureKit
 struct CoverTests {
     static func main() {
         checkStreamSnapshot()
+        checkLockDeadline()
         checkLocalInput()
         checkPassThrough()
         let env = ProcessInfo.processInfo.environment
@@ -39,6 +40,22 @@ struct CoverTests {
             precondition(active.count == 1 && active[0].0 === stream && active[0].1 == 42)
         }
         precondition(streams.snapshot().isEmpty)
+    }
+
+    static func checkLockDeadline() {
+        for available in [false, true] {
+            var time = 0.0, locks = 0, sleeps = 0
+            CoverLock.retry(isLocked: { false }, request: {
+                locks += 1
+                return available
+            }, sleepDisplay: { sleeps += 1 }, now: { time }, wait: { time += $0 })
+            precondition(time >= 9 && time < 9.1 && locks >= 2 && sleeps >= 2)
+        }
+        var time = 0.0
+        CoverLock.retry(isLocked: { time >= 0.3 }, request: { true },
+                        sleepDisplay: { fatalError("already locked") },
+                        now: { time }, wait: { time += $0 })
+        precondition(time < 0.5)
     }
 
     static func checkPassThrough() {
