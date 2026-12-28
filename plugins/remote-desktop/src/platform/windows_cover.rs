@@ -8,8 +8,8 @@ pub(super) mod input;
 use super::{cover_supported, ensure_mta_com, enumerate_dxgi_displays, foreground_access};
 use crate::platform::{
     windows_cover_rules::{
-        overlaps, panel_assignment, partition_panels, reminder, reorder, same_layout, Activity,
-        Layer, Limiter, Obstruction, PanelPhase,
+        covered_ids, overlaps, panel_plan, partition_panels, reminder, reorder, same_layout,
+        Activity, Layer, Limiter, Obstruction, PanelPhase,
     },
     CoverResult,
 };
@@ -21,7 +21,6 @@ use rd_protocol::{
     PluginStdioMessage,
 };
 use std::cell::Cell;
-use std::collections::BTreeMap;
 use std::mem::size_of;
 use std::sync::{atomic::Ordering, mpsc, OnceLock};
 use std::thread;
@@ -464,10 +463,42 @@ fn bounds(rect: RECT) -> [i32; 4] {
     [rect.left, rect.top, rect.right, rect.bottom]
 }
 
+fn rectangle([left, top, right, bottom]: [i32; 4]) -> RECT {
+    RECT {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
+pub(super) fn monitor_bounds() -> Vec<[i32; 4]> {
+    unsafe extern "system" fn collect(_: HMONITOR, _: HDC, rect: *mut RECT, data: LPARAM) -> BOOL {
+        (*(data.0 as *mut Vec<[i32; 4]>)).push(bounds(*rect));
+        TRUE
+    }
+    let mut monitors = Vec::<[i32; 4]>::new();
+    if !unsafe {
+        EnumDisplayMonitors(
+            None,
+            None,
+            Some(collect),
+            LPARAM(&mut monitors as *mut Vec<[i32; 4]> as isize),
+        )
+    }
+    .as_bool()
+    {
+        return Vec::new();
+    }
+    monitors.sort_unstable();
+    monitors.dedup();
+    monitors
+}
+
 struct Desktop {
     // Keep unmatched opaque windows until all destinations are covered.
     retiring: Vec<Panel>,
-    panels: BTreeMap<u32, Panel>,
+    panels: Vec<Panel>,
     settings: Option<CoverRequest>,
     input: Input,
     parent: Option<u32>,
@@ -486,53 +517,76 @@ impl Desktop {
 
     fn order(&mut self, request: &CoverRequest, sample: bool) {
         let list = windows_in_order();
-        for p in self.panels.values_mut() {
+        for p in self.panels.iter_mut() {
             p.order(self.parent, &list, request, sample);
         }
     }
 
     fn ok(&self) -> bool {
-        self.layout_ok && !self.panels.values().any(|p| p.obstruction.persistent())
+        self.layout_ok && !self.panels.iter().any(|p| p.obstruction.persistent())
     }
 
-    // WM_DISPLAYCHANGE can arrive before DXGI sees the new output.
-    // Independently compare physical monitor bounds with the actual HWNDs.
     fn layout_current(&self) -> bool {
-        unsafe extern "system" fn collect(
-            _: HMONITOR,
-            _: HDC,
-            rect: *mut RECT,
-            data: LPARAM,
-        ) -> BOOL {
-            (*(data.0 as *mut Vec<[i32; 4]>)).push(bounds(*rect));
-            TRUE
-        }
-        let mut monitors = Vec::<[i32; 4]>::new();
-        if !unsafe {
-            EnumDisplayMonitors(
-                None,
-                None,
-                Some(collect),
-                LPARAM(&mut monitors as *mut Vec<[i32; 4]> as isize),
+        let monitors = monitor_bounds();
+        !monitors.is_empty()
+            && self.panels.iter().all(|p| p.covers(p.rect))
+            && same_layout(
+                monitors,
+                self.panels.iter().map(|p| bounds(p.rect)).collect(),
             )
-        }
-        .as_bool()
-        {
-            return false;
-        }
-        let mut positions = Vec::new();
-        for panel in self.panels.values() {
-            if !panel.covers(panel.rect) {
-                return false;
+    }
+
+    // WM_DISPLAYCHANGE may precede DXGI. Never size a window from a
+    // capture output or shrink it before the other monitors are protected.
+    fn position(&mut self, monitors: &[[i32; 4]], first: bool) {
+        let (usable, retiring) = partition_panels(
+            self.panels.drain(..).chain(self.retiring.drain(..)),
+            PanelPhase::Assign,
+            |p| (p.excluded(), p.opaque),
+        );
+        self.retiring = retiring;
+        let positions: Vec<_> = usable.iter().map(|p| bounds(p.rect)).collect();
+        let mut old: Vec<_> = usable.into_iter().map(Some).collect();
+        let mut placed = Vec::new();
+        for ((index, area), &target) in panel_plan(&positions, monitors).into_iter().zip(monitors) {
+            let rect = rectangle(area);
+            let Some(mut panel) = index
+                .and_then(|i| old[i].take())
+                .or_else(|| Panel::create(rect))
+            else {
+                continue;
+            };
+            if !first
+                && !(panel.opaque && panel.rect == rect && panel.covers(rect))
+                && panel.cover_black(rect).is_none()
+            {
+                self.retiring.push(panel);
+                continue;
             }
-            positions.push(bounds(panel.rect));
+            placed.push((panel, rectangle(target)));
         }
-        same_layout(monitors, positions)
+        self.retiring.extend(old.into_iter().flatten());
+        let complete = placed.len() == monitors.len();
+        if complete && placed.iter().any(|(p, target)| p.rect != *target) {
+            // Commit adjacent replacements before shrinking a spanning window.
+            unsafe {
+                let _ = DwmFlush();
+            }
+        }
+        for (mut panel, target) in placed {
+            if panel.rect != target && (!complete || panel.cover_black(target).is_none()) {
+                self.retiring.push(panel);
+            } else {
+                self.panels.push(panel);
+            }
+        }
     }
 
     fn show(&mut self, request: CoverRequest) -> CoverResult {
-        let displays = enumerate_dxgi_displays();
         let first = self.settings.is_none();
+        let monitors = monitor_bounds();
+        self.position(&monitors, first);
+        let displays = enumerate_dxgi_displays();
         let changed = self.settings.as_ref().map(|s| &s.image) != Some(&request.image);
         if self
             .settings
@@ -544,56 +598,9 @@ impl Desktop {
             let angle = self.start.elapsed().as_micros() as f64;
             self.offset = (12. * angle.cos(), 12. * angle.sin());
         }
-        let (usable, retiring) = partition_panels(
-            std::mem::take(&mut self.panels)
-                .into_values()
-                .chain(self.retiring.drain(..)),
-            PanelPhase::Assign,
-            |p| (p.excluded(), p.opaque),
-        );
-        self.retiring = retiring;
-        let mut old: Vec<_> = usable.into_iter().map(Some).collect();
-        let positions: Vec<_> = old.iter().flatten().map(|p| bounds(p.rect)).collect();
-        let targets: Vec<_> = displays.iter().map(|d| bounds(d.rect)).collect();
-        let assignment = panel_assignment(&positions, &targets);
-        // New locations first. Shrinking an existing window must not
-        // expose a newly attached monitor while its image is decoding.
-        for (d, index) in displays.iter().zip(assignment) {
-            let panel = if let Some(i) = index {
-                old[i].take().unwrap()
-            } else {
-                let Some(mut p) = Panel::create(d.rect) else {
-                    continue;
-                };
-                if !first {
-                    p.order(self.parent, &windows_in_order(), &request, false);
-                    if p.cover_black(d.rect).is_none() {
-                        continue;
-                    }
-                }
-                p
-            };
-            self.panels.insert(d.info.id, panel);
-        }
-        self.retiring.extend(old.into_iter().flatten());
-        if !first {
-            for d in &displays {
-                let Some(p) = self.panels.get_mut(&d.info.id) else {
-                    continue;
-                };
-                if !p.opaque || p.rect != d.rect || !p.covers(d.rect) {
-                    if p.cover_black(d.rect).is_none() {
-                        self.retiring.push(self.panels.remove(&d.info.id).unwrap());
-                    }
-                }
-            }
-            unsafe {
-                let _ = DwmFlush();
-            }
-        }
         let mut failed = false;
         let mut prepared = 0;
-        for panel in self.panels.values_mut() {
+        for panel in self.panels.iter_mut() {
             if let Some(bad) = panel.prepare(&request, self.offset, changed) {
                 failed |= bad;
                 prepared += 1;
@@ -605,34 +612,40 @@ impl Desktop {
         }
         self.input.configure(&request);
         let blocked = self.blocked();
-        for panel in self.panels.values() {
+        for panel in self.panels.iter() {
             panel.passthrough(blocked);
         }
         self.order(&request, false);
         fade(changed, |alpha| {
-            for panel in self.panels.values_mut() {
+            for panel in self.panels.iter_mut() {
                 if panel.frame(alpha).is_none() && alpha == 255 {
                     panel.opaque = false;
                 }
             }
         });
         self.order(&request, false);
-        let (covered, displaced) = partition_panels(
-            std::mem::take(&mut self.panels),
-            PanelPhase::Report,
-            |(_, p)| (p.excluded(), p.opaque && p.in_position(p.rect)),
-        );
+        let (covered, displaced) =
+            partition_panels(std::mem::take(&mut self.panels), PanelPhase::Report, |p| {
+                (p.excluded(), p.opaque && p.in_position(p.rect))
+            });
         self.panels.extend(covered);
-        self.retiring.extend(displaced.into_iter().map(|(_, p)| p));
+        self.retiring.extend(displaced);
         if first && self.panels.is_empty() {
             self.retiring.clear();
             self.input = Input::default();
             return CoverResult::default();
         }
-        let ok = !displays.is_empty()
-            && self.panels.len() == displays.len()
-            && prepared == displays.len()
-            && self.layout_current();
+        let current = monitor_bounds();
+        let positions: Vec<_> = self.panels.iter().map(|p| bounds(p.rect)).collect();
+        let ids = covered_ids(
+            &current,
+            &positions,
+            displays.iter().map(|d| (d.info.id, bounds(d.rect))),
+        );
+        let ok = !current.is_empty()
+            && prepared == current.len()
+            && same_layout(current.clone(), positions)
+            && same_layout(current, displays.iter().map(|d| bounds(d.rect)).collect());
         if ok {
             self.retiring.clear();
         }
@@ -640,7 +653,7 @@ impl Desktop {
         self.settings = Some(request);
         self.state = CoverState {
             ok: self.ok(),
-            displays: self.panels.keys().copied().collect(),
+            displays: ids,
             input_blocked: blocked,
         };
         CoverResult {
@@ -651,7 +664,7 @@ impl Desktop {
 
     fn remove(&mut self) -> CoverResult {
         fade(!self.panels.is_empty(), |alpha| {
-            for p in self.panels.values().chain(&self.retiring) {
+            for p in self.panels.iter().chain(&self.retiring) {
                 let _ = p.alpha(255 - alpha);
             }
         });
@@ -752,7 +765,7 @@ fn run(rx: mpsc::Receiver<Command>, events: Events, elevated: bool) {
                 desktop.state.ok = desktop.ok();
                 let blocked = desktop.blocked();
                 if blocked != previous.input_blocked {
-                    for panel in desktop.panels.values() {
+                    for panel in desktop.panels.iter() {
                         panel.passthrough(blocked);
                     }
                     desktop.state.input_blocked = blocked;

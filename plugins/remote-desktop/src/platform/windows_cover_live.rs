@@ -707,7 +707,8 @@ unsafe fn check_resolution(pid: u32) {
                 && rect.top == 0
         })
         .unwrap();
-    let change = |target: DEVMODEW| {
+    let mut longest = Duration::ZERO;
+    let mut change = |target: DEVMODEW| {
         let w = target.dmPelsWidth;
         let h = target.dmPelsHeight;
         let worker = thread::spawn(move || {
@@ -716,6 +717,7 @@ unsafe fn check_resolution(pid: u32) {
         });
         let start = Instant::now();
         let mut stable = None;
+        let mut uncovered = None;
         loop {
             let mut opacity = 0;
             GetLayeredWindowAttributes(panel, None, Some(&mut opacity), None)
@@ -726,7 +728,36 @@ unsafe fn check_resolution(pid: u32) {
             );
             let mut rect = RECT::default();
             GetWindowRect(panel, &mut rect).unwrap();
+            let monitors = cover::monitor_bounds();
+            assert!(!monitors.is_empty(), "could not sample monitor bounds");
+            let full = monitors.iter().all(|&[l, t, r, b]| {
+                cover::windows_in_order().into_iter().any(|hwnd| {
+                    let mut owner = 0;
+                    GetWindowThreadProcessId(hwnd, Some(&mut owner));
+                    let mut area = RECT::default();
+                    let mut alpha = 0;
+                    owner == pid
+                        && IsWindowVisible(hwnd).as_bool()
+                        && GetLayeredWindowAttributes(hwnd, None, Some(&mut alpha), None).is_ok()
+                        && alpha == 255
+                        && GetWindowRect(hwnd, &mut area).is_ok()
+                        && area.left <= l
+                        && area.top <= t
+                        && area.right >= r
+                        && area.bottom >= b
+                })
+            });
+            if !full {
+                uncovered.get_or_insert_with(Instant::now);
+            }
+            if let Some(since) = uncovered {
+                longest = longest.max(since.elapsed());
+            }
+            if full {
+                uncovered = None;
+            }
             if worker.is_finished()
+                && full
                 && rect
                     == (RECT {
                         left: 0,
@@ -755,7 +786,7 @@ unsafe fn check_resolution(pid: u32) {
             return false;
         }
         assert!(
-            stable.is_some(),
+            stable.is_some_and(|s| s.elapsed() >= Duration::from_millis(500)),
             "panel did not follow the new display bounds"
         );
         true
@@ -773,7 +804,11 @@ unsafe fn check_resolution(pid: u32) {
     }
     restore.0 = None;
     if changed {
-        println!("Verified temporary resolution change and restoration, same panel at full opacity throughout");
+        println!("Verified temporary resolution change and restoration, longest uncovered interval {:.2} ms", longest.as_secs_f64()*1000.);
+        assert!(
+            longest <= Duration::from_millis(150),
+            "uncovered for {longest:?}"
+        );
     } else {
         println!("::warning::SKIP resolution change: runner refused the alternate mode");
     }

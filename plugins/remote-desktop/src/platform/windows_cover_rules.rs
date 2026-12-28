@@ -455,6 +455,36 @@ mod layout_tests {
     const MAIN: [i32; 4] = [0, 0, 1920, 1080];
     const SMALL: [i32; 4] = [0, 0, 1280, 720];
     #[test]
+    fn stale_output_cannot_shrink_or_name_a_new_monitor() {
+        let targets = [LEFT, MAIN];
+        let plan = panel_plan(&[SMALL], &targets);
+        assert_eq!(plan, [(None, LEFT), (Some(0), MAIN)]);
+        assert!(covered_ids(&targets, &targets, [(1, SMALL)]).is_empty());
+        assert_eq!(
+            covered_ids(&targets, &targets, [(1, SMALL), (2, LEFT)]),
+            [2]
+        );
+        assert_eq!(covered_ids(&targets, &[LEFT], [(1, MAIN), (2, LEFT)]), [2]);
+        assert_eq!(
+            covered_ids(&targets, &targets, [(3, MAIN), (2, LEFT)]),
+            [2, 3]
+        );
+    }
+
+    #[test]
+    fn expand_before_shrinking_either_dimension() {
+        let wide = [0, 0, 2560, 720];
+        assert_eq!(
+            panel_plan(&[MAIN], &[wide]),
+            [(Some(0), [0, 0, 2560, 1080])]
+        );
+        assert_eq!(
+            panel_plan(&[MAIN], &[SMALL, LEFT]),
+            [(Some(0), MAIN), (None, LEFT)]
+        );
+    }
+
+    #[test]
     fn unplug_first_output_preserves_remaining_window() {
         assert_eq!(panel_assignment(&[LEFT, MAIN], &[MAIN]), [Some(1)]);
     }
@@ -476,6 +506,36 @@ mod layout_tests {
             [Some(0), Some(1)]
         );
     }
+}
+
+/// Size the first pass to contain both the old and the current bounds.
+/// A second pass can shrink once every new destination is opaque.
+pub fn panel_plan(old: &[[i32; 4]], monitors: &[[i32; 4]]) -> Vec<(Option<usize>, [i32; 4])> {
+    panel_assignment(old, monitors)
+        .into_iter()
+        .zip(monitors)
+        .map(|(slot, &target)| {
+            let mut area = target;
+            if let Some(i) = slot {
+                area[2] = area[2].max(old[i][2]);
+                area[3] = area[3].max(old[i][3]);
+            }
+            (slot, area)
+        })
+        .collect()
+}
+
+pub fn covered_ids(
+    monitors: &[[i32; 4]],
+    panels: &[[i32; 4]],
+    outputs: impl IntoIterator<Item = (u32, [i32; 4])>,
+) -> Vec<u32> {
+    let mut ids: Vec<_> = outputs
+        .into_iter()
+        .filter_map(|(id, area)| (monitors.contains(&area) && panels.contains(&area)).then_some(id))
+        .collect();
+    ids.sort_unstable();
+    ids
 }
 
 /// Match positions before considering size changes. DXGI output indices
