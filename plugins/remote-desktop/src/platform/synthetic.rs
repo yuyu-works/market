@@ -54,6 +54,8 @@ pub struct SyntheticTestBackend {
     #[cfg(test)]
     pub(crate) cover_calls: Arc<Mutex<Vec<&'static str>>>,
     #[cfg(test)]
+    pub(crate) partial_cover: Option<usize>,
+    #[cfg(test)]
     pub(crate) before_call: Option<fn(&str)>,
     #[cfg(test)]
     pub(crate) lock_delay: Mutex<Duration>,
@@ -66,6 +68,8 @@ impl SyntheticTestBackend {
         Self {
             #[cfg(test)]
             cover_calls: Arc::default(),
+            #[cfg(test)]
+            partial_cover: None,
             #[cfg(test)]
             before_call: None,
             #[cfg(test)]
@@ -84,9 +88,13 @@ impl PlatformBackend for SyntheticTestBackend {
         }
         #[cfg(test)]
         self.cover_calls.lock().unwrap().push("cover");
+        #[cfg(test)]
+        let ok = self.partial_cover != Some(self.cover_calls.lock().unwrap().len());
+        #[cfg(not(test))]
+        let ok = true;
         super::CoverResult {
             state: rd_protocol::stdio::CoverState {
-                ok: true,
+                ok,
                 displays: self.list_displays().iter().map(|d| d.id).collect(),
                 input_blocked: true,
             },

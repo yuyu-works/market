@@ -268,7 +268,8 @@ async fn run_host(
                         } else {
                             backend.uncover_screen()
                         };
-                        if result.state.ok || !result.state.displays.is_empty() {
+                        // A failed replacement leaves the previous cover in force.
+                        if result.state.ok || (lock_on_exit.is_none() && !result.state.displays.is_empty()) {
                             lock_on_exit = request.on.then_some(request.lock_if_host_gone.unwrap_or(false));
                         }
                         if writer.send(&PluginStdioMessage::RdCoverResult {

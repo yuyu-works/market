@@ -4,7 +4,17 @@ use platform::synthetic::SyntheticTestBackend;
 use std::sync::Arc;
 
 async fn run(messages: &[&str], lock_delay: Duration) -> Vec<&'static str> {
-    let backend = Arc::new(SyntheticTestBackend::new());
+    run_with_partial(messages, lock_delay, None).await
+}
+
+async fn run_with_partial(
+    messages: &[&str],
+    lock_delay: Duration,
+    partial: Option<usize>,
+) -> Vec<&'static str> {
+    let mut backend = SyntheticTestBackend::new();
+    backend.partial_cover = partial;
+    let backend = Arc::new(backend);
     *backend.lock_delay.lock().unwrap() = lock_delay;
     let (tx, rx) = tokio::sync::mpsc::channel(8);
     for message in messages {
@@ -138,4 +148,24 @@ fn stalled_platform_exit() {
         }
     }
     assert!(failures.is_empty(), "missed emergency exits: {failures:?}");
+}
+
+#[tokio::test]
+async fn failed_replacement_preserves_lock_policy() {
+    assert_eq!(
+        run_with_partial(&[PROTECTED, PREVIEW], Duration::ZERO, Some(2)).await,
+        ["cover", "cover", "lock", "locked", "uncover"]
+    );
+    assert_eq!(
+        run_with_partial(&[PREVIEW, PROTECTED], Duration::ZERO, Some(2)).await,
+        ["cover", "cover", "uncover"]
+    );
+}
+
+#[tokio::test]
+async fn first_partial_cover_uses_its_own_policy() {
+    assert_eq!(
+        run_with_partial(&[PROTECTED], Duration::ZERO, Some(1)).await,
+        ["cover", "lock", "locked", "uncover"]
+    );
 }
