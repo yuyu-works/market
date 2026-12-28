@@ -24,9 +24,7 @@ mod win_clicks;
 
 use platform::create_backend;
 use rd_ipc::{stdio::read_stdio_with_exit, BusEvent, StdioWriter, StreamBusClient};
-use rd_protocol::{
-    HostStdioMessage, PluginStdioMessage, PLUGIN_ID, PLUGIN_VERSION,
-};
+use rd_protocol::{HostStdioMessage, PluginStdioMessage, PLUGIN_ID, PLUGIN_VERSION};
 use session::SessionManager;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -106,21 +104,36 @@ async fn async_main() {
 #[derive(Default)]
 struct CoverExit {
     started: Option<Instant>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(test, target_os = "macos", target_os = "windows"))]
     timeout: Option<Duration>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(test, target_os = "macos", target_os = "windows"))]
     armed: bool,
+    #[cfg(any(target_os = "macos", all(test, not(target_os = "windows"))))]
+    confirmed: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl CoverExit {
     fn begin(&mut self) -> Instant {
         let start = *self.started.get_or_insert_with(Instant::now);
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(any(test, target_os = "macos", target_os = "windows"))]
         if let Some(timeout) = self.timeout.take_if(|_| self.armed) {
+            #[cfg(any(target_os = "macos", all(test, not(target_os = "windows"))))]
+            let confirmed = self.confirmed.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(timeout.saturating_sub(start.elapsed()));
+                // A single watchdog owns both deadlines. Leave half a second before
+                // the host kills the helper at 12 seconds, even after a late lock.
+                #[cfg(any(target_os = "macos", all(test, not(target_os = "windows"))))]
+                if confirmed.load(std::sync::atomic::Ordering::Acquire) {
+                    let extended = timeout + Duration::from_millis(1500);
+                    std::thread::sleep(extended.saturating_sub(start.elapsed()));
+                }
+                #[cfg(all(test, not(any(target_os = "macos", target_os = "windows"))))]
+                std::process::exit(0);
                 #[cfg(target_os = "macos")]
-                unsafe { macos_emergency_exit(0) }
+                unsafe {
+                    macos_emergency_exit(0)
+                }
                 #[cfg(target_os = "windows")]
                 unsafe {
                     use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
@@ -131,7 +144,7 @@ impl CoverExit {
         start
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(test, target_os = "macos", target_os = "windows"))]
     fn arm(&mut self) {
         self.armed = true;
         if self.started.is_some() {
@@ -142,7 +155,7 @@ impl CoverExit {
 
 async fn run_stdio(backend: Arc<dyn platform::PlatformBackend>, timeout: Duration) {
     let exit = Arc::new(Mutex::new(CoverExit {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(any(test, target_os = "macos", target_os = "windows"))]
         timeout: Some(timeout),
         ..Default::default()
     }));
@@ -193,7 +206,7 @@ async fn run_host(
     let mut closing = false;
     let (_cover_tx, mut cover_events) =
         tokio::sync::mpsc::unbounded_channel::<PluginStdioMessage>();
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(test, target_os = "macos", target_os = "windows"))]
     let mut listening = false;
     let (_term_tx, mut term_rx) = tokio::sync::mpsc::channel(1);
 
@@ -303,7 +316,7 @@ async fn run_host(
                             removal = Some(Removal { id, task });
                             continue;
                         }
-                        #[cfg(any(target_os = "macos", target_os = "windows"))]
+                        #[cfg(any(test, target_os = "macos", target_os = "windows"))]
                         if !listening {
                             backend.subscribe_cover_events(_cover_tx.clone());
                             #[cfg(target_os = "macos")]
@@ -465,10 +478,20 @@ async fn run_host(
     if let Some(lock) = lock_on_exit {
         let start = exit.lock().unwrap().begin();
         if lock {
-            let lock_budget = lock_budget.saturating_sub(start.elapsed());
+            let remaining = lock_budget.saturating_sub(start.elapsed());
             let platform = backend.clone();
             let task = tokio::task::spawn_blocking(move || platform.lock_screen());
-            let _ = tokio::time::timeout(lock_budget, task).await;
+            let _result = tokio::time::timeout(remaining, task).await;
+            #[cfg(any(target_os = "macos", all(test, not(target_os = "windows"))))]
+            if matches!(_result, Ok(Ok(())))
+                && start.elapsed() < lock_budget
+                && backend.lock_confirmed()
+            {
+                exit.lock()
+                    .unwrap()
+                    .confirmed
+                    .store(true, std::sync::atomic::Ordering::Release);
+            }
         }
         backend.uncover_screen();
     }

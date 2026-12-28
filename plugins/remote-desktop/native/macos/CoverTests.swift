@@ -99,7 +99,7 @@ struct CoverTests {
                 now: { time }, wait: { time += $0 })
             if unlock == 0 { precondition(time == 0) }
             precondition(locked == (finish < unlock))
-            precondition(time >= finish - 0.001 && time < finish + 0.04)
+            precondition(time >= finish - 0.001 && time < finish + 0.04 && time <= 5.6)
             if let release {
                 precondition(releases.count == 1 && abs(releases[0] - release) < 0.031)
             } else {
@@ -110,7 +110,8 @@ struct CoverTests {
         check(full: { $0 >= 1.5 }, release: 1.5, finish: 2.1)
         check(full: { _ in false }, release: nil, finish: 5)
         check(full: { (0.3..<0.6).contains($0) || $0 >= 1.5 }, release: 0.3, finish: 2.1)
-        check(full: { $0 >= 4.8 }, release: 4.8, finish: 5)
+        check(full: { $0 >= 4.8 }, release: 4.8, finish: 5.4)
+        check(full: { (4.9..<5.3).contains($0) }, release: 4.9, finish: 5.3)
         check(full: { _ in true }, unlock: 0.3, release: 0, finish: 0.3)
         check(full: { _ in false }, unlock: 0.3, release: nil, finish: 0.3)
         check(full: { _ in fatalError("unlocked") }, unlock: 0, release: nil, finish: 0)
@@ -138,7 +139,7 @@ struct CoverTests {
                 releaseInput: { releases += 1 }, now: { time }, wait: { time += $0 })
             print("Lock screen \(name): removed at \(time) s")
             precondition(locked && panels == changed && releases == 1)
-            precondition(time >= finish - 0.001 && time < finish + 0.04)
+            precondition(time >= finish - 0.001 && time < finish + 0.04 && time <= 5.6)
         }
         check("resize", from: [1: small, 2: left], to: [1: large, 2: left],
               windows: { $0 < 0.3 ? [] : [$0 < 2 ? small : large, left] }, finish: 2.6)
@@ -149,7 +150,9 @@ struct CoverTests {
         check("reset", from: [1: large], to: [1: small], change: 0.45,
               windows: { _ in [large] }, finish: 1.05)
         check("late change", from: [1: small], to: [2: small], change: 4.8,
-              windows: { $0 < 4.5 ? [] : [small] }, finish: 5)
+              windows: { $0 < 4.5 ? [] : [small] }, finish: 5.4)
+        check("change during hold", from: [1: small], to: [2: small], change: 5.2,
+              windows: { $0 < 4.9 ? [] : [small] }, finish: 5.6)
     }
 
     static func checkStalledRemoval() {
