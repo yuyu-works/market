@@ -8,8 +8,8 @@ pub(super) mod input;
 use super::{cover_supported, ensure_mta_com, enumerate_dxgi_displays, foreground_access};
 use crate::platform::{
     windows_cover_rules::{
-        panel_assignment, partition_panels, reorder, same_layout, Activity, Layer, Limiter,
-        PanelPhase,
+        overlaps, panel_assignment, partition_panels, reminder, reorder, same_layout, Activity,
+        Layer, Limiter, Obstruction, PanelPhase,
     },
     CoverResult,
 };
@@ -30,7 +30,10 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{
     CloseHandle, BOOL, COLORREF, HWND, LPARAM, LRESULT, RECT, TRUE, WPARAM,
 };
-use windows::Win32::Graphics::{Dwm::DwmFlush, Gdi::*};
+use windows::Win32::Graphics::{
+    Dwm::{DwmFlush, DwmGetWindowAttribute, DWMWA_CLOAKED},
+    Gdi::*,
+};
 use windows::Win32::System::{Diagnostics::ToolHelp::*, LibraryLoader::GetModuleHandleW};
 use windows::Win32::UI::{
     HiDpi::{SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2},
@@ -167,6 +170,7 @@ struct Panel {
     next: Option<Canvas>,
     mix: Option<Canvas>,
     opaque: bool,
+    obstruction: Obstruction,
 }
 impl Drop for Panel {
     fn drop(&mut self) {
@@ -207,6 +211,7 @@ impl Panel {
                 next: None,
                 mix: None,
                 opaque: false,
+                obstruction: Default::default(),
             };
             panel.alpha(0)?;
             SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).ok()?;
@@ -238,50 +243,76 @@ impl Panel {
         }
     }
 
-    fn order(&self, parent: Option<u32>, windows: &[HWND]) {
+    fn order(
+        &mut self,
+        parent: Option<u32>,
+        windows: &[HWND],
+        request: &CoverRequest,
+        sample: bool,
+    ) {
         let mut layers = Vec::new();
         let mut handles = Vec::new();
-        let r = self.rect;
         unsafe {
             for &hwnd in windows {
-                let mut other = RECT::default();
                 if hwnd == self.hwnd {
                     layers.push(Layer::Panel);
                 } else {
-                    if !IsWindowVisible(hwnd).as_bool()
+                    let mut other = RECT::default();
+                    let mut pid = 0;
+                    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                    if pid == std::process::id()
+                        || !IsWindowVisible(hwnd).as_bool()
                         || IsIconic(hwnd).as_bool()
-                        || GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0
                         || GetWindowRect(hwnd, &mut other).is_err()
-                        || other.right <= r.left
-                        || other.bottom <= r.top
-                        || other.left >= r.right
-                        || other.top >= r.bottom
+                        || !overlaps(bounds(self.rect), bounds(other))
                     {
                         continue;
                     }
-                    let mut pid = 0;
-                    GetWindowThreadProcessId(hwnd, Some(&mut pid));
-                    if pid == std::process::id() {
+                    let mut cloaked = 0u32;
+                    if DwmGetWindowAttribute(
+                        hwnd,
+                        DWMWA_CLOAKED,
+                        (&mut cloaked as *mut u32).cast(),
+                        4,
+                    )
+                    .is_ok()
+                        && cloaked != 0
+                    {
                         continue;
                     }
-                    layers.push(if Some(pid) == parent {
-                        Layer::Owner
-                    } else {
-                        Layer::Other
-                    });
+                    let bar = Some(pid) == parent
+                        && reminder(
+                            bounds(other),
+                            request
+                                .pass_rects
+                                .iter()
+                                .map(|r| [r.x, r.y, r.width, r.height]),
+                        );
+                    layers.push(if bar { Layer::Owner } else { Layer::Other });
                 }
                 handles.push(hwnd);
             }
-            if let Some(after) = reorder(&layers) {
-                let _ = SetWindowPos(
-                    self.hwnd,
-                    after.map_or(HWND_TOPMOST, |i| handles[i]),
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
-                );
+            if sample {
+                self.obstruction.observe(&layers);
+            }
+            if let Some(last) = reorder(&layers) {
+                let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+                let _ = SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags);
+                if let Some(last) = last {
+                    for i in (0..=last).rev() {
+                        if layers[i] == Layer::Owner {
+                            let _ = SetWindowPos(
+                                handles[i],
+                                HWND_TOPMOST,
+                                0,
+                                0,
+                                0,
+                                0,
+                                flags | SWP_ASYNCWINDOWPOS,
+                            );
+                        }
+                    }
+                }
             }
         }
     }
@@ -442,6 +473,7 @@ struct Desktop {
     parent: Option<u32>,
     elevated: bool,
     state: CoverState,
+    layout_ok: bool,
     offset: (f64, f64),
     limiter: Limiter,
     start: Instant,
@@ -452,11 +484,15 @@ impl Desktop {
             && foreground_access(self.elevated) != ForegroundAccess::Blocked
     }
 
-    fn order(&self) {
+    fn order(&mut self, request: &CoverRequest, sample: bool) {
         let list = windows_in_order();
-        for p in self.panels.values() {
-            p.order(self.parent, &list);
+        for p in self.panels.values_mut() {
+            p.order(self.parent, &list, request, sample);
         }
+    }
+
+    fn ok(&self) -> bool {
+        self.layout_ok && !self.panels.values().any(|p| p.obstruction.persistent())
     }
 
     // WM_DISPLAYCHANGE can arrive before DXGI sees the new output.
@@ -530,7 +566,7 @@ impl Desktop {
                     continue;
                 };
                 if !first {
-                    p.order(self.parent, &windows_in_order());
+                    p.order(self.parent, &windows_in_order(), &request, false);
                     if p.cover_black(d.rect).is_none() {
                         continue;
                     }
@@ -572,7 +608,7 @@ impl Desktop {
         for panel in self.panels.values() {
             panel.passthrough(blocked);
         }
-        self.order();
+        self.order(&request, false);
         fade(changed, |alpha| {
             for panel in self.panels.values_mut() {
                 if panel.frame(alpha).is_none() && alpha == 255 {
@@ -580,7 +616,7 @@ impl Desktop {
                 }
             }
         });
-        self.order();
+        self.order(&request, false);
         let (covered, displaced) = partition_panels(
             std::mem::take(&mut self.panels),
             PanelPhase::Report,
@@ -600,9 +636,10 @@ impl Desktop {
         if ok {
             self.retiring.clear();
         }
+        self.layout_ok = ok;
         self.settings = Some(request);
         self.state = CoverState {
-            ok,
+            ok: self.ok(),
             displays: self.panels.keys().copied().collect(),
             input_blocked: blocked,
         };
@@ -676,6 +713,7 @@ fn run(rx: mpsc::Receiver<Command>, events: Events, elevated: bool) {
         parent: parent_pid(),
         elevated,
         state: Default::default(),
+        layout_ok: false,
         offset: (0., 0.),
         limiter: Default::default(),
         start: Instant::now(),
@@ -707,10 +745,11 @@ fn run(rx: mpsc::Receiver<Command>, events: Events, elevated: bool) {
         if notified || check.elapsed() >= Duration::from_millis(250) {
             let previous = desktop.state.clone();
             let changed = notified || !desktop.layout_current();
-            if changed || !previous.ok {
+            if changed || !desktop.layout_ok {
                 desktop.show(request.clone());
             } else {
-                desktop.order();
+                desktop.order(&request.clone(), true);
+                desktop.state.ok = desktop.ok();
                 let blocked = desktop.blocked();
                 if blocked != previous.input_blocked {
                     for panel in desktop.panels.values() {

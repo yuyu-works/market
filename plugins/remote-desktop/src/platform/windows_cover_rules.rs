@@ -10,12 +10,42 @@ pub enum Layer {
     Other,
 }
 
-/// Visible, overlapping topmost windows in front-to-back order. Some(None)
-/// means raise to the top. Never compete with a window above the host.
+/// Front to back. On inversion raise the panel, then restore all
+/// reminders through the returned last reminder index, back to front.
 pub fn reorder(layers: &[Layer]) -> Option<Option<usize>> {
     let panel = layers.iter().position(|l| *l == Layer::Panel)?;
     let owner = layers.iter().rposition(|l| *l == Layer::Owner);
-    (panel != owner.map_or(0, |index| index + 1)).then_some(owner)
+    (layers[..panel].contains(&Layer::Other) || owner.is_some_and(|i| i > panel)).then_some(owner)
+}
+
+pub fn overlaps([l, t, r, b]: [i32; 4], [x, y, right, bottom]: [i32; 4]) -> bool {
+    l.max(x) < r.min(right) && t.max(y) < b.min(bottom)
+}
+
+pub fn reminder(rect: [i32; 4], allowed: impl IntoIterator<Item = [f64; 4]>) -> bool {
+    let [l, t, r, b] = rect.map(f64::from);
+    allowed.into_iter().any(|[x, y, w, h]| {
+        (r - l - w).abs() <= 2.
+            && (b - t - h).abs() <= 2.
+            && l.max(x) < r.min(x + w)
+            && t.max(y) < b.min(y + h)
+    })
+}
+
+#[derive(Default)]
+pub struct Obstruction(u8);
+impl Obstruction {
+    pub fn observe(&mut self, layers: &[Layer]) -> bool {
+        let blocked = layers
+            .iter()
+            .take_while(|l| **l != Layer::Panel)
+            .any(|l| *l == Layer::Other);
+        self.0 = if blocked { self.0.saturating_add(1) } else { 0 };
+        self.persistent()
+    }
+    pub fn persistent(&self) -> bool {
+        self.0 >= 3
+    }
 }
 
 #[derive(Debug, Copy, Clone, PartialEq)]
@@ -193,8 +223,36 @@ mod tests {
         assert_eq!(reorder(&[Panel, Owner, Other]), Some(Some(1)));
         assert_eq!(reorder(&[Other, Panel]), Some(None));
         assert_eq!(reorder(&[Owner, Other, Panel]), Some(Some(0)));
-        assert_eq!(reorder(&[Other, Owner, Panel]), None);
+        assert_eq!(reorder(&[Other, Owner, Panel]), Some(Some(1)));
+        assert_eq!(reorder(&[Panel, Other]), None);
+        assert_eq!(reorder(&[Other, Other, Panel]), Some(None));
+        assert_eq!(reorder(&[Other, Owner, Owner, Panel]), Some(Some(2)));
         assert_eq!(reorder(&[Owner, Owner, Panel]), None);
+    }
+
+    #[test]
+    fn reminder_needs_matching_size_and_overlap() {
+        let bar = [-130, 0, 0, 34];
+        let matches = |r| reminder(bar, [r]);
+        assert!(matches([-16., 2., 128., 32.]));
+        assert!(!matches([-16., 2., 127., 32.]));
+        assert!(!matches([0., 2., 128., 32.]));
+        assert!(!matches([-16., 2., 980., 660.]));
+        assert!(!reminder(bar, []));
+        assert!(!overlaps(bar, [-10, 1, -10, 2]));
+        assert!(!overlaps(bar, [-10, 1, -8, 1]));
+    }
+
+    #[test]
+    fn obstruction_requires_two_failed_rechecks() {
+        use super::Layer::*;
+        let mut blocked = Obstruction::default();
+        assert!(!blocked.observe(&[Other, Owner, Panel]));
+        assert!(!blocked.observe(&[Owner, Panel, Other]));
+        assert!(!blocked.observe(&[Other, Panel]));
+        assert!(!blocked.observe(&[Other, Panel]));
+        assert!(blocked.observe(&[Other, Panel]));
+        assert!(!blocked.observe(&[Panel, Other]));
     }
 
     #[test]

@@ -22,7 +22,19 @@ fn input_pair() {
 
 fn child() {
     let backend = WindowsBackend::new();
-    let (tx, _rx) = mpsc::unbounded_channel();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    thread::spawn(move || {
+        while let Some(event) = rx.blocking_recv() {
+            if let rd_protocol::PluginStdioMessage::RdCoverState { state } = event {
+                println!(
+                    "state {} {} {}",
+                    state.ok,
+                    state.displays.len(),
+                    state.input_blocked
+                );
+            }
+        }
+    });
     backend.subscribe_cover_events(tx);
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();
@@ -276,8 +288,13 @@ unsafe fn run() {
     let pid = helper.0.id();
     let stdout = helper.0.stdout.take().unwrap();
     let (tx, rx) = channel::channel();
+    let (updates, states) = channel::channel();
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if line.starts_with("state ") {
+                let _ = updates.send(line);
+                continue;
+            }
             if line.ends_with("done") && tx.send(()).is_err() {
                 break;
             }
@@ -298,7 +315,11 @@ unsafe fn run() {
     };
     let red = bmp("red", [0, 0, 255, 255]);
     let white = bmp("white", [255; 4]);
-    let image = |path: &str| serde_json::json!({"on":true,"image":path}).to_string();
+    let image = |path: &str| {
+        serde_json::json!({"on":true,"image":path,
+        "passRects":[{"x":x-64,"y":d.rect.top,"width":128,"height":32}]})
+        .to_string()
+    };
     let reminder = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         name,
@@ -330,7 +351,82 @@ unsafe fn run() {
         })
         .unwrap();
     assert!(reminder_index < primary, "cover obscured the host reminder");
+    let panel = order[primary];
+    let main = CreateWindowExW(
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        name,
+        w!("Test main"),
+        WS_POPUP | WS_VISIBLE,
+        x - 200,
+        d.rect.top,
+        400,
+        100,
+        None,
+        None,
+        instance,
+        None,
+    )
+    .unwrap();
+    let raise = || {
+        SetWindowPos(
+            main,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+        )
+        .unwrap()
+    };
+    let sorted = || {
+        let windows = cover::windows_in_order();
+        let index = |h| windows.iter().position(|&w| w == h).unwrap();
+        index(reminder) < index(panel) && index(panel) < index(main)
+    };
+    raise();
+    let start = Instant::now();
+    while !sorted() {
+        assert!(
+            start.elapsed() < Duration::from_millis(600),
+            "host main window above cover"
+        );
+        scene.tick(true);
+    }
+    while start.elapsed() < Duration::from_millis(650) {
+        scene.tick(true);
+    }
+    assert!(states.try_iter().all(|s| s.starts_with("state true ")));
+    let start = Instant::now();
+    loop {
+        raise();
+        if let Ok(state) = states.try_recv() {
+            if state.starts_with("state false ") {
+                assert_eq!(state, format!("state false {} true", displays.len()));
+                break;
+            }
+        }
+        assert!(
+            start.elapsed() < Duration::from_millis(1500),
+            "missing obstruction state"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    let start = Instant::now();
+    let mut recovered = false;
+    while !recovered || !sorted() {
+        assert!(
+            start.elapsed() < Duration::from_millis(1500),
+            "missing order recovery"
+        );
+        scene.tick(true);
+        recovered |= states
+            .try_iter()
+            .any(|s| s == format!("state true {} true", displays.len()));
+    }
+    DestroyWindow(main).unwrap();
     DestroyWindow(reminder).unwrap();
+    println!("Verified transient and persistent host window obstruction and recovery");
     println!("Verified host reminder above the primary cover");
     check_panels(pid, hwnd);
     scene.blue = true;
