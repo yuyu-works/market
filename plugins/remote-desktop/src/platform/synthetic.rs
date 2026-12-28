@@ -57,6 +57,8 @@ pub struct SyntheticTestBackend {
     pub(crate) partial_cover: Option<usize>,
     #[cfg(test)]
     pub(crate) before_call: Option<fn(&str)>,
+    #[cfg(all(test, not(target_os = "windows")))]
+    pub(crate) lock_confirmed: bool,
     #[cfg(test)]
     pub(crate) lock_delay: Mutex<Duration>,
     cursor: Arc<Mutex<(f64, f64)>>,
@@ -72,6 +74,8 @@ impl SyntheticTestBackend {
             partial_cover: None,
             #[cfg(test)]
             before_call: None,
+            #[cfg(all(test, not(target_os = "windows")))]
+            lock_confirmed: false,
             #[cfg(test)]
             lock_delay: Mutex::default(),
             cursor: Arc::new(Mutex::new((0.5, 0.5))),
@@ -121,6 +125,11 @@ impl PlatformBackend for SyntheticTestBackend {
             std::thread::sleep(*self.lock_delay.lock().unwrap());
             self.cover_calls.lock().unwrap().push("locked");
         }
+    }
+
+    #[cfg(all(test, not(target_os = "windows")))]
+    fn lock_confirmed(&self) -> bool {
+        self.lock_confirmed
     }
 
     fn platform_name(&self) -> &'static str {

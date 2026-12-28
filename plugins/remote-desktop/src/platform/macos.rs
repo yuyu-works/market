@@ -63,6 +63,7 @@ extern "C" {
     fn kettu_rd_macos_run_main_loop();
     fn kettu_rd_macos_stop_main_loop();
     fn kettu_rd_macos_lock_screen();
+    fn kettu_rd_macos_is_locked() -> bool;
     fn kettu_rd_macos_cover(
         request: *const c_char,
         callback: extern "C" fn(*const c_char),
@@ -995,6 +996,10 @@ impl PlatformBackend for MacOsBackend {
 
     fn lock_screen(&self) {
         unsafe { kettu_rd_macos_lock_screen() }
+    }
+
+    fn lock_confirmed(&self) -> bool {
+        unsafe { kettu_rd_macos_is_locked() }
     }
 
     fn platform_name(&self) -> &'static str {

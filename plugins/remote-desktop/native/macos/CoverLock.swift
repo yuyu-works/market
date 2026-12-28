@@ -77,14 +77,17 @@ enum CoverLock {
                               releaseInput: () -> Void,
                               now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
                               wait: (TimeInterval) -> Void = Thread.sleep(forTimeInterval:)) -> Bool {
-        let end = DispatchTime.now() + .seconds(5)
+        let searchEnd = DispatchTime.now() + .seconds(5)
         let deadline = now() + 5
         var previous: Screens = [:]
         var pending: Lookup<[CGRect]>?
         var settledAt: TimeInterval?
         var released = false
         while isLocked() {
-            guard now() < deadline, DispatchTime.now() < end,
+            // Only a full screen earns the hold. Neither clock can restart on a display change.
+            let end = settledAt == nil ? searchEnd : searchEnd + .milliseconds(600)
+            let limit = settledAt == nil ? deadline : deadline + 0.6
+            guard now() < limit, DispatchTime.now() < end,
                   let current = Lookup(screens).value(until: end) else { return true }
             if current != previous {
                 pending = nil
@@ -96,6 +99,7 @@ enum CoverLock {
                 }
             }
             if previous.isEmpty {
+                settledAt = nil
                 wait(min(0.03, max(0, deadline - now())))
                 continue
             }
@@ -109,7 +113,7 @@ enum CoverLock {
             pending = nil
             guard DispatchTime.now() < end else { return true }
             if current.values.allSatisfy({ screen in windows.contains { $0.contains(screen) } }) {
-                if settledAt == nil { settledAt = now() + 0.6 }
+                if settledAt == nil { settledAt = min(deadline + 0.6, now() + 0.6) }
                 if !released {
                     releaseInput()
                     released = true
@@ -117,12 +121,13 @@ enum CoverLock {
             } else {
                 settledAt = nil
             }
-            let remaining = min(deadline, settledAt ?? deadline) - now()
+            let remaining = (settledAt ?? deadline) - now()
             if remaining <= 0 {
                 // A display can change during the last window lookup.
-                guard now() < deadline, let latest = Lookup(screens).value(until: end) else { return true }
+                guard settledAt != nil, now() < limit,
+                      let latest = Lookup(screens).value(until: end) else { return true }
                 if latest != current {
-                    settledAt = nil
+                    previous = [:]
                     continue
                 }
                 return isLocked()
@@ -202,4 +207,9 @@ enum CoverLock {
 @_cdecl("kettu_rd_macos_lock_screen")
 public func kettu_rd_macos_lock_screen() {
     CoverLock.lock()
+}
+
+@_cdecl("kettu_rd_macos_is_locked")
+public func kettu_rd_macos_is_locked() -> Bool {
+    CoverLock.isLocked()
 }

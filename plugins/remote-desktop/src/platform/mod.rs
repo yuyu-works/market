@@ -165,6 +165,11 @@ pub trait PlatformBackend: Send + Sync {
 
     fn lock_screen(&self) {}
 
+    #[cfg(any(target_os = "macos", all(test, not(target_os = "windows"))))]
+    fn lock_confirmed(&self) -> bool {
+        false
+    }
+
     /// Captures `display_id` and no other display: an error when the OS does not offer it for now.
     fn start_capture(
         &self,
