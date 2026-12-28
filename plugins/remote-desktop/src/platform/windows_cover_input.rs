@@ -36,17 +36,15 @@ struct Filter {
     rules: Rules,
     status: Arc<Status>,
     marker: usize,
-    last: u32,
     chords: Vec<(u8, u8)>,
     replayed: [[bool; 256]; 2],
 }
 
 thread_local! {static FILTER:RefCell<Option<Filter>>=const { RefCell::new(None) };}
 
-fn allow(event: Event, injected: bool, extra: usize, time: u32) -> bool {
+fn allow(event: Event, injected: bool, extra: usize) -> bool {
     FILTER.with_borrow_mut(|slot| {
         let Some(f) = slot else { return true };
-        f.last = time;
         let (pass, kind) = f.rules.decide(event, injected, extra, f.marker);
         if let Some(kind) = kind {
             f.status
@@ -81,7 +79,6 @@ unsafe extern "system" fn keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             Event::Key(k.vkCode as u8, !k.flags.contains(LLKHF_UP)),
             k.flags.contains(LLKHF_INJECTED),
             k.dwExtraInfo,
-            k.time,
         ) {
             return LRESULT(1);
         }
@@ -112,7 +109,7 @@ unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         if matches!(event, Event::Button(0, true, ..)) && injected && m.dwExtraInfo == tag() {
             VIEWER_CLICK.store(true, Ordering::Relaxed);
         }
-        if !allow(event, injected, m.dwExtraInfo, m.time) {
+        if !allow(event, injected, m.dwExtraInfo) {
             return LRESULT(1);
         }
     }
@@ -145,37 +142,53 @@ fn send_chord(vk: u8, flags: u8) {
     }
 }
 
-struct Hooks(HHOOK, HHOOK);
-impl Drop for Hooks {
+#[cfg(test)]
+pub(crate) static DROP_KEYBOARD: AtomicBool = AtomicBool::new(false);
+#[cfg(test)]
+pub(crate) static FAIL_KEYBOARD: AtomicBool = AtomicBool::new(false);
+
+struct Hook(HHOOK);
+impl Drop for Hook {
     fn drop(&mut self) {
         unsafe {
             let _ = UnhookWindowsHookEx(self.0);
-            let _ = UnhookWindowsHookEx(self.1);
-        }
-    }
-}
-impl Hooks {
-    unsafe fn install() -> Option<Self> {
-        let module = GetModuleHandleW(None).ok()?;
-        let key = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard), module, 0).ok()?;
-        match SetWindowsHookExW(WH_MOUSE_LL, Some(mouse), module, 0) {
-            Ok(mouse) => Some(Self(key, mouse)),
-            Err(_) => {
-                let _ = UnhookWindowsHookEx(key);
-                None
-            }
         }
     }
 }
 
-fn last_input() -> Option<u32> {
-    let mut info = LASTINPUTINFO {
-        cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
-        ..Default::default()
-    };
-    unsafe { GetLastInputInfo(&mut info) }
-        .as_bool()
-        .then_some(info.dwTime)
+#[derive(Default)]
+struct Hooks {
+    key: Option<Hook>,
+    pointer: Option<Hook>,
+}
+
+impl Hooks {
+    fn refresh(&mut self) -> bool {
+        // A timed-out hook can disappear without notification. Replace each
+        // independently, without pumping messages while two handles coexist.
+        unsafe {
+            let Ok(module) = GetModuleHandleW(None) else {
+                return false;
+            };
+            let install = |kind, callback: HOOKPROC| {
+                #[cfg(test)]
+                if kind == WH_KEYBOARD_LL && FAIL_KEYBOARD.load(Ordering::Acquire) {
+                    return None;
+                }
+                SetWindowsHookExW(kind, callback, module, 0).ok().map(Hook)
+            };
+            let key = install(WH_KEYBOARD_LL, Some(keyboard));
+            let pointer = install(WH_MOUSE_LL, Some(mouse));
+            let complete = key.is_some() && pointer.is_some();
+            if key.is_some() {
+                self.key = key;
+            }
+            if pointer.is_some() {
+                self.pointer = pointer;
+            }
+            complete
+        }
+    }
 }
 
 type Update = (Rules, mpsc::Sender<()>);
@@ -258,23 +271,21 @@ fn run(rx: mpsc::Receiver<Update>, status: Arc<Status>) {
     let Ok((mut rules, ready)) = rx.recv() else {
         return;
     };
-    // Snapshot only once both hooks are installed, before pumping messages.
-    let mut hooks = unsafe { Hooks::install() };
+    let mut hooks = Hooks::default();
+    let installed = hooks.refresh();
     snapshot_held(&mut rules);
     FILTER.with_borrow_mut(|slot| {
         *slot = Some(Filter {
             rules,
             marker: tag(),
             status: status.clone(),
-            last: last_input().unwrap_or(0),
             chords: Vec::with_capacity(32),
             replayed: [[false; 256]; 2],
         })
     });
-    status.installed.store(hooks.is_some(), Ordering::Release);
+    status.installed.store(installed, Ordering::Release);
     let _ = ready.send(());
     let mut check = Instant::now();
-    let mut suspect = None;
     let mut pending = Vec::with_capacity(32);
     loop {
         pump();
@@ -302,24 +313,17 @@ fn run(rx: mpsc::Receiver<Update>, status: Arc<Status>) {
                 send_chord(vk, flags);
             }
         }
-        if check.elapsed() >= Duration::from_millis(400) {
+        #[cfg(test)]
+        if DROP_KEYBOARD.load(Ordering::Acquire) {
+            hooks.key = None;
             check = Instant::now();
-            let last = FILTER.with_borrow(|slot| slot.as_ref().unwrap().last);
-            let missed = last_input().is_some_and(|now| now.wrapping_sub(last) as i32 > 0);
-            if hooks.is_none() || (missed && suspect == Some(last)) {
-                let replacement = unsafe { Hooks::install() };
-                if hooks.is_none() && replacement.is_some() {
-                    FILTER.with_borrow_mut(|slot| snapshot_held(&mut slot.as_mut().unwrap().rules));
-                }
-                // Drop the old handles only after the installation attempt.
-                hooks = replacement;
-                status.installed.store(hooks.is_some(), Ordering::Release);
-                let now = last_input().unwrap_or(last);
-                FILTER.with_borrow_mut(|slot| slot.as_mut().unwrap().last = now);
-                suspect = None;
-            } else {
-                suspect = missed.then_some(last);
-            }
+            DROP_KEYBOARD.store(false, Ordering::Release);
+        }
+        if check.elapsed() >= Duration::from_secs(1) {
+            check = Instant::now();
+            let installed = hooks.refresh();
+            FILTER.with_borrow_mut(|slot| snapshot_held(&mut slot.as_mut().unwrap().rules));
+            status.installed.store(installed, Ordering::Release);
         }
         wait_messages(10);
     }

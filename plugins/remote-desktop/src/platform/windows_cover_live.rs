@@ -39,6 +39,26 @@ fn child() {
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();
         match line.as_str() {
+            "drop-keyboard" => {
+                cover::input::DROP_KEYBOARD.store(true, Ordering::Release);
+                let start = Instant::now();
+                while cover::input::DROP_KEYBOARD.load(Ordering::Acquire) {
+                    assert!(start.elapsed() < Duration::from_secs(1));
+                    thread::sleep(Duration::from_millis(5));
+                }
+                thread::spawn(|| {
+                    let start = Instant::now();
+                    let mut dx = 1;
+                    while start.elapsed() < Duration::from_secs(2) {
+                        send_inputs(&[mouse_input(dx, 0, 0, MOUSEEVENTF_MOVE)]);
+                        dx = -dx;
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                });
+            }
+            "fail-keyboard" | "restore-keyboard" => {
+                cover::input::FAIL_KEYBOARD.store(line == "fail-keyboard", Ordering::Release);
+            }
             "drag" | "release" => {
                 use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
                 let (down, up) = mouse_button_inputs(MouseButton::Left);
@@ -492,13 +512,58 @@ unsafe fn run() {
         [baseline[0] + 1, baseline[1] + 1],
         "viewer input did not reach the desktop"
     );
+    let probe = |scene: &mut Scene| {
+        let before = scene.input[0];
+        let keys = [
+            key_input(0x77, 0, KEYBD_EVENT_FLAGS(0)),
+            key_input(0x77, 0, KEYEVENTF_KEYUP),
+        ];
+        assert_eq!(SendInput(&keys, size_of::<INPUT>() as i32), 2);
+        scene.settle(true);
+        scene.input[0] != before
+    };
+    let start = Instant::now();
+    command(&mut scene, "drop-keyboard");
+    assert!(
+        probe(&mut scene),
+        "keyboard removal did not reach the test window"
+    );
+    while probe(&mut scene) {
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "mouse traffic masked keyboard loss"
+        );
+    }
+    assert!(start.elapsed() < Duration::from_secs(2));
+    command(&mut scene, "fail-keyboard");
+    let wait_blocked = |scene: &mut Scene, expected: bool| {
+        let start = Instant::now();
+        let wanted = format!("state true {} {expected}", displays.len());
+        while !states.try_iter().any(|s| s == wanted) {
+            assert!(
+                start.elapsed() < Duration::from_secs(2),
+                "missing hook status"
+            );
+            scene.tick(true);
+        }
+    };
+    wait_blocked(&mut scene, false);
+    assert!(
+        !probe(&mut scene),
+        "failed replacement dropped the previous keyboard hook"
+    );
+    command(&mut scene, "restore-keyboard");
+    wait_blocked(&mut scene, true);
+    assert!(!probe(&mut scene));
+    println!("Verified keyboard hook recovery during viewer motion and retention on replacement failure");
+    let before_kill = scene.input;
     helper.0.kill().unwrap();
     helper.0.wait().unwrap();
     input_pair();
     scene.settle(true);
     assert_eq!(
         scene.input,
-        [baseline[0] + 2, baseline[1] + 2],
+        [before_kill[0] + 1, before_kill[1] + 1],
         "input failed to recover"
     );
     println!("Verified panel bounds, styles, focus, input sources and forced termination recovery");

@@ -106,11 +106,16 @@ impl Device {
             self.modifiers[i] = down;
             return false;
         }
-        if (173..=175).contains(&vk) {
-            return true;
-        }
         let slot = &mut self.shortcuts[vk as usize / 64];
         let bit = 1u64 << (vk % 64);
+        if (173..=175).contains(&vk) {
+            if down {
+                *slot |= bit;
+            } else {
+                *slot &= !bit;
+            }
+            return true;
+        }
         if !down {
             let paired = *slot & bit != 0;
             *slot &= !bit;
@@ -163,6 +168,20 @@ impl Rules {
         self.held = system;
         // Async state uses physical buttons, hook messages use logical buttons.
         self.map_held_buttons(swapped);
+        // A permitted press already has a release path on its original
+        // device. Reclassifying it here would swallow a reminder drag.
+        for source in &self.sources {
+            for (i, &vk) in BUTTONS.iter().enumerate() {
+                if source.buttons[i] == Some(true) {
+                    self.held[vk] = false;
+                }
+            }
+            for (vk, held) in self.held.iter_mut().enumerate() {
+                if source.shortcuts[vk / 64] & (1u64 << (vk % 64)) != 0 {
+                    *held = false;
+                }
+            }
+        }
     }
 
     pub fn map_held_buttons(&mut self, swapped: bool) {
@@ -332,6 +351,45 @@ mod tests {
         assert!(!owner.local(Key(91, true)).0);
         assert!(owner.local(Key(b'L', true)).0);
         assert!(owner.local(Key(b'L', false)).0);
+    }
+
+    #[test]
+    fn refresh_keeps_allowed_presses_paired_and_recovers_missed_modifiers() {
+        for swapped in [false, true] {
+            let mut r = Rules::default();
+            r.rects.push([0., 0., 120., 44.]);
+            r.keys.push((65, 0));
+            assert!(r.local(Button(0, true, 20, 20)).0);
+            assert!(r.local(Key(65, true)).0);
+            let mut system = [false; 256];
+            system[if swapped { 2 } else { 1 }] = true;
+            for key in [65, 162, 91] {
+                system[key] = true;
+            }
+            r.snapshot(system, [false; 256], swapped);
+            assert_eq!(r.local(Motion), (true, Some(Press)));
+            assert_eq!(r.local(Button(0, false, 140, 20)), (true, Some(Press)));
+            assert_eq!(r.local(Motion), (true, Some(Move)));
+            assert_eq!(r.local(Key(65, false)), (true, Some(Press)));
+            for key in [162, 91] {
+                assert_eq!(r.local(Key(key, false)), (true, None));
+            }
+        }
+    }
+
+    #[test]
+    fn refresh_keeps_injected_reminder_click_and_volume_release_separate() {
+        let mut r = Rules::default();
+        r.rects.push([0., 0., 120., 44.]);
+        assert!(r.decide(Button(0, true, 20, 20), true, 0, 42).0);
+        assert!(r.local(Key(173, true)).0);
+        let mut system = [false; 256];
+        system[1] = true;
+        system[173] = true;
+        r.snapshot(system, [false; 256], false);
+        assert_eq!(r.local(Motion), (true, Some(Move)));
+        assert_eq!(r.local(Key(173, false)), (true, Some(Press)));
+        assert!(r.decide(Button(0, false, 150, 20), true, 0, 42).0);
     }
 
     #[test]
