@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { generateKeyPairSync, randomBytes, verify } from 'node:crypto'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
-import { tmpdir } from 'node:os'
+import { release, tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -579,6 +579,9 @@ test('remote-desktop binary E2E: stdio handshake, 0600 Stream Bus, H.264 avcC+ID
       'input.sideButtons',
     ]
     if (process.platform === 'darwin') expectedCapabilities.push('input.zoom', 'screen.cover')
+    if (process.platform === 'win32' && Number(release().split('.')[2]) >= 19041) {
+      expectedCapabilities.push('screen.cover')
+    }
     assert.deepEqual(ready.capabilities, expectedCapabilities)
     assert.equal(ready.permissions.screenRecording, true)
     assert.equal(ready.permissions.accessibility, true)

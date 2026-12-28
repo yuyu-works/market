@@ -25,7 +25,7 @@ mod win_clicks;
 use platform::create_backend;
 use rd_ipc::{stdio::read_stdio_with_exit, BusEvent, StdioWriter, StreamBusClient};
 use rd_protocol::{
-    HostStdioMessage, PluginStdioMessage, PLUGIN_CAPABILITIES, PLUGIN_ID, PLUGIN_VERSION,
+    HostStdioMessage, PluginStdioMessage, PLUGIN_ID, PLUGIN_VERSION,
 };
 use session::SessionManager;
 use std::sync::{Arc, Mutex};
@@ -161,6 +161,10 @@ async fn run_host(
     lock_budget: Duration,
 ) {
     let writer = StdioWriter::new();
+    #[cfg(target_os = "windows")]
+    let cover_supported = platform::windows::cover_supported();
+    #[cfg(not(target_os = "windows"))]
+    let cover_supported = cfg!(target_os = "macos");
     // None means no cover. A preview is Some(false).
     let mut lock_on_exit = None;
     let (_cover_tx, mut cover_events) =
@@ -231,7 +235,7 @@ async fn run_host(
                         let ready = PluginStdioMessage::RdReady {
                             version: PLUGIN_VERSION.to_string(),
                             protocol_version,
-                            capabilities: PLUGIN_CAPABILITIES.iter().copied().map(String::from).collect(),
+                            capabilities: rd_protocol::stdio::ready_capabilities(cover_supported),
                             platform: backend.platform_name().to_string(),
                             hardware_encoder: backend.hardware_encoder_available(),
                             permissions: last_permissions,

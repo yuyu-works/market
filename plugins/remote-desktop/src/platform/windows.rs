@@ -1724,6 +1724,29 @@ fn send_inputs(inputs: &[INPUT]) {
     }
 }
 
+/// GetVersionEx can report the manifest compatibility version. An unknown
+/// build must never opt into capture exclusion.
+pub fn cover_supported() -> bool {
+    use windows::core::{s, w};
+    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
+
+    fn build() -> Option<u32> {
+        let mut info = OSVERSIONINFOW {
+            dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            let module = GetModuleHandleW(w!("ntdll.dll")).ok()?;
+            let address = GetProcAddress(module, s!("RtlGetVersion"))?;
+            let version: unsafe extern "system" fn(*mut OSVERSIONINFOW) -> i32 =
+                std::mem::transmute(address);
+            (version(&mut info) == 0).then_some(info.dwBuildNumber)
+        }
+    }
+    super::windows_cover_rules::supported(build())
+}
+
 /// Production Windows native backend.
 pub struct WindowsBackend {
     self_elevated: bool,
