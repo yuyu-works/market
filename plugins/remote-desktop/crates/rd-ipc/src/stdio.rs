@@ -37,9 +37,14 @@ impl StdioWriter {
 /// Spawns an async reader on `stdin` that parses incoming `HostStdioMessage` JSON lines.
 /// Returns a channel receiver that closes on EOF (signaling graceful shutdown).
 pub fn read_stdio_lines() -> mpsc::Receiver<HostStdioMessage> {
+    read_lines(tokio::io::stdin())
+}
+
+fn read_lines(
+    stdin: impl tokio::io::AsyncRead + Unpin + Send + 'static,
+) -> mpsc::Receiver<HostStdioMessage> {
     let (tx, rx) = mpsc::channel::<HostStdioMessage>(128);
     tokio::spawn(async move {
-        let stdin = tokio::io::stdin();
         let mut reader = BufReader::new(stdin);
         let mut line_buf = Vec::with_capacity(4096);
         loop {
@@ -65,7 +70,11 @@ pub fn read_stdio_lines() -> mpsc::Receiver<HostStdioMessage> {
                             }
                         }
                         Err(err) => {
-                            eprintln!("[yuyu-remote-desktop] ignoring malformed stdio JSON: {err}");
+                            // A serde error can quote a key, a coordinate or an image path.
+                            eprintln!(
+                                "[yuyu-remote-desktop] ignoring malformed stdio JSON at column {}",
+                                err.column()
+                            );
                         }
                     }
                 }
@@ -74,4 +83,23 @@ pub fn read_stdio_lines() -> mpsc::Receiver<HostStdioMessage> {
         }
     });
     rx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn bad_cover_does_not_swallow_the_next_probe() {
+        let input = br#"{"type":"rd.cover","id":0,"on":"true"}
+{"type":"rd.cover","id":1,"on":true,"passKeys":[{"code":42}]}
+{"type":"rd.probe","id":2}
+"#;
+        let mut rx = read_lines(&input[..]);
+        assert_eq!(
+            rx.recv().await,
+            Some(HostStdioMessage::RdProbe { id: 2.into() })
+        );
+        assert!(rx.recv().await.is_none());
+    }
 }

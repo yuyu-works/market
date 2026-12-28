@@ -2,7 +2,7 @@
 //!
 //! Talks to Yuyu Code's main host process over:
 //! 1. Line-delimited stdio JSON (`kettu.handshake`, `rd.ready`, `rd.error`, `rd.state`, `rd.probe`,
-//!    `rd.requestPermission`, `rd.disconnectAll`, `quit`)
+//!    `rd.requestPermission`, `rd.cover`, `rd.localInput`, `rd.disconnectAll`, `quit`)
 //! 2. Local `0600` Stream Bus binary socket (`KS` v1) carrying `rd/control` and `rd/video` channels.
 
 mod capture_feed;
@@ -169,6 +169,18 @@ async fn async_main() {
                             break;
                         }
                         ready_emitted = true;
+                    }
+                    HostStdioMessage::RdCover { id, request } => {
+                        let result = if request.on {
+                            backend.cover_screen(&request)
+                        } else {
+                            backend.uncover_screen()
+                        };
+                        if writer.send(&PluginStdioMessage::RdCoverResult {
+                            id, state: result.state, image_failed: result.image_failed,
+                        }).is_err() {
+                            break;
+                        }
                     }
                     HostStdioMessage::RdProbe { id } => {
                         let permissions = backend.probe_permissions();
