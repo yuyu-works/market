@@ -74,8 +74,6 @@ const HELD = {
     'waits for custom and page views; the sidebar.page slot; the process.run and system.open permissions',
   'plugins/excalidraw':
     'waits for custom and page views; the file.preview slot; the files.read and files.write permissions; the licenses of Excalidraw and its fonts in its notices',
-  'plugins/gitlab':
-    'waits for page views; the sidebar.page slot; the git.read and system.open permissions',
   'plugins/http-requests':
     'waits for page views; number and section settings; the file.preview slot; the files.read and network:* permissions',
   'plugins/notebook-viewer':
