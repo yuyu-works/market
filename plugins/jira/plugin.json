@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "jira",
-  "version": "1.0.0",
-  "description": "Jira issues beside your sessions and for agents",
+  "version": "1.0.1",
+  "description": "Track Jira issues and sprints beside your session. Yuyu Code reads the current Git branch to find issues. Agents can search and edit issues. Set the server before entering a token. Enter a new token if the scheme, host or port changes.",
   "author": {
     "name": "Kettu"
   },
@@ -26,8 +26,8 @@
         "zh-CN": "Jira"
       },
       "description": {
-        "en": "Jira issues beside your sessions and for agents",
-        "zh-CN": "在会话旁处理 Jira 事项，智能体也能读写"
+        "en": "Track Jira issues and sprints beside your session.",
+        "zh-CN": "查看 Jira 事项和冲刺，分派任务、评论或流转状态。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

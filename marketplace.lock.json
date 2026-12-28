@@ -406,6 +406,19 @@
       },
       "updatedAt": "2026-12-28T12:57:36Z"
     },
+    "plugins/jira": {
+      "id": "xm3s6wvcu7",
+      "version": "1.0.1",
+      "files": "a174aa76862e1bd3b57d7146571f51128f38bed4801ebe8c2cbc0283857f4c34",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "jira",
+        "official": true,
+        "packageSha256": "b0d8e53e150f1c88ed1ed0dc6844865bae2b1a3fee22ff20d0cfa692cd6ab547",
+        "manifestSha256": "479c4c524cfaf1ea86c6e79434087b110eb24cde00bb9c3db08b20b461e22b44"
+      },
+      "updatedAt": "2026-12-28T13:00:26Z"
+    },
     "plugins/json-log-viewer": {
       "id": "rsqvc2jauz",
       "version": "1.0.1",
