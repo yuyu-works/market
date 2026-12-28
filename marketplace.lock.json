@@ -682,15 +682,15 @@
     "plugins/work-report": {
       "id": "g3syqlsb2z",
       "version": "1.0.1",
-      "files": "86cb5e288ddbdf170b8c30ca3606f2b2bc6ee30d4b7c3ccb3d7f223051c4be10",
+      "files": "1da342ea01911aa0819135f0fce5d236ecf56fa5b63312acb4fdd8de71a80db3",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "work-report",
         "official": true,
-        "packageSha256": "267652e693aed76dccf3f89ff26ee5c8359d73363db2b9d394d615e4bd1efbd5",
-        "manifestSha256": "62b3a77c510b9e457aa77aad277d3df45d78df1784fe0d156e3ca1058d7f37dc"
+        "packageSha256": "1c1530f6bf810b023219907545044e18cdab1bf60731f38173504689ebeea8cb",
+        "manifestSha256": "983758ba7f8caac8173250c3c33ef7db6716b8456ecc559d463408d2cf3ac431"
       },
-      "updatedAt": "2026-12-28T12:23:31Z"
+      "updatedAt": "2026-12-28T12:34:54Z"
     },
     "skills/chinese-copy-editing": {
       "id": "yd7i2fgc7v",

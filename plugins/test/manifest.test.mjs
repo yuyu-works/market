@@ -467,6 +467,7 @@ test('required settings and page views match each plugin', () => {
   assert.equal(viewOf('github', 'issues')?.pane, true)
   assert.equal(viewOf('linear', 'assigned')?.pane, true)
   assert.equal(viewOf('sentry', 'issues')?.pane, true)
+  assert.equal(viewOf('work-report', 'report')?.pane, true)
 })
 
 // Kettu copies a shared credential to a Bot's connection by key, so the keys are the old settings'.

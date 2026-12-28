@@ -44,6 +44,7 @@
       "views": [
         {
           "id": "report",
+          "pane": true,
           "kind": "custom",
           "title": { "en": "Work report", "zh-CN": "工作日报" },
           "description": {
