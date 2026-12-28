@@ -299,7 +299,39 @@ unsafe fn run() {
     let red = bmp("red", [0, 0, 255, 255]);
     let white = bmp("white", [255; 4]);
     let image = |path: &str| serde_json::json!({"on":true,"image":path}).to_string();
+    let reminder = CreateWindowExW(
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        name,
+        w!("Test reminder"),
+        WS_POPUP | WS_VISIBLE,
+        x - 64,
+        d.rect.top,
+        128,
+        32,
+        None,
+        None,
+        instance,
+        None,
+    )
+    .unwrap();
     command(&mut scene, &image(&red));
+    let order = cover::windows_in_order();
+    let reminder_index = order.iter().position(|h| *h == reminder).unwrap();
+    let primary = order
+        .iter()
+        .position(|&h| {
+            let mut owner = 0;
+            GetWindowThreadProcessId(h, Some(&mut owner));
+            let mut r = RECT::default();
+            owner == pid
+                && IsWindowVisible(h).as_bool()
+                && GetWindowRect(h, &mut r).is_ok()
+                && r == d.rect
+        })
+        .unwrap();
+    assert!(reminder_index < primary, "cover obscured the host reminder");
+    DestroyWindow(reminder).unwrap();
+    println!("Verified host reminder above the primary cover");
     check_panels(pid, hwnd);
     scene.blue = true;
     scene.settle(true);
@@ -351,6 +383,7 @@ unsafe fn run() {
     for file in [red, white] {
         let _ = std::fs::remove_file(file);
     }
+    check_shell();
     // Last: locking the session can take away the runner's interactive desktop.
     let mut app = Helper(
         Command::new(std::env::var_os("KETTU_RD_BIN").unwrap())
@@ -386,4 +419,127 @@ unsafe fn run() {
     } else {
         println!("::warning::Session lock unconfirmed, verify on a physical PC");
     }
+}
+
+// Only report a relative position for a visible, uncloaked surface that
+// intersects the primary display. Shell composition can differ by OS build.
+unsafe fn shell_order(label: &str, panel: HWND, matches: impl Fn(HWND, &str) -> bool) {
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    let mut screen = RECT::default();
+    GetWindowRect(panel, &mut screen).unwrap();
+    let mut above = true;
+    for hwnd in cover::windows_in_order() {
+        if hwnd == panel {
+            above = false;
+            continue;
+        }
+        let mut rect = RECT::default();
+        if !IsWindowVisible(hwnd).as_bool()
+            || IsIconic(hwnd).as_bool()
+            || GetWindowRect(hwnd, &mut rect).is_err()
+            || rect.right <= screen.left
+            || rect.bottom <= screen.top
+            || rect.left >= screen.right
+            || rect.top >= screen.bottom
+            || rect.right <= rect.left
+            || rect.bottom <= rect.top
+        {
+            continue;
+        }
+        let mut name = [0; 128];
+        let n = GetClassNameW(hwnd, &mut name).max(0) as usize;
+        if !matches(hwnd, &String::from_utf16_lossy(&name[..n])) {
+            continue;
+        }
+        let mut cloaked = 0u32;
+        if DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, (&mut cloaked as *mut u32).cast(), 4).is_err()
+            || cloaked != 0
+        {
+            continue;
+        }
+        println!(
+            "Verified Z-order: {label} {} cover",
+            if above { "above" } else { "below" }
+        );
+        return;
+    }
+    println!("::warning::SKIP {label} Z-order: no identifiable visible shell window");
+}
+
+unsafe fn check_shell() {
+    let backend = WindowsBackend::new();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    backend.subscribe_cover_events(tx);
+    let request = serde_json::from_str(
+        r#"{"on":true,"clock":{"date":"Monday","time":"12:46"},"hint":"Preview"}"#,
+    )
+    .unwrap();
+    let result = backend.cover_screen(&request);
+    assert!(result.state.ok);
+    let panel = cover::windows_in_order()
+        .into_iter()
+        .find(|&hwnd| {
+            let mut pid = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            let mut r = RECT::default();
+            pid == std::process::id()
+                && IsWindowVisible(hwnd).as_bool()
+                && GetWindowRect(hwnd, &mut r).is_ok()
+                && r.left == 0
+                && r.top == 0
+        })
+        .unwrap();
+    PostMessageW(panel, WM_DISPLAYCHANGE, WPARAM(0), LPARAM(0)).unwrap();
+    let until = Instant::now() + Duration::from_secs(4);
+    loop {
+        if let Ok(rd_protocol::PluginStdioMessage::RdCoverState { state }) = rx.try_recv() {
+            assert!(state.ok);
+            assert_eq!(state.displays, result.state.displays);
+            break;
+        }
+        assert!(Instant::now() < until, "no display-change state");
+        thread::sleep(Duration::from_millis(20));
+    }
+    println!("Verified display-change notification and stable display IDs");
+    shell_order("taskbar", panel, |_, class| class == "Shell_TrayWnd");
+    let shortcut = |key: Option<u16>| {
+        let mut batch = vec![key_input(91, 0, KEYEVENTF_EXTENDEDKEY)];
+        if let Some(vk) = key {
+            batch.push(key_input(vk, 0, KEYBD_EVENT_FLAGS(0)));
+            batch.push(key_input(vk, 0, KEYEVENTF_KEYUP));
+        }
+        batch.push(key_input(91, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP));
+        send_inputs(&batch);
+        thread::sleep(Duration::from_millis(1200));
+    };
+    let dismiss = || {
+        send_inputs(&[
+            key_input(27, 0, KEYBD_EVENT_FLAGS(0)),
+            key_input(27, 0, KEYEVENTF_KEYUP),
+        ]);
+        thread::sleep(Duration::from_millis(500));
+    };
+    shortcut(None);
+    shell_order("Start", panel, |hwnd, _| {
+        windows_saver::program_of(hwnd).is_some_and(|path| {
+            path.to_ascii_lowercase()
+                .ends_with("\\startmenuexperiencehost.exe")
+        })
+    });
+    dismiss();
+    shortcut(Some(9));
+    shell_order("Task View", panel, |_, class| {
+        matches!(class, "MultitaskingViewFrame" | "TaskSwitcherWnd")
+    });
+    dismiss();
+    shortcut(Some(0x4e));
+    shell_order("Notification Center", panel, |hwnd, _| {
+        hwnd == GetForegroundWindow()
+            && windows_saver::program_of(hwnd).is_some_and(|path| {
+                path.to_ascii_lowercase()
+                    .ends_with("\\shellexperiencehost.exe")
+            })
+    });
+    dismiss();
+    assert!(backend.uncover_screen().state.ok);
 }

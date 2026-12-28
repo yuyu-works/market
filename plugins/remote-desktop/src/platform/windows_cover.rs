@@ -348,7 +348,17 @@ impl Panel {
         if self.current.is_none() {
             if !unsafe { IsWindowVisible(self.hwnd) }.as_bool() {
                 unsafe {
-                    let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+                    // Keep the position already chosen below the host's reminder.
+                    SetWindowPos(
+                        self.hwnd,
+                        None,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    )
+                    .ok()?;
                 }
                 self.draw(new)?;
             }

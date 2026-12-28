@@ -88,7 +88,7 @@ pub fn screen_saver_state() -> ScreenSaverState {
     classify_running(system_flag(SPI_GETSCREENSAVESECURE), session_locked())
 }
 
-fn program_of(hwnd: HWND) -> Option<String> {
+pub(super) fn program_of(hwnd: HWND) -> Option<String> {
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
     if pid == 0 {
