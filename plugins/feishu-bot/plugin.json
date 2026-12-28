@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "feishu-bot",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Chat with your Yuyu Code Bots in Feishu or Lark",
   "author": { "name": "Kettu" },
   "license": "MIT",
