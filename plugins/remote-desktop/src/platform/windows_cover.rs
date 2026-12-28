@@ -1,0 +1,618 @@
+//! The panel thread owns every HWND and bitmap. It starts on the first
+//! request and stays independent of the input thread and DXGI capture.
+#[path = "windows_cover_art.rs"]
+mod art;
+#[path = "windows_cover_input.rs"]
+pub(super) mod input;
+
+use super::{cover_supported, ensure_mta_com, enumerate_dxgi_displays, foreground_access};
+use crate::platform::{
+    windows_cover_rules::{reorder, Activity, Layer, Limiter},
+    CoverResult,
+};
+use crate::uipi::ForegroundAccess;
+use art::{Artwork, Canvas};
+use input::Input;
+use rd_protocol::{
+    stdio::{CoverRequest, CoverState, LocalInputKind},
+    PluginStdioMessage,
+};
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::mem::size_of;
+use std::sync::{atomic::Ordering, mpsc, OnceLock};
+use std::thread;
+use std::time::{Duration, Instant};
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::{
+    CloseHandle, BOOL, COLORREF, HWND, LPARAM, LRESULT, RECT, TRUE, WPARAM,
+};
+use windows::Win32::Graphics::{Dwm::DwmFlush, Gdi::*};
+use windows::Win32::System::{Diagnostics::ToolHelp::*, LibraryLoader::GetModuleHandleW};
+use windows::Win32::UI::{
+    HiDpi::{SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2},
+    WindowsAndMessaging::*,
+};
+
+type Events = tokio::sync::mpsc::UnboundedSender<PluginStdioMessage>;
+type Command = (Option<CoverRequest>, mpsc::Sender<CoverResult>);
+#[derive(Default)]
+pub(super) struct Cover(OnceLock<mpsc::Sender<Command>>);
+impl Cover {
+    pub fn subscribe(&self, events: Events, elevated: bool) {
+        if !cover_supported() || self.0.get().is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        if thread::Builder::new()
+            .name("rd-cover-panels".into())
+            .spawn(move || run(rx, events, elevated))
+            .is_ok()
+        {
+            let _ = self.0.set(tx);
+        }
+    }
+    pub fn apply(&self, req: Option<&CoverRequest>) -> CoverResult {
+        let Some(sender) = self.0.get() else {
+            return CoverResult {
+                state: CoverState {
+                    ok: req.is_none(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+        };
+        let (tx, rx) = mpsc::channel();
+        if sender.send((req.cloned(), tx)).is_err() {
+            return CoverResult::default();
+        }
+        rx.recv().unwrap_or_default()
+    }
+}
+
+fn wait_messages(ms: u32) {
+    unsafe {
+        let _ = MsgWaitForMultipleObjectsEx(None, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+    }
+}
+fn pump() {
+    unsafe {
+        let mut msg = MSG::default();
+        while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+            DispatchMessageW(&msg);
+        }
+    }
+}
+
+thread_local! {
+    static LAYOUT:Cell<bool>=const {Cell::new(false)};
+    static PRESSED:Cell<bool>=const {Cell::new(false)};
+}
+const CLASS: PCWSTR = w!("YuyuRemoteDesktopCover");
+unsafe extern "system" fn window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    match msg {
+        WM_DISPLAYCHANGE | WM_DPICHANGED => LAYOUT.set(true),
+        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN | WM_MOUSEWHEEL
+        | WM_MOUSEHWHEEL => PRESSED.set(true),
+        WM_MOUSEMOVE if w.0 & 0x73 != 0 => PRESSED.set(true),
+        WM_CLOSE => {}
+        WM_ERASEBKGND => return LRESULT(1),
+        WM_PAINT => {
+            let mut ps = PAINTSTRUCT::default();
+            let dc = BeginPaint(hwnd, &mut ps);
+            let src = HDC(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as _);
+            let r = ps.rcPaint;
+            if !src.0.is_null() {
+                let _ = BitBlt(
+                    dc,
+                    r.left,
+                    r.top,
+                    r.right - r.left,
+                    r.bottom - r.top,
+                    src,
+                    r.left,
+                    r.top,
+                    SRCCOPY,
+                );
+            }
+            let _ = EndPaint(hwnd, &ps);
+        }
+        _ => return DefWindowProcW(hwnd, msg, w, l),
+    }
+    LRESULT(0)
+}
+
+fn parent_pid() -> Option<u32> {
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut read = Process32FirstW(snap, &mut entry);
+        let mut pid = None;
+        while read.is_ok() {
+            if entry.th32ProcessID == std::process::id() {
+                pid = Some(entry.th32ParentProcessID);
+                break;
+            }
+            read = Process32NextW(snap, &mut entry);
+        }
+        let _ = CloseHandle(snap);
+        pid
+    }
+}
+
+pub(super) fn windows_in_order() -> Vec<HWND> {
+    unsafe extern "system" fn collect(hwnd: HWND, p: LPARAM) -> BOOL {
+        (*(p.0 as *mut Vec<HWND>)).push(hwnd);
+        TRUE
+    }
+    let mut list = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut list as *mut Vec<HWND> as isize));
+    }
+    list
+}
+
+struct Panel {
+    hwnd: HWND,
+    rect: RECT,
+    art: Artwork,
+    current: Option<Canvas>,
+    next: Option<Canvas>,
+    mix: Option<Canvas>,
+    opaque: bool,
+}
+impl Drop for Panel {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DestroyWindow(self.hwnd);
+        }
+    }
+}
+
+impl Panel {
+    fn create(rect: RECT) -> Option<Self> {
+        unsafe {
+            let instance = GetModuleHandleW(None).ok()?;
+            let hwnd = CreateWindowExW(
+                WS_EX_TOPMOST
+                    | WS_EX_NOACTIVATE
+                    | WS_EX_TOOLWINDOW
+                    | WS_EX_LAYERED
+                    | WS_EX_TRANSPARENT,
+                CLASS,
+                w!(""),
+                WS_POPUP,
+                rect.left,
+                rect.top,
+                rect.right - rect.left,
+                rect.bottom - rect.top,
+                None,
+                None,
+                instance,
+                None,
+            )
+            .ok()?;
+            let panel = Self {
+                hwnd,
+                rect,
+                art: Default::default(),
+                current: None,
+                next: None,
+                mix: None,
+                opaque: false,
+            };
+            panel.alpha(0)?;
+            SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).ok()?;
+            panel.excluded().then_some(panel)
+        }
+    }
+
+    fn excluded(&self) -> bool {
+        let mut value = 0;
+        unsafe { GetWindowDisplayAffinity(self.hwnd, &mut value) }.is_ok()
+            && value == WDA_EXCLUDEFROMCAPTURE.0
+    }
+
+    fn alpha(&self, value: u8) -> Option<()> {
+        unsafe { SetLayeredWindowAttributes(self.hwnd, COLORREF(0), value, LWA_ALPHA) }.ok()
+    }
+
+    fn passthrough(&self, enabled: bool) {
+        unsafe {
+            let style = GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32;
+            let wanted = if enabled {
+                style | WS_EX_TRANSPARENT.0
+            } else {
+                style & !WS_EX_TRANSPARENT.0
+            };
+            if wanted != style {
+                SetWindowLongW(self.hwnd, GWL_EXSTYLE, wanted as i32);
+            }
+        }
+    }
+
+    fn order(&self, parent: Option<u32>, windows: &[HWND]) {
+        let mut layers = Vec::new();
+        let mut handles = Vec::new();
+        let r = self.rect;
+        unsafe {
+            for &hwnd in windows {
+                let mut other = RECT::default();
+                if hwnd == self.hwnd {
+                    layers.push(Layer::Panel);
+                } else {
+                    if !IsWindowVisible(hwnd).as_bool()
+                        || IsIconic(hwnd).as_bool()
+                        || GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0
+                        || GetWindowRect(hwnd, &mut other).is_err()
+                        || other.right <= r.left
+                        || other.bottom <= r.top
+                        || other.left >= r.right
+                        || other.top >= r.bottom
+                    {
+                        continue;
+                    }
+                    let mut pid = 0;
+                    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                    if pid == std::process::id() {
+                        continue;
+                    }
+                    layers.push(if Some(pid) == parent {
+                        Layer::Owner
+                    } else {
+                        Layer::Other
+                    });
+                }
+                handles.push(hwnd);
+            }
+            if let Some(after) = reorder(&layers) {
+                let _ = SetWindowPos(
+                    self.hwnd,
+                    after.map_or(HWND_TOPMOST, |i| handles[i]),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                );
+            }
+        }
+    }
+
+    fn draw(&self, canvas: &Canvas) -> Option<()> {
+        unsafe {
+            let r = self.rect;
+            let dc = GetDC(self.hwnd);
+            let result = BitBlt(
+                dc,
+                0,
+                0,
+                r.right - r.left,
+                r.bottom - r.top,
+                canvas.dc,
+                0,
+                0,
+                SRCCOPY,
+            );
+            let _ = ReleaseDC(self.hwnd, dc);
+            result.ok()?;
+            SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, canvas.dc.0 as isize);
+        }
+        Some(())
+    }
+
+    fn prepare(
+        &mut self,
+        rect: RECT,
+        request: &CoverRequest,
+        offset: (f64, f64),
+        changed: bool,
+    ) -> Option<bool> {
+        let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
+        let image = Canvas::new(w, h)?;
+        let failed = image.paint(&mut self.art, request, offset);
+        if self.rect != rect {
+            unsafe {
+                SetWindowPos(
+                    self.hwnd,
+                    None,
+                    rect.left,
+                    rect.top,
+                    w,
+                    h,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                )
+            }
+            .ok()?;
+            self.rect = rect;
+            unsafe {
+                SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0);
+            }
+            self.current = None;
+        }
+        if self.current.is_some() && changed {
+            self.mix = Canvas::new(w, h);
+        }
+        self.next = Some(image);
+        Some(failed)
+    }
+
+    fn frame(&mut self, alpha: u8) -> Option<()> {
+        let Some(new) = &self.next else {
+            return Some(());
+        };
+        if self.current.is_none() {
+            if !unsafe { IsWindowVisible(self.hwnd) }.as_bool() {
+                unsafe {
+                    let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+                }
+                self.draw(new)?;
+            }
+            self.alpha(alpha)?;
+        } else if alpha < 255 {
+            if let (Some(old), Some(mix)) = (&self.current, &self.mix) {
+                if mix.blend(old, new, alpha) {
+                    self.draw(mix)?;
+                }
+            }
+        }
+        if alpha == 255 {
+            self.draw(new)?;
+            self.alpha(255)?;
+            self.current = self.next.take();
+            self.mix = None;
+            let mut actual = RECT::default();
+            unsafe { GetWindowRect(self.hwnd, &mut actual) }.ok()?;
+            self.opaque = actual == self.rect
+                && unsafe { IsWindowVisible(self.hwnd) }.as_bool()
+                && self.excluded();
+            if !self.opaque {
+                return None;
+            }
+        }
+        Some(())
+    }
+}
+
+fn fade(animated: bool, mut draw: impl FnMut(u8)) {
+    let animate = animated
+        && super::super::windows_saver::system_flag(SPI_GETCLIENTAREAANIMATION) == Some(true);
+    let start = Instant::now();
+    loop {
+        let alpha = if animate {
+            (start.elapsed().as_secs_f64() * 255. / 0.16).min(255.) as u8
+        } else {
+            255
+        };
+        draw(alpha);
+        pump();
+        if alpha == 255 {
+            break;
+        }
+        wait_messages(12);
+    }
+    unsafe {
+        let _ = DwmFlush();
+    }
+}
+
+struct Desktop {
+    panels: BTreeMap<u32, Panel>,
+    settings: Option<CoverRequest>,
+    input: Input,
+    parent: Option<u32>,
+    elevated: bool,
+    state: CoverState,
+    offset: (f64, f64),
+    limiter: Limiter,
+    start: Instant,
+}
+impl Desktop {
+    fn blocked(&self) -> bool {
+        self.input.status.installed.load(Ordering::Acquire)
+            && foreground_access(self.elevated) != ForegroundAccess::Blocked
+    }
+
+    fn order(&self) {
+        let list = windows_in_order();
+        for p in self.panels.values() {
+            p.order(self.parent, &list);
+        }
+    }
+
+    fn show(&mut self, request: CoverRequest) -> CoverResult {
+        let displays = enumerate_dxgi_displays();
+        let first = self.settings.is_none();
+        let changed = self.settings.as_ref().map(|s| &s.image) != Some(&request.image);
+        if self
+            .settings
+            .as_ref()
+            .and_then(|s| s.clock.as_ref())
+            .map(|c| &c.time)
+            != request.clock.as_ref().map(|c| &c.time)
+        {
+            let angle = self.start.elapsed().as_micros() as f64;
+            self.offset = (12. * angle.cos(), 12. * angle.sin());
+        }
+        let mut failed = false;
+        let mut animate = changed;
+        let mut prepared = 0;
+        if !displays.is_empty() {
+            self.panels
+                .retain(|id, _| displays.iter().any(|d| d.info.id == *id));
+        }
+        for d in &displays {
+            let id = d.info.id;
+            if self.panels.get(&id).is_some_and(|p| !p.excluded()) {
+                self.panels.remove(&id);
+            }
+            if let std::collections::btree_map::Entry::Vacant(entry) = self.panels.entry(id) {
+                let Some(panel) = Panel::create(d.rect) else {
+                    continue;
+                };
+                entry.insert(panel);
+                animate = true;
+            }
+            let panel = self.panels.get_mut(&id).unwrap();
+            if let Some(bad) = panel.prepare(d.rect, &request, self.offset, changed) {
+                failed |= bad;
+                prepared += 1;
+            }
+        }
+        if first && prepared == 0 {
+            self.panels.clear();
+            return CoverResult::default();
+        }
+        self.input.configure(&request);
+        let blocked = self.blocked();
+        for panel in self.panels.values() {
+            panel.passthrough(blocked);
+        }
+        self.order();
+        fade(animate, |alpha| {
+            for panel in self.panels.values_mut() {
+                if panel.frame(alpha).is_none() {
+                    panel.opaque = false;
+                }
+            }
+        });
+        self.order();
+        self.panels.retain(|_, p| p.opaque);
+        if first && self.panels.is_empty() {
+            self.input = Input::default();
+            return CoverResult::default();
+        }
+        let ok = !displays.is_empty()
+            && self.panels.len() == displays.len()
+            && prepared == displays.len();
+        self.settings = Some(request);
+        self.state = CoverState {
+            ok,
+            displays: self.panels.keys().copied().collect(),
+            input_blocked: blocked,
+        };
+        CoverResult {
+            state: self.state.clone(),
+            image_failed: failed,
+        }
+    }
+
+    fn remove(&mut self) -> CoverResult {
+        fade(!self.panels.is_empty(), |alpha| {
+            for p in self.panels.values() {
+                let _ = p.alpha(255 - alpha);
+            }
+        });
+        self.panels.clear();
+        self.input = Input::default();
+        self.settings = None;
+        self.limiter = Limiter::default();
+        PRESSED.set(false);
+        self.state = CoverState::default();
+        CoverResult {
+            state: CoverState {
+                ok: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    fn activity(&mut self, events: &Events) {
+        let mut bits = self.input.status.activity.swap(0, Ordering::Relaxed);
+        if PRESSED.replace(false) {
+            bits |= 1 << Activity::Press as u8;
+        }
+        for (event, kind) in [
+            (Activity::Move, LocalInputKind::Move),
+            (Activity::Press, LocalInputKind::Press),
+        ] {
+            if bits & (1 << event as u8) != 0
+                && self
+                    .limiter
+                    .accept(event, self.start.elapsed().as_millis() as u64)
+            {
+                let _ = events.send(PluginStdioMessage::RdLocalInput { kind });
+            }
+        }
+    }
+}
+
+fn run(rx: mpsc::Receiver<Command>, events: Events, elevated: bool) {
+    ensure_mta_com();
+    unsafe {
+        let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let Ok(instance) = GetModuleHandleW(None) else {
+            return;
+        };
+        RegisterClassW(&WNDCLASSW {
+            lpfnWndProc: Some(window),
+            lpszClassName: CLASS,
+            hInstance: instance.into(),
+            ..Default::default()
+        });
+    }
+    let mut desktop = Desktop {
+        panels: Default::default(),
+        settings: None,
+        input: Default::default(),
+        parent: parent_pid(),
+        elevated,
+        state: Default::default(),
+        offset: (0., 0.),
+        limiter: Default::default(),
+        start: Instant::now(),
+    };
+    let mut check = Instant::now();
+    loop {
+        pump();
+        let next = if desktop.settings.is_none() {
+            rx.recv().map_err(|_| mpsc::TryRecvError::Disconnected)
+        } else {
+            rx.try_recv()
+        };
+        match next {
+            Ok((req, reply)) => {
+                let result = match req {
+                    Some(req) => desktop.show(req),
+                    None => desktop.remove(),
+                };
+                let _ = reply.send(result);
+                check = Instant::now();
+            }
+            Err(mpsc::TryRecvError::Disconnected) => break,
+            Err(_) => {}
+        }
+        let Some(request) = desktop.settings.as_ref() else {
+            continue;
+        };
+        let changed = LAYOUT.replace(false);
+        if changed || check.elapsed() >= Duration::from_millis(250) {
+            let previous = desktop.state.clone();
+            if changed || !previous.ok {
+                desktop.show(request.clone());
+            } else {
+                desktop.order();
+                let blocked = desktop.blocked();
+                if blocked != previous.input_blocked {
+                    for panel in desktop.panels.values() {
+                        panel.passthrough(blocked);
+                    }
+                    desktop.state.input_blocked = blocked;
+                }
+            }
+            if changed || desktop.state != previous {
+                let _ = events.send(PluginStdioMessage::RdCoverState {
+                    state: desktop.state.clone(),
+                });
+            }
+            check = Instant::now();
+        }
+        desktop.activity(&events);
+        wait_messages(16);
+    }
+}

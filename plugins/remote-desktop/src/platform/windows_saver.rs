@@ -37,7 +37,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SYSTEM_PARAMETERS_INFO_ACTION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WM_CLOSE,
 };
 
-fn system_flag(action: SYSTEM_PARAMETERS_INFO_ACTION) -> Option<bool> {
+pub(super) fn system_flag(action: SYSTEM_PARAMETERS_INFO_ACTION) -> Option<bool> {
     let mut value = BOOL(0);
     unsafe {
         SystemParametersInfoW(

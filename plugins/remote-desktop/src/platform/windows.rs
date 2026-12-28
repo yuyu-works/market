@@ -11,6 +11,12 @@
 
 #![cfg(target_os = "windows")]
 
+#[path = "windows_cover.rs"]
+mod cover;
+#[cfg(test)]
+#[path = "windows_cover_live.rs"]
+mod live;
+
 use crate::cursor::{CursorImage, CursorState};
 use crate::encoder::{
     bgra_to_nv12, resize_bgra_if_needed, AsyncEncodedOutput, EncodeOptions, EncodedFrame,
@@ -1671,7 +1677,7 @@ fn mouse_input(
                 mouseData: mouse_data,
                 dwFlags: flags,
                 time: 0,
-                dwExtraInfo: 0,
+                dwExtraInfo: cover::input::tag(),
             },
         },
     }
@@ -1697,7 +1703,7 @@ fn key_input(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
                 wScan: scan,
                 dwFlags: flags,
                 time: 0,
-                dwExtraInfo: 0,
+                dwExtraInfo: cover::input::tag(),
             },
         },
     }
@@ -1749,6 +1755,7 @@ pub fn cover_supported() -> bool {
 
 /// Production Windows native backend.
 pub struct WindowsBackend {
+    cover: cover::Cover,
     self_elevated: bool,
     hardware_encoder_available: bool,
     input_tracker: Mutex<WindowsInputTracker>,
@@ -1785,6 +1792,7 @@ impl WindowsBackend {
         Self {
             self_elevated,
             hardware_encoder_available,
+            cover: cover::Cover::default(),
             input_tracker: Mutex::new(WindowsInputTracker::new()),
             clicks: Mutex::new(WinClicks::default()),
         }
@@ -1818,6 +1826,18 @@ impl Drop for WindowsBackend {
 }
 
 impl PlatformBackend for WindowsBackend {
+    fn subscribe_cover_events(&self, tx: mpsc::UnboundedSender<rd_protocol::PluginStdioMessage>) {
+        self.cover.subscribe(tx, self.self_elevated);
+    }
+
+    fn cover_screen(&self, request: &rd_protocol::stdio::CoverRequest) -> super::CoverResult {
+        self.cover.apply(Some(request))
+    }
+
+    fn uncover_screen(&self) -> super::CoverResult {
+        self.cover.apply(None)
+    }
+
     fn lock_screen(&self) {
         use windows::Win32::Foundation::{LPARAM, WPARAM};
         use windows::Win32::System::Shutdown::LockWorkStation;

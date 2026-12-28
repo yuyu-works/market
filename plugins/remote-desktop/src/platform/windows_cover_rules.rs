@@ -72,7 +72,6 @@ struct Device {
 
 impl Device {
     fn key(&mut self, vk: u8, down: bool, keys: &[(u8, u8)]) -> bool {
-        const MODIFIERS: [u8; 11] = [16, 17, 18, 91, 92, 160, 161, 162, 163, 164, 165];
         if let Some(i) = MODIFIERS.iter().position(|&m| m == vk) {
             self.modifiers[i] = down;
             return false;
@@ -87,12 +86,9 @@ impl Device {
             *slot &= !bit;
             return paired;
         }
-        let flags = MODIFIERS
-            .iter()
-            .zip(self.modifiers)
-            .filter(|(_, down)| *down)
-            .fold(0, |flags, (k, _)| flags | modifier(*k));
-        if keys.contains(&(vk, flags)) {
+        let flags = flags_for(self.modifiers);
+        // Keep the owner's system lock shortcut available.
+        if (vk == b'L' && flags == META) || keys.contains(&(vk, flags)) {
             *slot |= bit;
             return true;
         }
@@ -247,6 +243,10 @@ mod tests {
         assert!(r.local(Key(190, false)).0);
         assert!(!r.local(Key(190, false)).0);
         assert!(r.local(Key(175, true)).0);
+        let mut owner = Rules::default();
+        assert!(!owner.local(Key(91, true)).0);
+        assert!(owner.local(Key(b'L', true)).0);
+        assert!(owner.local(Key(b'L', false)).0);
     }
 
     #[test]
@@ -321,5 +321,41 @@ pub fn retry_lock(
             attempt += 1;
         }
         wait();
+    }
+}
+
+#[test]
+fn portrait_fills_landscape_after_orientation() {
+    assert_eq!(fill_size(2000, 4000, 1, 1440, 900), Some((1440, 2880)));
+    assert_eq!(fill_size(4000, 2000, 6, 1440, 900), Some((1440, 2880)));
+    assert_eq!(fill_size(4000, 2000, 1, 1440, 900), Some((1800, 900)));
+    assert_eq!(fill_size(0, 0, 1, 1440, 900), None);
+}
+
+pub fn fill_size(mut w: u32, mut h: u32, orientation: u16, tw: u32, th: u32) -> Option<(u32, u32)> {
+    if (5..=8).contains(&orientation) {
+        std::mem::swap(&mut w, &mut h);
+    }
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let scale = (tw as f64 / w as f64).max(th as f64 / h as f64);
+    let x = ((w as f64 * scale).ceil() as u32).max(tw);
+    let y = ((h as f64 * scale).ceil() as u32).max(th);
+    (x <= i32::MAX as u32 && y <= i32::MAX as u32).then_some((x, y))
+}
+const MODIFIERS: [u8; 11] = [16, 17, 18, 91, 92, 160, 161, 162, 163, 164, 165];
+
+fn flags_for(modifiers: [bool; 11]) -> u8 {
+    MODIFIERS
+        .iter()
+        .zip(modifiers)
+        .filter(|(_, down)| *down)
+        .fold(0, |flags, (k, _)| flags | modifier(*k))
+}
+
+impl Rules {
+    pub fn flags(&self, injected: bool) -> u8 {
+        flags_for(self.sources[injected as usize].modifiers)
     }
 }
