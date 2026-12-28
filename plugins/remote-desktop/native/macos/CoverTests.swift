@@ -468,21 +468,23 @@ private final class ShutdownWitness {
         guard let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
                 as? [[String: Any]] else { return }
         let level = Int(CGWindowLevelForKey(.screenSaverWindow))
-        var panels: [CGRect] = [], login: [CGRect] = []
+        var panelCount = 0
+        var login: [CGRect] = []
         for window in list {
             guard let layer = window[kCGWindowLayer as String] as? Int, layer >= level,
                   let owner = window[kCGWindowOwnerPID as String] as? pid_t,
-                  let alpha = window[kCGWindowAlpha as String] as? Double, alpha >= 0.99,
-                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
-                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
+                  let alpha = window[kCGWindowAlpha as String] as? Double, alpha >= 0.99 else { continue }
             if owner == pid && layer == level {
-                panels.append(rect)
+                // The lock animation scales the panels along with the desktop.
+                panelCount += 1
             } else if layer > level,
-                      NSRunningApplication(processIdentifier: owner)?.bundleIdentifier == "com.apple.loginwindow" {
+                      NSRunningApplication(processIdentifier: owner)?.bundleIdentifier == "com.apple.loginwindow",
+                      let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                      let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) {
                 login.append(rect)
             }
         }
-        if screens.allSatisfy({ screen in panels.contains { $0.contains(screen) } }) {
+        if panelCount == screens.count {
             lastCover = time
         } else if firstAbsent == nil {
             firstAbsent = time
