@@ -54,6 +54,16 @@ async fn eof_and_quit_lock_before_removing_the_cover() {
 }
 
 #[tokio::test]
+async fn shutdown_honors_a_cover_queued_during_removal() {
+    for input in [&[OFF, PROTECTED][..], &[OFF, PROTECTED, QUIT][..]] {
+        assert_eq!(
+            run(input, Duration::ZERO).await,
+            ["uncover", "cover", "lock", "locked", "uncover"]
+        );
+    }
+}
+
+#[tokio::test]
 async fn lock_timeout_still_releases_the_desktop() {
     assert_eq!(
         run(&[PROTECTED], Duration::from_millis(250)).await,
@@ -73,6 +83,86 @@ async fn no_lock_after_preview_explicit_removal_or_no_request() {
         run(&[PROTECTED, PREVIEW], Duration::ZERO).await,
         ["cover", "cover", "uncover"]
     );
+}
+
+// Use a child to observe actual stdio replies. Only the second probe releases the first removal.
+#[test]
+fn probe_during_removal_preserves_cover_order() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    const CHILD: &str = "RD_TEST_COVER_ORDER";
+    if std::env::var_os(CHILD).is_some() {
+        let mut backend = SyntheticTestBackend::new();
+        backend.before_call = Some(|call| {
+            static PROBES: AtomicUsize = AtomicUsize::new(0);
+            static REMOVING: AtomicBool = AtomicBool::new(false);
+            match call {
+                "list" => {
+                    if REMOVING.load(Ordering::SeqCst) {
+                        PROBES.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+                "uncover" if !REMOVING.swap(true, Ordering::SeqCst) => {
+                    println!("removing");
+                    let start = Instant::now();
+                    while PROBES.load(Ordering::SeqCst) < 2 {
+                        if start.elapsed() > Duration::from_secs(3) {
+                            std::process::exit(1);
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    println!("removed");
+                }
+                _ => println!("{call}"),
+            }
+        });
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(run_stdio(Arc::new(backend), Duration::from_secs(5)));
+        return;
+    }
+
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "cover_tests::probe_during_removal_preserves_cover_order",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap())
+        .lines()
+        .map(Result::unwrap);
+    writeln!(input, "{PROTECTED}\n{OFF}").unwrap();
+    assert!(lines.any(|line| line.ends_with("removing")));
+    let probe = r#"{"type":"rd.probe","id":4}"#;
+    writeln!(input, "{PREVIEW}\n{OFF}\n{probe}").unwrap();
+    let reply: serde_json::Value =
+        serde_json::from_str(&lines.next().expect("probe blocked")).unwrap();
+    assert_eq!(reply["type"], "rd.probe.result");
+    assert_eq!(reply["id"], 4);
+    writeln!(input, "{probe}").unwrap();
+    drop(input);
+    let events: Vec<_> = lines
+        .filter_map(|line| {
+            if let Ok(reply) = serde_json::from_str::<serde_json::Value>(&line) {
+                (reply["type"] == "rd.cover.result").then(|| reply["id"].to_string())
+            } else {
+                matches!(line.as_str(), "removed" | "cover" | "uncover").then_some(line)
+            }
+        })
+        .collect();
+    assert!(child.wait().unwrap().success());
+    assert_eq!(events, ["removed", "3", "cover", "2", "uncover", "3"]);
 }
 
 // The child runs the real stdin and signal listeners with a fake, blocked platform.

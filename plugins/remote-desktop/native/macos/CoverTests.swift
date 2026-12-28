@@ -8,6 +8,9 @@ struct CoverTests {
     static func main() {
         checkStreamSnapshot()
         checkLockDeadline()
+        checkLockScreen()
+        checkDisplayChanges()
+        checkStalledRemoval()
         checkArtworkSize()
         checkLocalInput()
         checkPassThrough()
@@ -59,6 +62,122 @@ struct CoverTests {
                         sleepDisplay: { fatalError("already locked") },
                         now: { time }, wait: { time += $0 })
         precondition(time < 0.5)
+    }
+
+    static func checkLockScreen() {
+        let screens = [CGRect(x: 0, y: 0, width: 1440, height: 900),
+                       CGRect(x: -1280, y: 0, width: 1280, height: 800)]
+        func check(full: @escaping (TimeInterval) -> Bool, unlock: TimeInterval = .infinity,
+                   release: TimeInterval?, finish: TimeInterval) {
+            var time = 0.0
+            var releases: [TimeInterval] = []
+            let locked = CoverLock.waitForScreen(
+                screens: { [1: screens[0], 2: screens[1]] }, isLocked: { time < unlock },
+                loginWindows: {
+                    precondition(time < unlock)
+                    return full(time) ? screens : [screens[0], screens[1].insetBy(dx: 1, dy: 0)]
+                },
+                releaseInput: { releases.append(time) },
+                now: { time }, wait: { time += $0 })
+            if unlock == 0 { precondition(time == 0) }
+            precondition(locked == (finish < unlock))
+            precondition(time >= finish - 0.001 && time < finish + 0.04)
+            if let release {
+                precondition(releases.count == 1 && abs(releases[0] - release) < 0.031)
+            } else {
+                precondition(releases.isEmpty)
+            }
+        }
+
+        check(full: { $0 >= 1.5 }, release: 1.5, finish: 2.1)
+        check(full: { _ in false }, release: nil, finish: 5)
+        check(full: { (0.3..<0.6).contains($0) || $0 >= 1.5 }, release: 0.3, finish: 2.1)
+        check(full: { $0 >= 4.8 }, release: 4.8, finish: 5)
+        check(full: { _ in true }, unlock: 0.3, release: 0, finish: 0.3)
+        check(full: { _ in false }, unlock: 0.3, release: nil, finish: 0.3)
+        check(full: { _ in fatalError("unlocked") }, unlock: 0, release: nil, finish: 0)
+    }
+
+    static func checkDisplayChanges() {
+        let small = CGRect(x: 0, y: 0, width: 1024, height: 768)
+        let large = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let left = CGRect(x: -1280, y: 0, width: 1280, height: 800)
+        typealias Screens = CoverLock.Screens
+        func check(_ name: String, from initial: Screens, to changed: Screens,
+                   change: TimeInterval = 0.6, windows: @escaping (TimeInterval) -> [CGRect],
+                   finish: TimeInterval) {
+            var time = 0.0
+            var panels = initial
+            var releases = 0
+            let locked = CoverLock.waitForScreen(
+                screens: { time < change ? initial : changed },
+                reflow: { screens, _ in panels = screens; return true },
+                isLocked: { true },
+                loginWindows: {
+                    precondition(panels == (time < change ? initial : changed))
+                    return windows(time)
+                },
+                releaseInput: { releases += 1 }, now: { time }, wait: { time += $0 })
+            print("Lock screen \(name): removed at \(time) s")
+            precondition(locked && panels == changed && releases == 1)
+            precondition(time >= finish - 0.001 && time < finish + 0.04)
+        }
+        check("resize", from: [1: small, 2: left], to: [1: large, 2: left],
+              windows: { $0 < 0.3 ? [] : [$0 < 2 ? small : large, left] }, finish: 2.6)
+        check("attach", from: [1: small], to: [1: small, 2: left],
+              windows: { $0 < 0.3 ? [] : ($0 < 2 ? [small] : [small, left]) }, finish: 2.6)
+        check("detach", from: [1: small, 2: left], to: [1: small],
+              windows: { _ in [small] }, finish: 1.2)
+        check("reset", from: [1: large], to: [1: small], change: 0.45,
+              windows: { _ in [large] }, finish: 1.05)
+        check("late change", from: [1: small], to: [2: small], change: 4.8,
+              windows: { $0 < 4.5 ? [] : [small] }, finish: 5)
+    }
+
+    static func checkStalledRemoval() {
+        let screen = CGRect(x: 0, y: 0, width: 1024, height: 768)
+        let resume = DispatchSemaphore(value: 0)
+        let returned = DispatchSemaphore(value: 0)
+        let start = ProcessInfo.processInfo.systemUptime
+        var events: [String] = []
+        var release = 0.0
+        var removed = 0.0
+        CoverLock.remove(
+            screens: { [1: screen] }, reflow: { _, _ in true }, isLocked: { true },
+            loginWindows: {
+                precondition(resume.wait(timeout: .now() + 7) == .success)
+                returned.signal()
+                return [screen]
+            },
+            releaseInput: {
+                release = ProcessInfo.processInfo.systemUptime - start
+                events.append("release")
+            },
+            fade: { fatalError("unexpected fade on timeout") },
+            close: {
+                removed = ProcessInfo.processInfo.systemUptime - start
+                events.append("close")
+            })
+        print("Stalled window query: released at \(release) s, removed at \(removed) s")
+        precondition(release >= 5 && removed >= release && removed <= 5.3)
+        // Let the old lookup report full coverage during a new, still uncovered session.
+        var checks = 0
+        var secondSamples = 0
+        events.append("new cover")
+        CoverLock.remove(
+            screens: { [1: screen] }, reflow: { _, _ in true },
+            isLocked: { checks += 1; return checks <= 3 },
+            loginWindows: {
+                secondSamples += 1
+                if secondSamples == 1 {
+                    resume.signal()
+                    precondition(returned.wait(timeout: .now() + 1) == .success)
+                }
+                return []
+            },
+            releaseInput: { events.append("release again") },
+            fade: { events.append("fade") }, close: { events.append("close again") })
+        precondition(events == ["release", "close", "new cover", "fade", "release again", "close again"])
     }
 
     static func checkArtworkSize() {
@@ -408,6 +527,9 @@ private extension CoverTests {
         }
         let result = try! JSONSerialization.jsonObject(with: line) as! [String: Any]
         precondition(result["type"] as? String == "rd.cover.result" && result["ok"] as? Bool == true)
+        let displays = result["displays"] as! [CGDirectDisplayID]
+        let witness = ShutdownWitness(pid: child.processIdentifier, screens: displays.map(CGDisplayBounds))
+        witness.start()
         let start = DispatchTime.now()
         child.terminate()
         while child.isRunning && DispatchTime.now() < start + .milliseconds(10500) {
@@ -419,10 +541,99 @@ private extension CoverTests {
         }
         child.waitUntilExit()
         precondition(child.terminationReason == .exit && child.terminationStatus == 0)
-        if CoverLock.isLocked() {
+        let locked = CoverLock.isLocked()
+        witness.finish(locked: locked)
+        if locked {
             print("Verified lock after SIGTERM")
         } else {
             print("::warning::Lock not confirmed by IOConsoleLocked on this runner, verify on a physical Mac")
+        }
+    }
+}
+
+// Observe both windows in the same snapshot, independently of the helper's lock decision.
+private final class ShutdownWitness {
+    private let queue = DispatchQueue(label: "test.shutdown-windows")
+    private let ready = DispatchSemaphore(value: 0)
+    private let done = DispatchSemaphore(value: 0)
+    private let pid: pid_t
+    private let screens: [CGRect]
+    private var lockedAt: TimeInterval?
+    private var firstFull: TimeInterval?
+    private var lastCover: TimeInterval?
+    private var firstAbsent: TimeInterval?
+
+    init(pid: pid_t, screens: [CGRect]) {
+        self.pid = pid
+        self.screens = screens
+        precondition(!screens.isEmpty)
+    }
+
+    func start() {
+        queue.async { [self] in
+            sample()
+            precondition(lastCover != nil, "missing cover before SIGTERM")
+            ready.signal()
+            while done.wait(timeout: .now() + .milliseconds(10)) == .timedOut {
+                autoreleasepool { sample() }
+            }
+        }
+        ready.wait()
+    }
+
+    private func sample() {
+        let time = ProcessInfo.processInfo.systemUptime
+        if lockedAt == nil && CoverLock.isLocked() { lockedAt = time }
+        guard let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
+                as? [[String: Any]] else { return }
+        let level = Int(CGWindowLevelForKey(.screenSaverWindow))
+        var panelCount = 0
+        var login: [CGRect] = []
+        for window in list {
+            guard let layer = window[kCGWindowLayer as String] as? Int, layer >= level,
+                  let owner = window[kCGWindowOwnerPID as String] as? pid_t,
+                  let alpha = window[kCGWindowAlpha as String] as? Double, alpha >= 0.99 else { continue }
+            if owner == pid && layer == level {
+                // The lock animation scales the panels along with the desktop.
+                panelCount += 1
+            } else if layer > level,
+                      NSRunningApplication(processIdentifier: owner)?.bundleIdentifier == "com.apple.loginwindow",
+                      let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                      let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) {
+                login.append(rect)
+            }
+        }
+        if panelCount == screens.count {
+            lastCover = time
+        } else if firstAbsent == nil {
+            firstAbsent = time
+        }
+        if firstFull == nil && screens.allSatisfy({ screen in login.contains { $0.contains(screen) } }) {
+            firstFull = time
+        }
+    }
+
+    func finish(locked: Bool) {
+        done.signal()
+        queue.sync {
+            guard locked else { return }
+            // Even if the helper exited early, measure when the lock screen finally appeared.
+            let end = ProcessInfo.processInfo.systemUptime + 5
+            sample()
+            while firstFull == nil && ProcessInfo.processInfo.systemUptime < end {
+                Thread.sleep(forTimeInterval: 0.01)
+                sample()
+            }
+            let origin = lockedAt!
+            func ms(_ time: TimeInterval?) -> String {
+                time.map { String(Int((($0 - origin) * 1000).rounded())) } ?? "missing"
+            }
+            let timing = "ms from lock: login full \(ms(firstFull)), cover last \(ms(lastCover)), first absent \(ms(firstAbsent))"
+            FileHandle.standardError.write(Data((timing + "\n").utf8))
+            guard let firstFull, let lastCover, let firstAbsent,
+                  lastCover >= firstFull + 0.4, firstAbsent > lastCover else {
+                fatalError("cover did not stay through the lock animation: " + timing)
+            }
         }
     }
 }

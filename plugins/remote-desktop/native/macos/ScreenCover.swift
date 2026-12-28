@@ -25,6 +25,8 @@ final class ScreenCover {
     private let artwork = CoverArtwork()
     private var offset = CGPoint.zero
     private var panels: [CGDirectDisplayID: CoverPanel] = [:]
+    // Compare requested frames, never the temporary bounds of a window in the lock animation.
+    private var frames: [CGDirectDisplayID: CGRect] = [:]
 
     func apply(_ request: CoverSettings?, callback: CoverCallback? = nil) -> CoverStatus {
         queue.sync {
@@ -79,6 +81,7 @@ final class ScreenCover {
         var windows = Set<CGWindowID>()
         for id in ids {
             guard let panel = panels.removeValue(forKey: id) else { continue }
+            frames[id] = nil
             if let number = CGWindowID(exactly: panel.windowNumber) { windows.insert(number) }
             panel.orderOut(nil)
             panel.close()
@@ -101,6 +104,7 @@ final class ScreenCover {
             let panel = panels[id] ?? CoverPanel(frame: screen.frame)
             panel.setFrame(screen.frame, display: true)
             panels[id] = panel
+            frames[id] = screen.frame
             pixels[id] = screen.convertRectToBacking(screen.frame).size
         }
         close(panels.keys.filter { pixels[$0] == nil })
@@ -190,19 +194,68 @@ final class ScreenCover {
         }
     }
 
+    // Screen notifications normally run on the cover queue, which is busy removing
+    // the cover. Reuse the painted artwork without decoding, fading or rearming input.
+    @MainActor
+    private func refit(_ screens: CoverLock.Screens, until end: DispatchTime) -> Set<CGWindowID>? {
+        guard DispatchTime.now() < end, let primary = screens[CGMainDisplayID()],
+              let source = panels.values.compactMap({ $0.contentView?.subviews.last as? CoverView }).first
+        else { return nil }
+        for (id, bounds) in screens {
+            // Core Graphics uses the top left of the primary screen, AppKit its bottom left.
+            let frame = CGRect(x: bounds.minX, y: primary.height - bounds.maxY,
+                               width: bounds.width, height: bounds.height)
+            guard DispatchTime.now() < end else { return nil }
+            if frames[id] == frame { continue }
+            let panel = panels[id] ?? CoverPanel(frame: frame)
+            if panels[id] == nil {
+                panels[id] = panel
+                guard let root = panel.contentView else { return nil }
+                let view = CoverView(frame: root.bounds)
+                view.autoresizingMask = [.width, .height]
+                view.image = source.image
+                view.clock = source.clock
+                view.hint = source.hint
+                view.offset = source.offset
+                view.activity = source.activity
+                root.addSubview(view)
+            } else {
+                panel.setFrame(frame, display: true)
+            }
+            frames[id] = frame
+            panel.displayIfNeeded()
+            panel.alphaValue = 1
+        }
+        close(panels.keys.filter { screens[$0] == nil })
+        return Set(panels.values.compactMap { CGWindowID(exactly: $0.windowNumber) })
+    }
+
     private func remove() -> CoverStatus {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
-        if !panels.isEmpty {
-            fade { progress in
-                for panel in self.panels.values { panel.alphaValue = 1 - progress }
+        func releaseInput() {
+            tap?.stop()
+            tap = nil
+        }
+        func closePanels() {
+            DispatchQueue.main.sync {
+                close(Array(panels.keys))
+                Self.pumpEvents = false
             }
         }
-        tap?.stop()
-        tap = nil
-        DispatchQueue.main.sync {
-            close(Array(panels.keys))
-            Self.pumpEvents = false
+        if panels.isEmpty {
+            releaseInput()
+            closePanels()
+        } else {
+            CoverLock.remove(reflow: { [self] screens, end in
+                guard let ids = DispatchQueue.main.sync(execute: { self.refit(screens, until: end) }),
+                      ids.count == screens.count else { return false }
+                return CoverFilters.shared.prepare(ids, until: end)
+            }, releaseInput: releaseInput, fade: {
+                fade { progress in
+                    for panel in self.panels.values { panel.alphaValue = 1 - progress }
+                }
+            }, close: closePanels)
         }
         settings = nil
         callback = nil
