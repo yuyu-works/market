@@ -56,7 +56,7 @@ const TEXT = {
     read: '读取于',
     monthly: '每月',
     emptyTitle: '没有可显示的额度',
-    empty: '用订阅账号登录的智能体，在 鱼鱼 Code 读取到额度后会显示在这里。',
+    empty: '用订阅账号登录的智能体，在鱼鱼 Code 读取到额度后会显示在这里。',
   },
 }
 

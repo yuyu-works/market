@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "github-bot",
-  "version": "1.2.10",
+  "version": "1.2.11",
   "description": "Bidirectional GitHub Bot channel for Yuyu Code Bots over direct local polling, as your own GitHub App or with a PAT.",
   "author": { "name": "Kettu" },
   "license": "MIT",

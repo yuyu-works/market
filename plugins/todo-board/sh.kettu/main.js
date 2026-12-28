@@ -99,7 +99,7 @@ const IN_CHINESE = {
   [NO_TITLE]: '卡片需要一个标题',
   [FULL]: `看板最多放 ${LIMITS.cards} 张卡片，请先删除一些已完成的。`,
   [AT_WORK]: '已经有智能体在做这张卡片',
-  [PROJECT_GONE]: '这张卡片的项目已不在 鱼鱼 Code 里，请换一个项目，或者不选项目。',
+  [PROJECT_GONE]: '这张卡片的项目已不在鱼鱼 Code 里，请换一个项目，或者不选项目。',
 }
 /** @param {any} error @param {string} locale */
 const said = (error, locale) => (locale === 'zh-CN' && IN_CHINESE[message(error)]) || message(error)

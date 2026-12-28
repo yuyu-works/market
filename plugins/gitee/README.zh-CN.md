@@ -1,11 +1,11 @@
-在 鱼鱼 Code 里处理 Gitee 的 Issue 和 Pull Request。
+在鱼鱼 Code 里处理 Gitee 的 Issue 和 Pull Request。
 
 能做什么
 - 会话旁边的面板列出项目仓库的 Issue 和 Pull Request。打开一个可以看正文和评论，也可以关闭 Issue。
 - 提及 Issue 或 Pull Request：在输入框里输入 @ 选择一个，智能体会读到标题、状态、标签、作者和正文。
 - 引用：回复里的 gitee.com Issue 或 Pull Request 地址会显示成带标题和状态的链接，鼠标指向时显示详情。
 - 从当前分支创建 Pull Request。
-- 给智能体的工具：列出、读取、创建和更新 Issue，列出、读取和创建 Pull Request，以及发表评论。和其他工具一样，智能体使用前 鱼鱼 Code 会先问你。
+- 给智能体的工具：列出、读取、创建和更新 Issue，列出、读取和创建 Pull Request，以及发表评论。和其他工具一样，智能体使用前鱼鱼 Code 会先问你。
 
 怎么设置
 1. 打开一个 Git 远端在 gitee.com 的项目。公开仓库可以直接读取。

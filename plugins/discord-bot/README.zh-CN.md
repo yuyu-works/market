@@ -5,7 +5,7 @@
 怎么设置
 1. 在 Discord 开发者后台建一个应用，起好名字、设好头像。在 Bot 页打开 Message Content Intent，复制 Bot Token。
 2. 在 OAuth2 URL Generator 里选 bot，勾上 View Channels、Send Messages、Send Messages in Threads、Attach Files、Read Message History 和 Add Reactions，用生成的链接把机器人邀请进服务器。
-3. 在鱼鱼 Code 里打开 Bot，进入 设置 › 入口，用这个 Token 连接 Discord。鱼鱼 Code 会先测试，再把它存进 Bot 所在电脑的钥匙串，由那台电脑收发消息。
+3. 在鱼鱼 Code 里打开 Bot，进入 设置 › 渠道，用这个 Token 连接 Discord。鱼鱼 Code 会先测试，再把它存进 Bot 所在电脑的钥匙串，由那台电脑收发消息。
 4. 在那里拿一个绑定码，私信机器人发送 /pair 加绑定码。你的 Discord 账号对所有机器人都一样，其他 Bot 的机器人不用再绑定。
 5. 想在哪个频道用就在哪里 @ 它。第一次时，鱼鱼 Code 会问你要不要让 Bot 进这个频道。
 

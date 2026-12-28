@@ -105,7 +105,7 @@ const TEXT = {
     add: '添加仓库',
     project: '项目',
     find: '查找其中的仓库',
-    noProjects: '请先在 鱼鱼 Code 里打开一个项目。',
+    noProjects: '请先在鱼鱼 Code 里打开一个项目。',
     found: '{name} 里的仓库',
     foundNote: '查找范围是项目文件夹和它的下一层文件夹。',
     choose: '自动拉取这些仓库',

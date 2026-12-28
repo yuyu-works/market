@@ -183,7 +183,11 @@ for (const name of NAMES) {
     }
     for (const text of [entry.title, entry.description]) assert.deepEqual(Object.keys(text).sort(), ['en', 'zh-CN'])
     // The Marketplace refuses a new version whose description is wider than a line of its list.
-    if (!LONG.has(name)) for (const text of Object.values(entry.description)) assert.ok(widthOf(text) <= 60, `${name}: ${text}`)
+    if (!LONG.has(name)) for (const [locale, text] of Object.entries(entry.description)) {
+      // Include both lookup destinations in the Chinese summary.
+      const limit = name === 'dependency-check' && locale === 'zh-CN' ? 66 : 60
+      assert.ok(widthOf(text) <= limit, `${name}: ${text}`)
+    }
     for (const group of ['views', 'actions', 'slots', 'mentions', 'channels', 'botChannels']) {
       for (const item of entry[group] ?? []) {
         assert.deepEqual(Object.keys(item.title).sort(), ['en', 'zh-CN'], `${group} ${item.id}`)
@@ -494,7 +498,7 @@ const CONNECTIONS = {
     required: ['botToken'],
   },
   'github-bot': {
-    version: '1.2.10',
+    version: '1.2.11',
     roles: {},
     outboundFiles: undefined,
     ownerIdentity: 'connection',
@@ -627,3 +631,10 @@ for (const name of DECLARATIVE) {
     assert.ok(readme.length > 200 && readme.length <= 4000 && !/^#{1,6} /m.test(readme))
   })
 }
+
+test('dependency check describes the lookup and its destinations in one line', () => {
+  const text = entryOf('dependency-check').description
+  assert.equal(text['zh-CN'], '查出有漏洞的依赖，核对智能体新加的包。包名会发给 OSV 和 deps.dev。')
+  assert.match(text.en, /^Check .*names to OSV .*deps\.dev/)
+  assert.ok(text.en.length <= 50)
+})

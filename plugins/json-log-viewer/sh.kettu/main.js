@@ -21,7 +21,7 @@ const TEXT = {
     problems: 'Lines with errors',
   },
   'zh-CN': {
-    large: '超过 1 MB 的文件需要 鱼鱼 Code 0.2.17 或更新的版本，而且要放在你的某个项目里才能打开。',
+    large: '超过 1 MB 的文件需要鱼鱼 Code 0.2.17 或更新的版本，而且要放在你的某个项目里才能打开。',
     tooLarge: '这个文件超过了 {size} MB。JSON 需要整个读取，所以无法显示。',
     moving: '这个文件正在写入，请稍后重新打开。',
     notText: '这个文件不是文本。',

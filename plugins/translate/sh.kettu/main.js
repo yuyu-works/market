@@ -92,9 +92,9 @@ const TEXT = {
     same: '这段文字已经是「{language}」', sameNote: '请选择要译成的语言。',
     new: '翻译一段文字', hint: '也可以在消息、选中的文字或输入框旁边点「翻译」，译文会显示在这里。', text: '文字', into: '译成', auto: '自动', autoNote: '译成「{first}」；本来就是「{first}」的，译成「{second}」。', oneNote: '译成「{first}」。',
     earlier: '以前的翻译', open: '打开', remove: '删除', removeAsk: '删除这条翻译？', clear: '清空翻译记录', clearAsk: '删除全部翻译记录？', cleared: '已删除',
-    model: '模型', light: '鱼鱼 Code 的轻量模型', modelNote: '文字会发给这个模型。轻量模型可以在 鱼鱼 Code 的设置里选择。', provider: '服务商', name: '模型', nameNote: '服务商使用的模型 ID。留空则用服务商的默认模型。', save: '保存', saved: '已保存',
+    model: '模型', light: '鱼鱼 Code 的轻量模型', modelNote: '文字会发给这个模型。轻量模型可以在鱼鱼 Code 的设置里选择。', provider: '服务商', name: '模型', nameNote: '服务商使用的模型 ID。留空则用服务商的默认模型。', save: '保存', saved: '已保存',
     blank: '没有可以翻译的文字。', gone: '这条翻译已经不在了。', draftLong: '草稿最多 {count} 个字符。', draftSame: '草稿已经是「{language}」了。', slow: '模型用时太久，草稿没有改动。', silent: '模型没有给出回答。',
-    noModel: '还没有可用的模型。请在 鱼鱼 Code 的设置里添加模型服务商，或在下面选择一个模型。', noChoice: '选择的模型已经不在了，请在下面另选一个。',
+    noModel: '还没有可用的模型。请在鱼鱼 Code 的设置里添加模型服务商，或在下面选择一个模型。', noChoice: '选择的模型已经不在了，请在下面另选一个。',
   },
 }
 /** @typedef {keyof typeof TEXT.en} Word */

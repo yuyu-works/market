@@ -25,8 +25,8 @@
         "zh-CN": "依赖检查"
       },
       "description": {
-        "en": "Send package names and versions to OSV and deps.dev.",
-        "zh-CN": "发包名和版本到 OSV 和 deps.dev，请先排除私有包。"
+        "en": "Check dependencies. Send names to OSV and deps.dev",
+        "zh-CN": "查出有漏洞的依赖，核对智能体新加的包。包名会发给 OSV 和 deps.dev。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
