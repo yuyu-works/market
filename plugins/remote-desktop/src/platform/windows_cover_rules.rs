@@ -431,3 +431,57 @@ pub fn panel_assignment(old: &[[i32; 4]], new: &[[i32; 4]]) -> Vec<Option<usize>
     }
     result
 }
+
+#[test]
+fn displaced_panel_is_retained_but_not_reported() {
+    let (visible, retiring) = partition_panels(
+        [("fixed", true, true), ("moved", true, false)],
+        PanelPhase::Report,
+        |p| (p.1, p.2),
+    );
+    assert_eq!(visible.len(), 1);
+    assert_eq!(retiring[0].0, "moved");
+}
+#[test]
+fn lost_affinity_cannot_claim_a_replacement() {
+    let (usable, retiring) = partition_panels(
+        [("lost", false, true), ("moved", true, false)],
+        PanelPhase::Assign,
+        |p| (p.1, p.2),
+    );
+    assert_eq!(usable[0].0, "moved");
+    assert_eq!(retiring[0].0, "lost");
+}
+#[test]
+fn compare_all_monitor_positions_without_order() {
+    let a = [-640, 0, 0, 480];
+    let b = [0, 0, 800, 600];
+    assert!(same_layout(vec![b, a], vec![a, b]));
+    assert!(!same_layout(vec![b], vec![a, b]));
+    assert!(!same_layout(vec![b, b], vec![a, b]));
+    assert!(!same_layout(vec![b], vec![[0, 0, 1024, 768]]));
+}
+
+pub enum PanelPhase {
+    Assign,
+    Report,
+}
+
+/// The second group still owns its windows. Even a displaced window can
+/// be protecting part of the desktop until the next layout succeeds.
+pub fn partition_panels<T>(
+    panels: impl IntoIterator<Item = T>,
+    phase: PanelPhase,
+    status: impl Fn(&T) -> (bool, bool),
+) -> (Vec<T>, Vec<T>) {
+    panels.into_iter().partition(|p| {
+        let (excluded, opaque) = status(p);
+        excluded && (matches!(phase, PanelPhase::Assign) || opaque)
+    })
+}
+
+pub fn same_layout(mut monitors: Vec<[i32; 4]>, mut panels: Vec<[i32; 4]>) -> bool {
+    monitors.sort_unstable();
+    panels.sort_unstable();
+    monitors == panels
+}
