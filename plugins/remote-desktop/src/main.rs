@@ -184,6 +184,10 @@ async fn run_host(
         id: serde_json::Value,
         task: tokio::task::JoinHandle<platform::CoverResult>,
     }
+    enum Notification {
+        Cover(PluginStdioMessage),
+        Finished((String, u32, u32)),
+    }
     let mut removal: Option<Removal> = None;
     let mut queued = std::collections::VecDeque::new();
     let mut closing = false;
@@ -380,9 +384,30 @@ async fn run_host(
                     HostStdioMessage::Quit => closing = true,
                 }
             }
-            Some(event) = cover_events.recv() => {
-                if lock_on_exit.is_some() && writer.send(&event).is_err() {
-                    break;
+            // Keep shutdown and cover replies prioritized, but poll notifications fairly.
+            notification = async {
+                let finished = async {
+                    match sessions.as_mut() {
+                        Some(mgr) => mgr.next_finished().await,
+                        None => std::future::pending().await,
+                    }
+                };
+                tokio::select! {
+                    Some(event) = cover_events.recv() => Notification::Cover(event),
+                    viewer = finished => Notification::Finished(viewer),
+                }
+            } => {
+                match notification {
+                    Notification::Cover(event) => {
+                        if lock_on_exit.is_some() && writer.send(&event).is_err() {
+                            break;
+                        }
+                    }
+                    Notification::Finished(finished) => {
+                        if let Some(mgr) = sessions.as_mut() {
+                            mgr.finish_viewer(finished).await;
+                        }
+                    }
                 }
             }
             bus_ev = async {
