@@ -97,7 +97,7 @@ struct IslandRequest: Codable, Equatable {
   /// Set when `lines` is all of the text: an answer that allows it gives this back once all of it
   /// was on screen. An older Kettu, which sends only what fits the card, never sets it.
   var whole: String? = nil
-  let options: [IslandOption]
+  var options: [IslandOption]
   let askedAt: Double?
 }
 
@@ -171,6 +171,7 @@ struct MainMessage: Decodable {
   let type: String
   // hello
   let protocolVersion: Int?
+  let features: [String]?
   let version: String?
   let locale: String?
   let strings: [String: String]?
@@ -203,7 +204,7 @@ struct MainMessage: Decodable {
   let message: String?
 
   enum CodingKeys: String, CodingKey {
-    case type, version, locale, strings, colorMode, style, stuckAfterMs, seq, rows, requests, summary
+    case type, version, features, locale, strings, colorMode, style, stuckAfterMs, seq, rows, requests, summary
     case removedRows, order, removedRequests, requestOrder, row, kind, title, body, id, result
     case message, notices, mark, percent, action, label
     case protocolVersion = "protocol"
@@ -255,6 +256,7 @@ enum HelperMessage {
 
 /// What this helper can do beyond the protocol, which an older Yuyu Code ignores. `wholeText`: it
 /// draws a request's whole text and lets it be allowed only once all of it was on screen.
-let helperFeatures = ["wholeText"]
+let denyDuringRefresh = "denyDuringRefresh"
+let helperFeatures = ["wholeText", denyDuringRefresh]
 
 let helperVersion = "1.1.1"

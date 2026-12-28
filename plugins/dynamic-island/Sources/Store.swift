@@ -3,6 +3,7 @@ import Foundation
 /// The view as main last sent it, kept in step through numbered changes. A change whose number
 /// does not follow the last one means one was lost, so the whole view is asked for again.
 final class Store {
+  private var canCancelGrant = false
   private(set) var strings: [String: String] = [:]
   private(set) var locale = "en"
   private(set) var colorMode = "light"
@@ -24,6 +25,7 @@ final class Store {
   }
 
   func hello(_ message: MainMessage) {
+    canCancelGrant = message.features?.contains(denyDuringRefresh) == true
     if let strings = message.strings { self.strings = strings }
     if let locale = message.locale { self.locale = locale }
     if let colorMode = message.colorMode { self.colorMode = colorMode }
@@ -44,13 +46,22 @@ final class Store {
     style = IslandStylePreference(rawValue: raw) ?? .auto
   }
 
+  /// Older desktops refuse the second click even while they are still checking the first.
+  /// Keep grants in the desktop window. Clicks and numeric shortcuts use the same options.
+  private func available(_ request: IslandRequest) -> IslandRequest {
+    guard !canCancelGrant else { return request }
+    var card = request
+    card.options.removeAll(where: request.grants)
+    return card
+  }
+
   func view(_ message: MainMessage) {
     let rows = message.rows ?? []
     let requests = message.requests ?? []
     self.rows = Dictionary(rows.map { ($0.key, $0) }, uniquingKeysWith: { _, last in last })
     order = rows.map(\.key)
     self.requests = Dictionary(
-      requests.map { ($0.key, $0) }, uniquingKeysWith: { _, last in last })
+      requests.map { ($0.key, available($0)) }, uniquingKeysWith: { _, last in last })
     requestOrder = requests.map(\.key)
     notices = message.notices ?? []
     if let summary = message.summary { self.summary = summary }
@@ -73,7 +84,7 @@ final class Store {
       for row in message.rows ?? [] where !order.contains(row.key) { order.append(row.key) }
     }
     for key in message.removedRequests ?? [] { requests[key] = nil }
-    for request in message.requests ?? [] { requests[request.key] = request }
+    for request in message.requests ?? [] { requests[request.key] = available(request) }
     if let requestOrder = message.requestOrder {
       self.requestOrder = requestOrder
     } else {

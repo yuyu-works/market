@@ -10,7 +10,11 @@ extension IslandTestRunner {
     private let store = Store()
     private var seq = 0
 
-    init() {
+    init(legacy: Bool = false) {
+      if !legacy {
+        let hello = #"{"type":"hello","features":["denyDuringRefresh"]}"#
+        store.hello(try! JSONDecoder().decode(MainMessage.self, from: Data(hello.utf8)))
+      }
       var note: ((HelperMessage) -> Void)?
       model = IslandModel(store: store, send: { note?($0) })
       model.geometry = IslandGeometry(
@@ -103,16 +107,24 @@ extension IslandTestRunner {
   private static func testAnswersToEitherKettu() {
     let ready = HelperMessage.ready.json
     expect(ready["protocol"] as? Int == 4, "the protocol stays the one an older Kettu takes")
-    expect(ready["features"] as? [String] == ["wholeText"], "the helper says it draws whole texts")
+    expect(
+      ready["features"] as? [String] == ["wholeText", "denyDuringRefresh"],
+      "the helper advertises whole texts and cancellation")
 
-    // An older Kettu sends no `whole`, and offers to allow only what fits its card.
-    let old = Island()
-    old.view([request("a", ["ls"], whole: nil)])
-    old.model.expand(by: .request)
-    old.answer("allow_once")
-    expect(old.answers.count == 1, "an older Kettu's request is answered as before")
-    expect(old.answers.first?["seen"] == nil, "with nothing it does not know")
-    expect(old.answers.first?["requestId"] == nil, "legacy answers carry no request identity")
+    // A desktop without cancellation support can still receive a denial.
+    for token in [nil, "t"] {
+      let old = Island(legacy: true)
+      old.view([request("a", ["ls"], whole: token)])
+      old.model.expand(by: .request)
+      old.read()
+      old.answer("allow_once")
+      old.answer("allow_always")
+      expect(old.answers.isEmpty, "an older desktop cannot cancel an outstanding grant")
+      old.answer("deny")
+      expect(old.answers.count == 1 && old.answers.first?["option"] as? String == "p0",
+        "only the denial reaches the older desktop")
+      expect(old.answers.first?["requestId"] == nil, "legacy answers carry no request identity")
+    }
 
     let new = Island()
     new.view([request("a", ["ls"], whole: "t1")])
@@ -164,7 +176,7 @@ extension IslandTestRunner {
     early.receipt(1, "failed")
     expect(early.model.note?.ok == false, "a denial that was too late reports failure")
 
-    // An older main, or a grant already sent to the host, can reject the second click.
+    // A grant already sent to the host can no longer be canceled.
     for (style, label) in [("allow_once", "Allow once"), ("allow_always", "Always allow")] {
       let late = Island()
       late.view([request("a", ["ls"], whole: nil)])
