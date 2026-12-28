@@ -1,6 +1,6 @@
 Write a message now and have Yuyu Code send it to the session later: at a time you pick, once a limit of your plan resets, or when another session has finished.
 
-Agents can queue 3 reminders per session and resume up to 3 times in a row. Only messages you send through Send later reset the count. Stop a session to cancel its agent reminders. These limits do not apply to messages you schedule.
+Agents can queue 3 reminders per session and resume up to 3 times in a row. The count resets when a separate chat turn ends. A message in the same turn as a reminder keeps the count unchanged. Stop a session to cancel its agent reminders. These limits do not apply to messages you schedule.
 
 What you get
 - A clock beside the message box. It takes along what you have typed, keeps it safe, and asks when to send it. Until you pick a time it waits as a draft.

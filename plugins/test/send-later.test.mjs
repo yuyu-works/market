@@ -193,6 +193,8 @@ test('three consecutive self sends persist across reloads and user schedules sta
   await add(next, { text: 'User message' })
   await next.advance(61 * MINUTE)
   assert.deepEqual(sent(next), [['s1', 'User message']])
+  await assert.rejects(remind(next), /3 consecutive/)
+  await ends(next, session)
   await remind(next)
 })
 
@@ -209,7 +211,38 @@ test('a group of reminders cannot extend a chain past three deliveries', async (
   assert.equal(sent(plugin).length, 3)
   assert.equal(waiting(plugin).length, 0)
   await assert.rejects(remind(plugin), /3 consecutive/)
-  // A user session can also be woken by something other than its owner.
   await ends(plugin, session)
+  await remind(plugin)
+})
+
+test('a separate chat turn starts a fresh run of three reminders', async () => {
+  const session = { ...shop, origin: 'user' }
+  const plugin = later({ sessions: [session] })
+  const deliver = async () => {
+    await remind(plugin)
+    await plugin.advance(3 * MINUTE)
+    await ends(plugin, session)
+  }
+  await deliver()
+  await deliver()
+  await ends(plugin, session)
+  for (let n = 0; n < 3; n++) await deliver()
+  assert.equal(sent(plugin).length, 5)
   await assert.rejects(remind(plugin), /3 consecutive/)
+})
+
+test('a reminder turn stays counted across a restart and a shared turn', async () => {
+  const session = { ...shop, origin: 'user' }
+  const plugin = later({ sessions: [session] })
+  for (let n = 0; n < 3; n++) {
+    await remind(plugin)
+    await plugin.advance(3 * MINUTE)
+    if (n < 2) await ends(plugin, session)
+  }
+  const next = later({ storage: Object.fromEntries(plugin.storage), sessions: [session] })
+  // The user may also have spoken during the third reminder's turn.
+  await ends(next, session)
+  await assert.rejects(remind(next), /3 consecutive/)
+  await ends(next, session)
+  await remind(next)
 })
