@@ -2,10 +2,12 @@
 //!
 //! Talks to Yuyu Code's main host process over:
 //! 1. Line-delimited stdio JSON (`kettu.handshake`, `rd.ready`, `rd.error`, `rd.state`, `rd.probe`,
-//!    `rd.requestPermission`, `rd.disconnectAll`, `quit`)
+//!    `rd.requestPermission`, `rd.cover`, `rd.localInput`, `rd.disconnectAll`, `quit`)
 //! 2. Local `0600` Stream Bus binary socket (`KS` v1) carrying `rd/control` and `rd/video` channels.
 
 mod capture_feed;
+#[cfg(test)]
+mod cover_tests;
 mod cursor;
 #[cfg(test)]
 mod display_switch_tests;
@@ -21,12 +23,13 @@ mod uipi;
 mod win_clicks;
 
 use platform::create_backend;
-use rd_ipc::{read_stdio_lines, BusEvent, StdioWriter, StreamBusClient};
+use rd_ipc::{stdio::read_stdio_with_exit, BusEvent, StdioWriter, StreamBusClient};
 use rd_protocol::{
     HostStdioMessage, PluginStdioMessage, PLUGIN_CAPABILITIES, PLUGIN_ID, PLUGIN_VERSION,
 };
 use session::SessionManager;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 fn should_use_synthetic_source() -> bool {
     let arg_flag = std::env::args().any(|a| a == "--synthetic-test-source");
@@ -95,8 +98,76 @@ fn main() {
 async fn async_main() {
     let synthetic = should_use_synthetic_source();
     let backend = create_backend(synthetic);
+    run_stdio(backend, Duration::from_secs(10)).await;
+}
+
+// EOF can arrive before the loop processes its first queued cover. Remember both
+// events, and never hold this mutex across a platform call.
+#[derive(Default)]
+struct CoverExit {
+    started: Option<Instant>,
+    #[cfg(target_os = "macos")]
+    timeout: Option<Duration>,
+    #[cfg(target_os = "macos")]
+    armed: bool,
+}
+
+impl CoverExit {
+    fn begin(&mut self) -> Instant {
+        let start = *self.started.get_or_insert_with(Instant::now);
+        #[cfg(target_os = "macos")]
+        if let Some(timeout) = self.timeout.take_if(|_| self.armed) {
+            std::thread::spawn(move || {
+                std::thread::sleep(timeout.saturating_sub(start.elapsed()));
+                unsafe { macos_emergency_exit(0) }
+            });
+        }
+        start
+    }
+
+    #[cfg(target_os = "macos")]
+    fn arm(&mut self) {
+        self.armed = true;
+        if self.started.is_some() {
+            self.begin();
+        }
+    }
+}
+
+async fn run_stdio(backend: Arc<dyn platform::PlatformBackend>, timeout: Duration) {
+    let exit = Arc::new(Mutex::new(CoverExit {
+        #[cfg(target_os = "macos")]
+        timeout: Some(timeout),
+        ..Default::default()
+    }));
+    let reader = exit.clone();
+    let rx = read_stdio_with_exit(move || {
+        reader.lock().unwrap().begin();
+    });
+    // Leave a second for removing the panels and stopping the runtime.
+    run_host(
+        backend,
+        rx,
+        exit,
+        timeout.saturating_sub(Duration::from_secs(1)),
+    )
+    .await;
+}
+
+async fn run_host(
+    backend: Arc<dyn platform::PlatformBackend>,
+    mut stdio_rx: tokio::sync::mpsc::Receiver<HostStdioMessage>,
+    exit: Arc<Mutex<CoverExit>>,
+    lock_budget: Duration,
+) {
     let writer = StdioWriter::new();
-    let mut stdio_rx = read_stdio_lines();
+    // None means no cover. A preview is Some(false).
+    let mut lock_on_exit = None;
+    let (_cover_tx, mut cover_events) =
+        tokio::sync::mpsc::unbounded_channel::<PluginStdioMessage>();
+    #[cfg(target_os = "macos")]
+    let mut listening = false;
+    let (_term_tx, mut term_rx) = tokio::sync::mpsc::channel(1);
 
     let mut bus_events: Option<tokio::sync::mpsc::Receiver<BusEvent>> = None;
     let mut sessions: Option<SessionManager> = None;
@@ -110,9 +181,10 @@ async fn async_main() {
     loop {
         tokio::select! {
             biased;
+            Some(()) = term_rx.recv() => break,
             stdio_msg = stdio_rx.recv() => {
                 let Some(msg) = stdio_msg else {
-                    // Host closed stdin: shut down cleanly within 1000ms.
+                    // EOF, quit and SIGTERM share the same teardown.
                     break;
                 };
                 match msg {
@@ -170,6 +242,42 @@ async fn async_main() {
                         }
                         ready_emitted = true;
                     }
+                    HostStdioMessage::RdCover { id, request } => {
+                        #[cfg(target_os = "macos")]
+                        if request.on && !listening {
+                            platform::macos::subscribe_cover_events(_cover_tx.clone());
+                            use tokio::signal::unix::{signal, SignalKind};
+                            let Ok(mut signal) = signal(SignalKind::terminate()) else {
+                                let _ = writer.send(&PluginStdioMessage::RdCoverResult {
+                                    id, state: Default::default(), image_failed: false,
+                                });
+                                continue;
+                            };
+                            let tx = _term_tx.clone();
+                            let shutdown = exit.clone();
+                            exit.lock().unwrap().arm();
+                            tokio::spawn(async move {
+                                signal.recv().await;
+                                shutdown.lock().unwrap().begin();
+                                let _ = tx.send(()).await;
+                            });
+                            listening = true;
+                        }
+                        let result = if request.on {
+                            backend.cover_screen(&request)
+                        } else {
+                            backend.uncover_screen()
+                        };
+                        // A failed replacement leaves the previous cover in force.
+                        if result.state.ok || (lock_on_exit.is_none() && !result.state.displays.is_empty()) {
+                            lock_on_exit = request.on.then_some(request.lock_if_host_gone.unwrap_or(false));
+                        }
+                        if writer.send(&PluginStdioMessage::RdCoverResult {
+                            id, state: result.state, image_failed: result.image_failed,
+                        }).is_err() {
+                            break;
+                        }
+                    }
                     HostStdioMessage::RdProbe { id } => {
                         let permissions = backend.probe_permissions();
                         let displays = backend.list_displays();
@@ -219,6 +327,11 @@ async fn async_main() {
                     }
                 }
             }
+            Some(event) = cover_events.recv() => {
+                if lock_on_exit.is_some() && writer.send(&event).is_err() {
+                    break;
+                }
+            }
             bus_ev = async {
                 match bus_events.as_mut() {
                     Some(rx) => rx.recv().await,
@@ -264,9 +377,26 @@ async fn async_main() {
         }
     }
 
+    if let Some(lock) = lock_on_exit {
+        let start = exit.lock().unwrap().begin();
+        if lock {
+            let lock_budget = lock_budget.saturating_sub(start.elapsed());
+            let platform = backend.clone();
+            let task = tokio::task::spawn_blocking(move || platform.lock_screen());
+            let _ = tokio::time::timeout(lock_budget, task).await;
+        }
+        backend.uncover_screen();
+    }
+
     // Graceful teardown: stop all capture streams, release held inputs & free encoders immediately.
     if let Some(ref mut mgr) = sessions {
         mgr.disconnect_all().await;
     }
     backend.release_all_inputs();
+}
+
+#[cfg(target_os = "macos")]
+extern "C" {
+    #[link_name = "_exit"]
+    fn macos_emergency_exit(status: i32) -> !;
 }

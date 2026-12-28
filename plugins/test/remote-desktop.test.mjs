@@ -578,7 +578,7 @@ test('remote-desktop binary E2E: stdio handshake, 0600 Stream Bus, H.264 avcC+ID
       'video.rate',
       'input.sideButtons',
     ]
-    if (process.platform === 'darwin') expectedCapabilities.push('input.zoom')
+    if (process.platform === 'darwin') expectedCapabilities.push('input.zoom', 'screen.cover')
     assert.deepEqual(ready.capabilities, expectedCapabilities)
     assert.equal(ready.permissions.screenRecording, true)
     assert.equal(ready.permissions.accessibility, true)
@@ -903,4 +903,24 @@ test('remote-desktop binary names the protocol versions it speaks before it refu
   } finally {
     clearTimeout(timer)
   }
+})
+
+test('malformed cover requests do not interrupt stdio probes', (t) => {
+  const bin = resolveCompiledBinary()
+  if (!bin) return t.skip('remote-desktop binary not built')
+  const input = [
+    { type: 'kettu.handshake', protocolVersion: 4, pluginId: 'sh.kettu.remote-desktop' },
+    { type: 'rd.cover', id: 1, on: 'wrong-type', image: '/private-image.jpg' },
+    { type: 'rd.cover', id: 2, on: true, passKeys: [{ code: 42 }] },
+    { type: 'rd.probe', id: 3 },
+    { type: 'quit' },
+  ].map((line) => JSON.stringify(line)).join('\n') + '\n'
+  const { stdout, stderr, status } = spawnSync(bin, ['--synthetic-test-source'], {
+    input, encoding: 'utf8', timeout: 5000,
+  })
+  assert.equal(status, 0)
+  assert.doesNotMatch(stderr, /wrong-type|private-image/)
+  const replies = stdout.trim().split('\n').map((line) => JSON.parse(line))
+  assert.deepEqual(replies.map((m) => m.type), ['rd.ready', 'rd.probe.result'])
+  assert.equal(replies[1].id, 3)
 })

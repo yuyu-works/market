@@ -1,0 +1,445 @@
+// Window-free checks run everywhere. Only an explicitly opted-in hosted runner may touch the desktop.
+import AppKit
+import ApplicationServices
+import ScreenCaptureKit
+
+@main
+struct CoverTests {
+    static func main() {
+        checkStreamSnapshot()
+        checkLockDeadline()
+        checkArtworkSize()
+        checkLocalInput()
+        checkPassThrough()
+        checkHeldInputs()
+        checkGestures()
+        let env = ProcessInfo.processInfo.environment
+        guard env["KETTU_RD_LIVE_COVER"] == "1", env["GITHUB_ACTIONS"] == "true",
+              env["RUNNER_ENVIRONMENT"] == "github-hosted" else {
+            print("SKIP live desktop checks (requires an opted-in GitHub-hosted Mac)")
+            return
+        }
+        kettu_rd_macos_init_main_thread()
+        DispatchQueue.global().async {
+            if CommandLine.arguments.contains("--input-child") {
+                checkInputChild()
+            } else {
+                checkWindows()
+                checkInput()
+                checkShutdown()
+            }
+            kettu_rd_macos_stop_main_loop()
+        }
+        kettu_rd_macos_run_main_loop()
+    }
+
+    static func checkStreamSnapshot() {
+        let streams = CoverStreams()
+        autoreleasepool {
+            let stream = SCStream(filter: SCContentFilter(), configuration: SCStreamConfiguration(),
+                                  delegate: nil)
+            streams.add(stream, display: 42)
+            let active = streams.snapshot()
+            precondition(active.count == 1 && active[0].0 === stream && active[0].1 == 42)
+        }
+        precondition(streams.snapshot().isEmpty)
+    }
+
+    static func checkLockDeadline() {
+        for available in [false, true] {
+            var time = 0.0, locks = 0, sleeps = 0
+            CoverLock.retry(isLocked: { false }, request: {
+                locks += 1
+                return available
+            }, sleepDisplay: { sleeps += 1 }, now: { time }, wait: { time += $0 })
+            precondition(time >= 9 && time < 9.1 && locks >= 2 && sleeps >= 2)
+        }
+        var time = 0.0
+        CoverLock.retry(isLocked: { time >= 0.3 }, request: { true },
+                        sleepDisplay: { fatalError("already locked") },
+                        now: { time }, wait: { time += $0 })
+        precondition(time < 0.5)
+    }
+
+    static func checkArtworkSize() {
+        let screen = CGSize(width: 1440, height: 900)
+        precondition(CoverArtwork.decodeSize(width: 2000, height: 4000, orientation: 1,
+                                             screen: screen) == 2880)
+        precondition(CoverArtwork.decodeSize(width: 4000, height: 2000, orientation: 6,
+                                             screen: screen) == 2880)
+        precondition(CoverArtwork.decodeSize(width: 4000, height: 2000, orientation: 1,
+                                             screen: screen) == 1800)
+        precondition(CoverArtwork.decodeSize(width: 600, height: 800, orientation: 1,
+                                             screen: screen) == 800)
+    }
+
+    static func checkPassThrough() {
+        let outside = CGPoint(x: 20, y: 20)
+        let inside = CGPoint(x: -40, y: 20)
+        let chord: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand]
+        var rules = CoverRules(rects: [CGRect(x: -120, y: 0, width: 120, height: 44)],
+                               keys: [CoverShortcut(code: 47, flags: chord.rawValue)])
+        func passes(_ type: CGEventType, _ point: CGPoint = .zero, button: Int64 = 0,
+                    code: Int64 = 0, flags: CGEventFlags = [], pid: Int64 = 0) -> Bool {
+            rules.decide(type, source: pid, ownPID: 12, point: point,
+                         button: button, key: code, flags: flags).allow
+        }
+        precondition(!passes(.leftMouseDown, outside))
+        precondition(!passes(.leftMouseDragged, inside))
+        precondition(!passes(.leftMouseUp, inside))
+        precondition(passes(.leftMouseDown, inside))
+        precondition(!passes(.rightMouseUp, outside, button: 1))
+        precondition(!passes(.leftMouseUp, outside, pid: 13))
+        precondition(!passes(.leftMouseDragged, outside, pid: 13))
+        precondition(passes(.leftMouseDragged, outside))
+        precondition(passes(.leftMouseUp, outside))
+        precondition(!passes(.leftMouseDragged, inside))
+        precondition(!passes(.scrollWheel, inside))
+        precondition(passes(.mouseMoved, outside))
+        precondition(!passes(.flagsChanged, code: 55, flags: .maskCommand))
+        precondition(!passes(.keyDown, code: 47, flags: [.maskControl, .maskCommand]))
+        precondition(!passes(.keyDown, code: 47, flags: chord.union(.maskShift)))
+        precondition(passes(.keyDown, code: 47, flags: chord))
+        precondition(!passes(.keyUp, code: 47, pid: 13))
+        precondition(passes(.keyUp, code: 47))
+        precondition(!passes(.keyUp, code: 47))
+        precondition(passes(.keyDown, code: 12, flags: [.maskControl, .maskCommand]))
+        precondition(passes(.keyDown, code: 72))
+        precondition(passes(.keyDown, pid: 12))
+        precondition(passes(.leftMouseDown, outside, pid: 12))
+        precondition(!passes(.keyDown, pid: 13))
+        precondition(!passes(.leftMouseDown, outside, pid: 13))
+        precondition(!passes(.leftMouseUp, outside, pid: 13))
+        let remote = rules.decide(.keyDown, source: 12, ownPID: 12)
+        precondition(remote.allow && remote.kind == nil)
+        precondition(rules.decide(.mouseMoved, source: 13, ownPID: 12).kind == .move)
+        precondition(rules.decide(.scrollWheel, source: 13, ownPID: 12).kind == .press)
+    }
+
+    static func checkHeldInputs() {
+        var rules = CoverRules(rects: [], keys: [])
+        rules.heldKeys = [36, 55]
+        rules.heldButtons = [0]
+        func check(_ type: CGEventType, _ allow: Bool, _ kind: LocalInputKind?,
+                   key: Int64 = 0, source: Int64 = 0) {
+            let result = rules.decide(type, source: source, ownPID: 12, key: key)
+            precondition(result.allow == allow && result.kind == kind)
+        }
+        check(.keyUp, false, .press, key: 36, source: 13)
+        check(.keyDown, false, nil, key: 36)
+        check(.keyUp, true, nil, key: 36)
+        check(.keyUp, false, .press, key: 36)
+        check(.flagsChanged, true, nil, key: 55)
+        check(.leftMouseUp, false, .press, source: 13)
+        check(.leftMouseDragged, false, nil)
+        check(.leftMouseUp, true, nil)
+        check(.leftMouseDown, false, .press)
+        check(.leftMouseUp, false, .press)
+    }
+
+    static func checkGestures() {
+        var rules = CoverRules(rects: [], keys: [])
+        for raw: UInt32 in [18, 29, 30, 31, 32] {
+            precondition(CoverInputTap.eventMask & (1 << raw) != 0)
+            let type = CGEventType(rawValue: raw)!
+            let local = rules.decide(type, source: 0, ownPID: 12)
+            precondition(!local.allow && local.kind == .press)
+            let remote = rules.decide(type, source: 12, ownPID: 12)
+            precondition(remote.allow && remote.kind == nil)
+        }
+    }
+
+    static func checkLocalInput() {
+        var limiter = LocalInputLimiter()
+        precondition(limiter.accept(.move, at: 0))
+        precondition(limiter.accept(.press, at: 1))
+        precondition(!limiter.accept(.move, at: 999_999_999))
+        precondition(!limiter.accept(.press, at: 1_000_000_000))
+        precondition(limiter.accept(.move, at: 1_000_000_000))
+        precondition(limiter.accept(.press, at: 1_000_000_001))
+    }
+}
+
+private final class Samples {
+    private let lock = NSLock()
+    private var green = 0
+    private var blue = 0
+    private var leaked = false
+
+    func sample(_ buffer: UnsafeMutableRawPointer?, _ w: UInt32, _ h: UInt32) {
+        guard let buffer else { fatalError("capture stopped unexpectedly") }
+        defer { kettu_rd_macos_pixel_buffer_release(buffer) }
+        var data: UnsafePointer<UInt8>?
+        var stride = 0
+        precondition(kettu_rd_macos_pixel_buffer_lock_bgra(buffer, &data, &stride))
+        defer { kettu_rd_macos_pixel_buffer_unlock(buffer) }
+        let pixel = data! + (Int(h) / 2) * stride + (Int(w) / 2) * 4
+        lock.lock()
+        defer { lock.unlock() }
+        if pixel[2] > 35 || max(pixel[0], pixel[1]) < 180 { leaked = true }
+        if pixel[1] > pixel[0] { green += 1 } else { blue += 1 }
+    }
+
+    func check(_ expectGreen: Bool) {
+        for _ in 0..<100 {
+            lock.lock()
+            let received = expectGreen ? green : blue
+            precondition(!leaked, "a frame showed the cover or a blank desktop")
+            lock.unlock()
+            if received >= 3 { return }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        fatalError("the captured desktop stopped updating")
+    }
+
+    func reset() {
+        lock.lock()
+        precondition(!leaked, "unexpected cover pixels")
+        green = 0
+        blue = 0
+        lock.unlock()
+    }
+}
+
+private extension CoverTests {
+    static func image(_ color: NSColor) -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let data = DispatchQueue.main.sync {
+            NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
+                color.setFill()
+                rect.fill()
+                return true
+            }.tiffRepresentation!
+        }
+        try! data.write(to: url)
+        return url
+    }
+
+    static func checkWindows() {
+        let cover = ScreenCover.shared
+        let black = cover.apply(CoverSettings(image: "/missing-cover-test"))
+        precondition(black.ok && black.imageFailed && !black.displays.isEmpty)
+        DispatchQueue.main.sync {
+            let panels = NSApp.windows.compactMap { $0 as? CoverPanel }.filter(\.isVisible)
+            precondition(panels.count == NSScreen.screens.count)
+            for panel in panels {
+                precondition(panel.frame == panel.screen?.frame && panel.alphaValue == 1)
+                precondition(!panel.isOpaque && !panel.canBecomeKey)
+                precondition(panel.level.rawValue == Int(CGWindowLevelForKey(.screenSaverWindow)))
+                precondition(panel.level.rawValue > Int(CGWindowLevelForKey(.mainMenuWindow)))
+                precondition(panel.level.rawValue > Int(CGWindowLevelForKey(.dockWindow)))
+                precondition(panel.ignoresMouseEvents == black.inputBlocked)
+            }
+        }
+        print("Verified preview, display bounds, menu and Dock levels and fallback click policy")
+        precondition(cover.apply(nil).ok)
+        guard CGPreflightScreenCaptureAccess() else {
+            print("::warning::SKIP live capture, fades and restart (no Screen Recording access)")
+            return
+        }
+        let red = image(.red)
+        let white = image(.white)
+        defer {
+            try? FileManager.default.removeItem(at: red)
+            try? FileManager.default.removeItem(at: white)
+        }
+        let scene = DispatchQueue.main.sync { () -> (NSPanel, Timer) in
+            let screen = NSScreen.screens[0]
+            let window = NSPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
+                                 backing: .buffered, defer: false)
+            window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) - 1)
+            window.hidesOnDeactivate = false
+            window.backgroundColor = .green
+            window.orderFrontRegardless()
+            var pulse = false
+            let timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { _ in
+                pulse.toggle()
+                let shade: CGFloat = pulse ? 1.0 : 0.85
+                let green = window.backgroundColor!.usingColorSpace(.sRGB)!.greenComponent > 0.5
+                window.backgroundColor = NSColor(srgbRed: 0, green: green ? shade : 0,
+                                                 blue: green ? 0 : shade, alpha: 1)
+                window.displayIfNeeded()
+            }
+            return (window, timer)
+        }
+        defer { DispatchQueue.main.sync { scene.1.invalidate(); scene.0.orderOut(nil) } }
+        Thread.sleep(forTimeInterval: 0.2)
+        let samples = Samples()
+        func capture() -> UnsafeMutableRawPointer {
+            let handle = kettu_rd_macos_capture_create(CGMainDisplayID(), 640, 400, 60, false, {
+                context, buffer, w, h, _, _, _, _ in
+                Unmanaged<Samples>.fromOpaque(context!).takeUnretainedValue().sample(buffer, w, h)
+            }, Unmanaged.passUnretained(samples).toOpaque())
+            guard let handle else { fatalError("could not start a permitted stream") }
+            return handle
+        }
+        var handle = capture()
+        samples.check(true)
+        let first = cover.apply(CoverSettings(image: red.path))
+        precondition(first.ok && !first.imageFailed)
+        DispatchQueue.main.sync {
+            precondition(scene.0.occlusionState.contains(.visible))
+            scene.0.backgroundColor = .blue
+        }
+        samples.check(false)
+        samples.reset()
+        let monitor = DispatchQueue.main.sync {
+            Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { _ in
+                let panels = NSApp.windows.compactMap { $0 as? CoverPanel }
+                precondition(panels.count == first.displays.count)
+                for panel in panels {
+                    precondition(panel.isVisible && panel.alphaValue == 1)
+                    let layers = panel.contentView!.subviews.compactMap { $0 as? CoverView }
+                    precondition(layers.contains { $0.alphaValue == 1 && $0.image != nil },
+                                 "image replacement exposed the desktop")
+                }
+            }
+        }
+        let second = cover.apply(CoverSettings(image: white.path))
+        DispatchQueue.main.sync { monitor.invalidate() }
+        precondition(second.ok && !second.imageFailed)
+        samples.check(false)
+        kettu_rd_macos_capture_destroy(handle)
+        samples.reset()
+        handle = capture()
+        samples.check(false)
+        samples.reset()
+        precondition(cover.apply(nil).ok)
+        DispatchQueue.main.sync { scene.0.backgroundColor = .green }
+        samples.check(true)
+        kettu_rd_macos_capture_destroy(handle)
+        samples.reset()
+        print("Verified live capture, updates under cover, image replacement, restart and removal")
+    }
+
+    static func postPair() {
+        for down in [true, false] {
+            CGEvent(keyboardEventSource: nil, virtualKey: 111, keyDown: down)?.post(tap: .cghidEventTap)
+            let bounds = CGDisplayBounds(CGMainDisplayID())
+            CGEvent(mouseEventSource: nil, mouseType: down ? .leftMouseDown : .leftMouseUp,
+                    mouseCursorPosition: CGPoint(x: bounds.midX, y: bounds.midY),
+                    mouseButton: .left)?.post(tap: .cghidEventTap)
+        }
+    }
+
+    static func checkInputChild() {
+        let status = ScreenCover.shared.apply(CoverSettings())
+        precondition(status.ok)
+        FileHandle.standardOutput.write(Data([status.inputBlocked ? 1 : 0]))
+        if FileHandle.standardInput.readData(ofLength: 1).isEmpty { return }
+        postPair()
+        _ = FileHandle.standardInput.readData(ofLength: 1)
+    }
+
+    static func checkInput() {
+        guard AXIsProcessTrusted() else {
+            print("::warning::SKIP live event blocking and SIGKILL recovery (no Accessibility access)")
+            return
+        }
+        let seen = InputWitness()
+        guard let port = CGEvent.tapCreate(
+            tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
+            eventsOfInterest: (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.leftMouseDown.rawValue),
+            callback: { _, type, event, context in
+                Unmanaged<InputWitness>.fromOpaque(context!).takeUnretainedValue().record(type, event)
+                return Unmanaged.passUnretained(event)
+            }, userInfo: Unmanaged.passUnretained(seen).toOpaque()
+        ) else {
+            print("::warning::SKIP live input observation (no Input Monitoring access)")
+            return
+        }
+        let source = CFMachPortCreateRunLoopSource(nil, port, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        defer {
+            CFMachPortInvalidate(port)
+            withExtendedLifetime(seen) {}
+        }
+        let child = Process()
+        child.executableURL = Bundle.main.executableURL!
+        child.arguments = ["--input-child"]
+        let input = Pipe()
+        let output = Pipe()
+        child.standardInput = input
+        child.standardOutput = output
+        try! child.run()
+        defer { if child.isRunning { kill(child.processIdentifier, SIGKILL) } }
+        precondition(output.fileHandleForReading.readData(ofLength: 1) == Data([1]),
+                     "the child did not install an input tap")
+        let bounds = CGDisplayBounds(CGMainDisplayID())
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: center,
+                mouseButton: .left)?.post(tap: .cghidEventTap)
+        Thread.sleep(forTimeInterval: 0.1)
+        guard let moved = CGEvent(source: nil)?.location else { fatalError("missing pointer") }
+        precondition(abs(center.x - moved.x) <= 1 && abs(center.y - moved.y) <= 1)
+        postPair()
+        Thread.sleep(forTimeInterval: 0.25)
+        precondition(CGEvent(source: nil)?.location == moved, "pointer jumped after blocked input")
+        precondition(seen.events(getpid()).isEmpty, "external input reached the desktop")
+        input.fileHandleForWriting.write(Data([1]))
+        Thread.sleep(forTimeInterval: 0.35)
+        precondition(seen.events(child.processIdentifier).count == 2, "viewer input was blocked")
+        kill(child.processIdentifier, SIGKILL)
+        child.waitUntilExit()
+        postPair()
+        Thread.sleep(forTimeInterval: 0.35)
+        precondition(seen.events(getpid()).count == 2, "input did not recover after SIGKILL")
+        print("Verified event sources, blocking and SIGKILL recovery")
+    }
+
+    // Last, because a successful lock takes away the runner's interactive desktop.
+    static func checkShutdown() {
+        let child = Process()
+        let bin = ProcessInfo.processInfo.environment["KETTU_RD_BIN"]!
+        child.executableURL = URL(fileURLWithPath: bin)
+        let input = Pipe()
+        let output = Pipe()
+        child.standardInput = input
+        child.standardOutput = output
+        try! child.run()
+        defer { if child.isRunning { kill(child.processIdentifier, SIGKILL) } }
+        let command = #"{"type":"rd.cover","id":1,"on":true,"lockIfHostGone":true}"#
+        input.fileHandleForWriting.write(Data((command + "\n").utf8))
+        var line = Data()
+        while line.last != 10 {
+            let byte = output.fileHandleForReading.readData(ofLength: 1)
+            precondition(!byte.isEmpty, "missing cover result")
+            line.append(byte)
+        }
+        let result = try! JSONSerialization.jsonObject(with: line) as! [String: Any]
+        precondition(result["type"] as? String == "rd.cover.result" && result["ok"] as? Bool == true)
+        let start = DispatchTime.now()
+        child.terminate()
+        while child.isRunning && DispatchTime.now() < start + .milliseconds(10500) {
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        if child.isRunning {
+            kill(child.processIdentifier, SIGKILL)
+            fatalError("covered helper did not exit within its shutdown budget")
+        }
+        child.waitUntilExit()
+        precondition(child.terminationReason == .exit && child.terminationStatus == 0)
+        if CoverLock.isLocked() {
+            print("Verified lock after SIGTERM")
+        } else {
+            print("::warning::Lock not confirmed by IOConsoleLocked on this runner, verify on a physical Mac")
+        }
+    }
+}
+
+private final class InputWitness {
+    private let lock = NSLock()
+    private var eventsByPID: [Int64: Set<UInt32>] = [:]
+
+    func record(_ type: CGEventType, _ event: CGEvent) {
+        lock.lock()
+        eventsByPID[event.getIntegerValueField(.eventSourceUnixProcessID), default: []].insert(type.rawValue)
+        lock.unlock()
+    }
+
+    func events(_ pid: pid_t) -> Set<UInt32> {
+        lock.lock()
+        defer { lock.unlock() }
+        return eventsByPID[Int64(pid)] ?? []
+    }
+}

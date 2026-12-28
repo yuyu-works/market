@@ -1,0 +1,171 @@
+//! Exercise the same host loop as stdin, including its EOF path. Never talk to the OS.
+use super::*;
+use platform::synthetic::SyntheticTestBackend;
+use std::sync::Arc;
+
+async fn run(messages: &[&str], lock_delay: Duration) -> Vec<&'static str> {
+    run_with_partial(messages, lock_delay, None).await
+}
+
+async fn run_with_partial(
+    messages: &[&str],
+    lock_delay: Duration,
+    partial: Option<usize>,
+) -> Vec<&'static str> {
+    let mut backend = SyntheticTestBackend::new();
+    backend.partial_cover = partial;
+    let backend = Arc::new(backend);
+    *backend.lock_delay.lock().unwrap() = lock_delay;
+    let (tx, rx) = tokio::sync::mpsc::channel(8);
+    for message in messages {
+        tx.send(serde_json::from_str(message).unwrap())
+            .await
+            .unwrap();
+    }
+    drop(tx);
+    tokio::time::timeout(
+        Duration::from_millis(500),
+        run_host(
+            backend.clone(),
+            rx,
+            Arc::default(),
+            Duration::from_millis(30),
+        ),
+    )
+    .await
+    .expect("must not wait indefinitely for the lock");
+    let calls = backend.cover_calls.lock().unwrap().clone();
+    calls
+}
+
+const PROTECTED: &str = r#"{"type":"rd.cover","id":1,"on":true,"lockIfHostGone":true}"#;
+const PREVIEW: &str = r#"{"type":"rd.cover","id":2,"on":true,"lockIfHostGone":false}"#;
+const OFF: &str = r#"{"type":"rd.cover","id":3,"on":false}"#;
+const QUIT: &str = r#"{"type":"quit"}"#;
+
+#[tokio::test]
+async fn eof_and_quit_lock_before_removing_the_cover() {
+    for input in [&[PROTECTED][..], &[PROTECTED, QUIT][..]] {
+        assert_eq!(
+            run(input, Duration::ZERO).await,
+            ["cover", "lock", "locked", "uncover"]
+        );
+    }
+}
+
+#[tokio::test]
+async fn lock_timeout_still_releases_the_desktop() {
+    assert_eq!(
+        run(&[PROTECTED], Duration::from_millis(250)).await,
+        ["cover", "lock", "uncover"]
+    );
+}
+
+#[tokio::test]
+async fn no_lock_after_preview_explicit_removal_or_no_request() {
+    assert!(run(&[], Duration::ZERO).await.is_empty());
+    assert_eq!(run(&[PREVIEW], Duration::ZERO).await, ["cover", "uncover"]);
+    assert_eq!(
+        run(&[PROTECTED, OFF], Duration::ZERO).await,
+        ["cover", "uncover"]
+    );
+    assert_eq!(
+        run(&[PROTECTED, PREVIEW], Duration::ZERO).await,
+        ["cover", "cover", "uncover"]
+    );
+}
+
+// The child runs the real stdin and signal listeners with a fake, blocked platform.
+// Only the emergency exit can return success. Never send a signal to the test runner.
+#[cfg(target_os = "macos")]
+#[test]
+fn stalled_platform_exit() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const STALL: &str = "RD_TEST_STALL";
+    if std::env::var_os(STALL).is_some() {
+        let mut backend = SyntheticTestBackend::new();
+        backend.before_call = Some(|call| {
+            static LISTS: AtomicUsize = AtomicUsize::new(0);
+            // Skip startup and the synthetic cover's display lookup.
+            if call == "list" && LISTS.fetch_add(1, Ordering::Relaxed) < 2 {
+                return;
+            }
+            if call == std::env::var(STALL).unwrap() {
+                println!("blocked");
+                std::thread::sleep(Duration::from_secs(1));
+                std::process::exit(1);
+            }
+        });
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(run_stdio(Arc::new(backend), Duration::from_millis(100)));
+        panic!("unexpected graceful exit");
+    }
+
+    let mut failures = vec![];
+    for (call, extra) in [
+        ("cover", ""),
+        ("uncover", OFF),
+        ("list", r#"{"type":"rd.probe","id":4}"#),
+    ] {
+        for exit in ["quit", "eof", "term"] {
+            let mut child = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "cover_tests::stalled_platform_exit",
+                    "--nocapture",
+                ])
+                .env(STALL, call)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut input = child.stdin.take().unwrap();
+            writeln!(input, "{PROTECTED}\n{extra}").unwrap();
+            let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+            assert!(lines.any(|line| line.unwrap().ends_with("blocked")));
+            let start = std::time::Instant::now();
+            match exit {
+                "quit" => writeln!(input, "{QUIT}").unwrap(),
+                "eof" => drop(input),
+                _ => assert!(Command::new("/bin/kill")
+                    .arg("-TERM")
+                    .arg(child.id().to_string())
+                    .status()
+                    .unwrap()
+                    .success()),
+            }
+            let status = child.wait().unwrap();
+            if !status.success() || start.elapsed() >= Duration::from_millis(750) {
+                failures.push((call, exit));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "missed emergency exits: {failures:?}");
+}
+
+#[tokio::test]
+async fn failed_replacement_preserves_lock_policy() {
+    assert_eq!(
+        run_with_partial(&[PROTECTED, PREVIEW], Duration::ZERO, Some(2)).await,
+        ["cover", "cover", "lock", "locked", "uncover"]
+    );
+    assert_eq!(
+        run_with_partial(&[PREVIEW, PROTECTED], Duration::ZERO, Some(2)).await,
+        ["cover", "cover", "uncover"]
+    );
+}
+
+#[tokio::test]
+async fn first_partial_cover_uses_its_own_policy() {
+    assert_eq!(
+        run_with_partial(&[PROTECTED], Duration::ZERO, Some(1)).await,
+        ["cover", "lock", "locked", "uncover"]
+    );
+}

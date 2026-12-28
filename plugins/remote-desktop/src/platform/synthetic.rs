@@ -51,6 +51,14 @@ impl Drop for SyntheticCaptureStream {
 
 /// Deterministic animated BGRA source + virtual cursor/input sink for headless CI integration tests.
 pub struct SyntheticTestBackend {
+    #[cfg(test)]
+    pub(crate) cover_calls: Arc<Mutex<Vec<&'static str>>>,
+    #[cfg(test)]
+    pub(crate) partial_cover: Option<usize>,
+    #[cfg(test)]
+    pub(crate) before_call: Option<fn(&str)>,
+    #[cfg(test)]
+    pub(crate) lock_delay: Mutex<Duration>,
     cursor: Arc<Mutex<(f64, f64)>>,
     injected_count: Arc<Mutex<u64>>,
 }
@@ -58,6 +66,14 @@ pub struct SyntheticTestBackend {
 impl SyntheticTestBackend {
     pub fn new() -> Self {
         Self {
+            #[cfg(test)]
+            cover_calls: Arc::default(),
+            #[cfg(test)]
+            partial_cover: None,
+            #[cfg(test)]
+            before_call: None,
+            #[cfg(test)]
+            lock_delay: Mutex::default(),
             cursor: Arc::new(Mutex::new((0.5, 0.5))),
             injected_count: Arc::new(Mutex::new(0)),
         }
@@ -65,6 +81,48 @@ impl SyntheticTestBackend {
 }
 
 impl PlatformBackend for SyntheticTestBackend {
+    fn cover_screen(&self, _: &rd_protocol::stdio::CoverRequest) -> super::CoverResult {
+        #[cfg(test)]
+        if let Some(hook) = self.before_call {
+            hook("cover");
+        }
+        #[cfg(test)]
+        self.cover_calls.lock().unwrap().push("cover");
+        #[cfg(test)]
+        let ok = self.partial_cover != Some(self.cover_calls.lock().unwrap().len());
+        #[cfg(not(test))]
+        let ok = true;
+        super::CoverResult {
+            state: rd_protocol::stdio::CoverState {
+                ok,
+                displays: self.list_displays().iter().map(|d| d.id).collect(),
+                input_blocked: true,
+            },
+            image_failed: false,
+        }
+    }
+
+    fn uncover_screen(&self) -> super::CoverResult {
+        #[cfg(test)]
+        if let Some(hook) = self.before_call {
+            hook("uncover");
+        }
+        #[cfg(test)]
+        self.cover_calls.lock().unwrap().push("uncover");
+        let mut result = super::CoverResult::default();
+        result.state.ok = true;
+        result
+    }
+
+    fn lock_screen(&self) {
+        #[cfg(test)]
+        {
+            self.cover_calls.lock().unwrap().push("lock");
+            std::thread::sleep(*self.lock_delay.lock().unwrap());
+            self.cover_calls.lock().unwrap().push("locked");
+        }
+    }
+
     fn platform_name(&self) -> &'static str {
         #[cfg(target_os = "macos")]
         {
@@ -96,6 +154,10 @@ impl PlatformBackend for SyntheticTestBackend {
     }
 
     fn list_displays(&self) -> Vec<DisplayInfo> {
+        #[cfg(test)]
+        if let Some(hook) = self.before_call {
+            hook("list");
+        }
         vec![
             DisplayInfo {
                 id: 1,
