@@ -86,6 +86,11 @@ impl Device {
             *slot &= !bit;
             return paired;
         }
+        // Replaying a chord already sends its release. Wait for the
+        // original source to let go before accepting another press.
+        if *slot & bit != 0 {
+            return false;
+        }
         let flags = flags_for(self.modifiers);
         // Keep the owner's system lock shortcut available.
         if (vk == b'L' && flags == META) || keys.contains(&(vk, flags)) {
@@ -114,6 +119,12 @@ impl Default for Rules {
 }
 
 impl Rules {
+    pub fn map_held_buttons(&mut self, swapped: bool) {
+        if swapped {
+            self.held.swap(1, 2);
+        }
+    }
+
     pub fn decide(
         &mut self,
         event: Event,
@@ -483,5 +494,42 @@ pub fn partition_panels<T>(
 pub fn same_layout(mut monitors: Vec<[i32; 4]>, mut panels: Vec<[i32; 4]>) -> bool {
     monitors.sort_unstable();
     panels.sort_unstable();
+    // Mirrored outputs can share one monitor rectangle.
+    monitors.dedup();
+    panels.dedup();
     monitors == panels
+}
+
+#[test]
+fn mirrored_outputs_compare_by_distinct_rectangles() {
+    let a = [0, 0, 640, 480];
+    let b = [640, 0, 1280, 480];
+    assert!(same_layout(vec![a], vec![a, a]));
+    assert!(same_layout(vec![a, a], vec![a]));
+    assert!(!same_layout(vec![a, a], vec![a, b]));
+}
+
+#[test]
+fn allowed_shortcut_does_not_repeat_before_its_own_release() {
+    let mut r = Rules::default();
+    r.keys.push((190, CTRL));
+    r.decide(Key(162, true), false, 0, 42);
+    assert!(r.decide(Key(190, true), false, 0, 42).0);
+    assert!(!r.decide(Key(190, true), false, 0, 42).0);
+    assert!(!r.decide(Key(190, false), true, 0, 42).0);
+    assert!(!r.decide(Key(190, true), false, 0, 42).0);
+    assert!(r.decide(Key(190, false), false, 0, 42).0);
+    assert!(r.decide(Key(190, true), false, 0, 42).0);
+}
+
+#[test]
+fn swapped_physical_buttons_release_the_logical_button() {
+    let mut r = Rules::default();
+    r.held[1] = true;
+    r.map_held_buttons(true);
+    assert_eq!(r.decide(Button(1, false, 0, 0), false, 0, 42), (true, None));
+    assert_eq!(
+        r.decide(Button(0, false, 0, 0), false, 0, 42),
+        (false, Some(Press))
+    );
 }

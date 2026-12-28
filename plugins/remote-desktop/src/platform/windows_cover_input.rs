@@ -15,6 +15,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::{
+    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -223,8 +226,17 @@ impl Drop for Input {
     }
 }
 
+fn snapshot_held(rules: &mut Rules) {
+    for vk in 1..256 {
+        rules.held[vk] = unsafe { GetAsyncKeyState(vk as i32) } < 0;
+    }
+    // Async state uses physical buttons, hook messages use logical buttons.
+    rules.map_held_buttons(unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0);
+}
+
 fn run(rx: mpsc::Receiver<Update>, status: Arc<Status>) {
     unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
         let _ = windows::Win32::UI::HiDpi::SetThreadDpiAwarenessContext(
             windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
         );
@@ -232,9 +244,9 @@ fn run(rx: mpsc::Receiver<Update>, status: Arc<Status>) {
     let Ok((mut rules, ready)) = rx.recv() else {
         return;
     };
-    for vk in 1..256 {
-        rules.held[vk] = unsafe { GetAsyncKeyState(vk as i32) } < 0;
-    }
+    // Snapshot only once both hooks are installed, before pumping messages.
+    let mut hooks = unsafe { Hooks::install() };
+    snapshot_held(&mut rules);
     FILTER.with_borrow_mut(|slot| {
         *slot = Some(Filter {
             rules,
@@ -245,7 +257,6 @@ fn run(rx: mpsc::Receiver<Update>, status: Arc<Status>) {
             replayed: [[false; 256]; 2],
         })
     });
-    let mut hooks = unsafe { Hooks::install() };
     status.installed.store(hooks.is_some(), Ordering::Release);
     let _ = ready.send(());
     let mut check = Instant::now();
@@ -282,8 +293,12 @@ fn run(rx: mpsc::Receiver<Update>, status: Arc<Status>) {
             let last = FILTER.with_borrow(|slot| slot.as_ref().unwrap().last);
             let missed = last_input().is_some_and(|now| now.wrapping_sub(last) as i32 > 0);
             if hooks.is_none() || (missed && suspect == Some(last)) {
-                drop(hooks.take());
-                hooks = unsafe { Hooks::install() };
+                let replacement = unsafe { Hooks::install() };
+                if hooks.is_none() && replacement.is_some() {
+                    FILTER.with_borrow_mut(|slot| snapshot_held(&mut slot.as_mut().unwrap().rules));
+                }
+                // Drop the old handles only after the installation attempt.
+                hooks = replacement;
                 status.installed.store(hooks.is_some(), Ordering::Release);
                 let now = last_input().unwrap_or(last);
                 FILTER.with_borrow_mut(|slot| slot.as_mut().unwrap().last = now);
