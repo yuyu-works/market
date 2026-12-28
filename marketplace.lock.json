@@ -98,6 +98,19 @@
       },
       "updatedAt": "2026-12-28T12:57:36Z"
     },
+    "community/plugins/hindsight": {
+      "id": "o7osmralyu",
+      "version": "0.1.4",
+      "files": "f546568cd2c01f6ce7f7a158d16687efac9f8dff35146dd5c48ce086cd70f8b7",
+      "plugin": {
+        "handle": "lastnever",
+        "slug": "hindsight",
+        "official": false,
+        "packageSha256": "254f31c0e407b04727f8e849ed405006d685e7ce174634afb4ce5bda0432b986",
+        "manifestSha256": "4198f31767fcd93174e8f10a7340d619e064731359f133750dde4e06e59f357c"
+      },
+      "updatedAt": "2026-12-28T13:04:39Z"
+    },
     "community/plugins/kettu-hybrid-memory": {
       "id": "33pr7s36zb",
       "version": "0.2.1",

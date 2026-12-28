@@ -68,8 +68,6 @@ const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 const HELD = {
   'community/plugins/cliproxyapi-quota':
     'waits for page views; section settings; the statusbar.item slot',
-  'community/plugins/hindsight-kettu':
-    'waits for custom and page views; section settings; the sidebar.page slot; streaming network calls',
   'plugins/docker':
     'waits for custom and page views; the sidebar.page slot; the process.run and system.open permissions',
   'plugins/excalidraw':
