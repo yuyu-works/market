@@ -497,6 +497,19 @@
         "manifestSha256": "fe6f8398d4e356fed3ddf814241906ba49f18b19162a219b2c3851a26b030405"
       }
     },
+    "plugins/notebook-viewer": {
+      "id": "z52hu47otb",
+      "version": "1.0.1",
+      "files": "4347d988e45399625428631bf87689e674a158d1bc91611010dd368919532e12",
+      "plugin": {
+        "handle": "yuyu-works",
+        "slug": "notebook-viewer",
+        "official": true,
+        "packageSha256": "51453c41412505002911c176cbb9c16a10135a7a15202500de26eb85d240a7de",
+        "manifestSha256": "97d049ab2235750760f362f2b21c4f04e09e37879160189bae024f0ff84d8129"
+      },
+      "updatedAt": "2026-12-28T13:12:48Z"
+    },
     "plugins/notes": {
       "id": "v7kgbkvz5n",
       "version": "1.0.1",

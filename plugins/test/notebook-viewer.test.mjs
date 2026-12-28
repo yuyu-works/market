@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { load } from '../test-support/load.mjs'
@@ -38,7 +39,7 @@ test('hands the page the whole notebook, from what Kettu gave or in parts from t
 
 test('says why a notebook cannot be shown', async () => {
   const said = async (file, locale) => (await open(file).ask({ type: 'open' }, locale)).at(-1)
-  assert.match((await said({ size: 3e6 })).text, /0\.1\.103/)
+  assert.match((await said({ size: 3e6 })).text, /0\.2\.17/)
   assert.match((await said({ size: 3e6 }, 'zh-CN')).text, /超过 1 MB/)
   assert.match((await said({ size: 3e8, at })).text, /larger than 100 MB/)
   assert.match((await said({ size: 9, base64: 'AAAA' })).text, /no text/)
@@ -142,4 +143,12 @@ test('shows the cells in blocks where an app draws no page', async () => {
   assert.match(long.blocks.at(-1).text, /more cells/)
   assert.equal((await open({ text: '', size: 0 }).view('zh-CN')).blocks[0].text, '这个 Notebook 还是空的')
   await assert.rejects(open({ text: '{"cells"' }).view(), /not a complete notebook/)
+})
+
+test('the KaTeX font notice includes the reserved names and full OFL', () => {
+  const notices = readFileSync(new URL('../notebook-viewer/THIRD-PARTY-NOTICES.md', import.meta.url), 'utf8')
+  assert.match(notices, /Design Science, Inc\./)
+  assert.match(notices, /KaTeX_Main/)
+  assert.match(notices, /SIL OPEN FONT LICENSE Version 1\.1/i)
+  assert.match(notices, /TERMINATION[\s\S]*DISCLAIMER/)
 })

@@ -72,8 +72,6 @@ const HELD = {
     'waits for custom and page views; the sidebar.page slot; the process.run and system.open permissions',
   'plugins/excalidraw':
     'waits for custom and page views; the file.preview slot; the files.read and files.write permissions; the licenses of Excalidraw and its fonts in its notices',
-  'plugins/notebook-viewer':
-    'waits for custom and page views; the file.preview slot; the files.read and system.open permissions; the license of its fonts in its notices',
 }
 
 const usage = `Usage: node scripts/pack.mjs [--client <dir>] [--out <dir>] [--app-version <v>] [--allow-dirty]

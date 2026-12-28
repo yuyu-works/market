@@ -27,6 +27,7 @@
   "plugins/json-log-viewer": "1.0.0",
   "plugins/linear": "1.1.1",
   "plugins/memory-mem0": "1.0.0",
+  "plugins/notebook-viewer": "1.0.0",
   "plugins/notes": "1.0.0",
   "plugins/ntfy": "1.1.1",
   "plugins/prompts": "1.0.0",
