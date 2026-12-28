@@ -178,6 +178,15 @@ async fn run_host(
     let cover_supported = cfg!(target_os = "macos");
     // None means no cover. A preview is Some(false).
     let mut lock_on_exit = None;
+    // Only one removal can run. Keep later cover requests in stdin order while
+    // probes and the stream bus continue to use the host loop.
+    struct Removal {
+        id: serde_json::Value,
+        task: tokio::task::JoinHandle<platform::CoverResult>,
+    }
+    let mut removal: Option<Removal> = None;
+    let mut queued = std::collections::VecDeque::new();
+    let mut closing = false;
     let (_cover_tx, mut cover_events) =
         tokio::sync::mpsc::unbounded_channel::<PluginStdioMessage>();
     #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -194,13 +203,36 @@ async fn run_host(
     poll_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     loop {
+        let replay = removal.is_none() && !queued.is_empty();
+        if closing && removal.is_none() && queued.is_empty() {
+            break;
+        }
         tokio::select! {
             biased;
-            Some(()) = term_rx.recv() => break,
-            stdio_msg = stdio_rx.recv() => {
-                let Some(msg) = stdio_msg else {
-                    // EOF, quit and SIGTERM share the same teardown.
+            Some(()) = term_rx.recv() => closing = true,
+            result = async {
+                match &mut removal {
+                    Some(pending) => (&mut pending.task).await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                let id = removal.take().unwrap().id;
+                let result = result.unwrap_or_default();
+                if result.state.ok {
+                    lock_on_exit = None;
+                }
+                if writer.send(&PluginStdioMessage::RdCoverResult {
+                    id, state: result.state, image_failed: result.image_failed,
+                }).is_err() {
                     break;
+                }
+            }
+            stdio_msg = async {
+                if replay { queued.pop_front() } else { stdio_rx.recv().await }
+            }, if replay || (!closing && queued.len() < stdio_rx.max_capacity()) => {
+                let Some(msg) = stdio_msg else {
+                    closing = true;
+                    continue;
                 };
                 match msg {
                     HostStdioMessage::KettuHandshake {
@@ -257,9 +289,18 @@ async fn run_host(
                         }
                         ready_emitted = true;
                     }
+                    msg @ HostStdioMessage::RdCover { .. } if removal.is_some() => {
+                        queued.push_back(msg);
+                    }
                     HostStdioMessage::RdCover { id, request } => {
+                        if !request.on {
+                            let platform = backend.clone();
+                            let task = tokio::task::spawn_blocking(move || platform.uncover_screen());
+                            removal = Some(Removal { id, task });
+                            continue;
+                        }
                         #[cfg(any(target_os = "macos", target_os = "windows"))]
-                        if request.on && !listening {
+                        if !listening {
                             backend.subscribe_cover_events(_cover_tx.clone());
                             #[cfg(target_os = "macos")]
                             {
@@ -281,14 +322,10 @@ async fn run_host(
                             exit.lock().unwrap().arm();
                             listening = true;
                         }
-                        let result = if request.on {
-                            backend.cover_screen(&request)
-                        } else {
-                            backend.uncover_screen()
-                        };
+                        let result = backend.cover_screen(&request);
                         // A failed replacement leaves the previous cover in force.
                         if result.state.ok || (lock_on_exit.is_none() && !result.state.displays.is_empty()) {
-                            lock_on_exit = request.on.then_some(request.lock_if_host_gone.unwrap_or(false));
+                            lock_on_exit = Some(request.lock_if_host_gone.unwrap_or(false));
                         }
                         if writer.send(&PluginStdioMessage::RdCoverResult {
                             id, state: result.state, image_failed: result.image_failed,
@@ -340,9 +377,7 @@ async fn run_host(
                             mgr.disconnect_all().await;
                         }
                     }
-                    HostStdioMessage::Quit => {
-                        break;
-                    }
+                    HostStdioMessage::Quit => closing = true,
                 }
             }
             Some(event) = cover_events.recv() => {
@@ -395,6 +430,13 @@ async fn run_host(
         }
     }
 
+    // A transport error can also end the loop during an explicit removal.
+    if let Some(Removal { task, .. }) = removal {
+        exit.lock().unwrap().begin();
+        if task.await.unwrap_or_default().state.ok {
+            lock_on_exit = None;
+        }
+    }
     if let Some(lock) = lock_on_exit {
         let start = exit.lock().unwrap().begin();
         if lock {
