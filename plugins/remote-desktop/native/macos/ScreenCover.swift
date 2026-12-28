@@ -115,11 +115,12 @@ final class ScreenCover {
         let previous = Set(panels.keys)
         let (pixels, windows, count) = DispatchQueue.main.sync {
             let pixels = layout()
-            let ids = Set(panels.values.compactMap { CGWindowID(exactly: $0.windowNumber) })
+            let ids = panels.compactMapValues { CGWindowID(exactly: $0.windowNumber) }
             return (pixels, ids, NSScreen.screens.count)
         }
-        guard !pixels.isEmpty, windows.count == pixels.count,
-              CoverFilters.shared.prepare(windows) else {
+        let ids = Set(windows.values)
+        guard !pixels.isEmpty, ids.count == pixels.count,
+              CoverFilters.shared.prepare(ids) else {
             DispatchQueue.main.sync { close(panels.keys.filter { !previous.contains($0) }) }
             return CoverStatus(displays: panels.keys.sorted(), inputBlocked: tap != nil)
         }
@@ -171,14 +172,47 @@ final class ScreenCover {
                 for view in replacements { view.alphaValue = alpha }
             }
         }
-        let covered = DispatchQueue.main.sync {
+        DispatchQueue.main.sync {
             for view in replacements {
                 for old in view.superview?.subviews ?? [] where old !== view { old.removeFromSuperview() }
             }
-            return panels.filter { $0.value.isVisible && $0.value.alphaValue == 1 }.keys.sorted()
         }
+        let covered = drawn(windows)
         return CoverStatus(ok: covered.count == count, displays: covered, inputBlocked: tap != nil,
                            imageFailed: request.image != nil && images.count != pixels.count)
+    }
+
+    static func coveredDisplays(_ windows: [CGDirectDisplayID: CGWindowID], in list: [[String: Any]],
+                                asleep: (CGDirectDisplayID) -> Bool) -> [CGDirectDisplayID] {
+        let opaque = Set(list.compactMap { window -> CGWindowID? in
+            guard let alpha = window[kCGWindowAlpha as String] as? Double, alpha >= 0.99 else { return nil }
+            return window[kCGWindowNumber as String] as? CGWindowID
+        })
+        // A sleeping display shows nothing and may omit its panel from the list.
+        return windows.filter { opaque.contains($0.value) || asleep($0.key) }.keys.sorted()
+    }
+
+    /// AppKit can report the final alpha before WindowServer draws the panel.
+    private func drawn(_ windows: [CGDirectDisplayID: CGWindowID]) -> [CGDirectDisplayID] {
+        let end = DispatchTime.now() + .seconds(2)
+        var covered: [CGDirectDisplayID] = []
+        while DispatchTime.now() < end {
+            // Bound the lookup itself. A late reply only updates its own snapshot.
+            var snapshot: [CGDirectDisplayID] = []
+            let query = DispatchWorkItem {
+                snapshot = autoreleasepool {
+                    let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
+                        as? [[String: Any]] ?? []
+                    return Self.coveredDisplays(windows, in: list, asleep: { CGDisplayIsAsleep($0) != 0 })
+                }
+            }
+            DispatchQueue.global(qos: .userInitiated).async(execute: query)
+            guard query.wait(timeout: end) == .success, DispatchTime.now() < end else { break }
+            covered = snapshot
+            if covered.count == windows.count { break }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        return covered
     }
 
     /// The last frame is committed on the main thread before returning the stdio result.
@@ -188,7 +222,10 @@ final class ScreenCover {
         while true {
             let elapsed = ProcessInfo.processInfo.systemUptime - start
             let alpha = reduce ? 1 : min(1, elapsed / 0.16)
-            DispatchQueue.main.sync { draw(alpha) }
+            DispatchQueue.main.sync {
+                draw(alpha)
+                CATransaction.flush()
+            }
             if alpha >= 1 { return }
             Thread.sleep(forTimeInterval: 1.0 / 120)
         }
