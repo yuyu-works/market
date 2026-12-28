@@ -17,16 +17,23 @@ final class Channel {
   }
 
   /// Reads stdin on its own thread and hands each line to `onLine` on the queue.
-  func start(onLine: @escaping (Data) -> Void, onEnd: @escaping () -> Void) {
-    let input = FileHandle.standardInput
+  func start(
+    input: FileHandle = .standardInput, onLine: @escaping (Data) -> Void,
+    onEnd: @escaping () -> Void
+  ) {
     Thread.detachNewThread { [self] in
       while true {
-        let chunk = input.availableData
-        if chunk.isEmpty {
+        // This thread has no run loop to drain Foundation's temporary read buffers.
+        let atEnd = autoreleasepool {
+          let chunk = input.availableData
+          if chunk.isEmpty { return true }
+          for line in split(chunk) { queue.async { onLine(line) } }
+          return false
+        }
+        if atEnd {
           queue.async(execute: onEnd)
           return
         }
-        for line in split(chunk) { queue.async { onLine(line) } }
       }
     }
   }
