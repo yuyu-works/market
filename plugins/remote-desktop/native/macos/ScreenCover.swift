@@ -15,6 +15,9 @@ final class ScreenCover {
     static let shared = ScreenCover()
     // Used only on the main thread. Without a cover keep the original CFRunLoop.
     static var pumpEvents = false
+    private static var reduceMotion: Bool {
+        DispatchQueue.main.sync { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    }
     private let queue = DispatchQueue(label: "rd.screen-cover")
     private let isTrusted: () -> Bool
     private var settings: CoverSettings?
@@ -63,7 +66,7 @@ final class ScreenCover {
         line.withCString { callback($0) }
     }
 
-    private func configureInput(_ request: CoverSettings) -> CoverActivity {
+    private func configureInput(_ request: CoverSettings, startTapUntil end: DispatchTime?) -> CoverActivity {
         let reporter = activity ?? CoverActivity { [weak self] kind in
             self?.queue.async { [weak self] in
                 guard let self, self.settings != nil else { return }
@@ -73,9 +76,9 @@ final class ScreenCover {
         activity = reporter
         if let tap {
             tap.update(request.rules)
-        } else if isTrusted() {
+        } else if let end {
             let candidate = CoverInputTap(rules: request.rules, activity: reporter)
-            if candidate.start() { tap = candidate }
+            if candidate.start(until: end) { tap = candidate }
         }
         return reporter
     }
@@ -93,15 +96,41 @@ final class ScreenCover {
         CoverFilters.shared.discard(windows)
     }
 
+    // Core Graphics uses the top left of the primary screen, AppKit its bottom left.
+    private static func appKitFrame(_ bounds: CGRect, primaryHeight: CGFloat) -> CGRect {
+        CGRect(x: bounds.minX, y: primaryHeight - bounds.maxY, width: bounds.width, height: bounds.height)
+    }
+
+    static func screensMatch(active: CoverLock.Screens, appKit: CoverLock.Screens, primaryHeight: CGFloat,
+                             online: (CGDirectDisplayID) -> Bool, mirrored: (CGDirectDisplayID) -> Bool) -> Bool {
+        // Sleeping displays can remain in AppKit. Software mirrors share their source's panel.
+        guard appKit.keys.allSatisfy(online) else { return false }
+        return active.allSatisfy { id, bounds in
+            mirrored(id) || appKit[id] == appKitFrame(bounds, primaryHeight: primaryHeight)
+        }
+    }
+
+    private static func matchesActiveDisplays(_ frames: CoverLock.Screens) -> Bool {
+        guard let active = CoverLock.activeDisplayBounds() else { return false }
+        return screensMatch(active: active, appKit: frames, primaryHeight: CGDisplayBounds(CGMainDisplayID()).height,
+                            online: { CGDisplayIsOnline($0) != 0 },
+                            mirrored: { CGDisplayMirrorsDisplay($0) != kCGNullDirectDisplay })
+    }
+
+    private typealias Layout = (pixels: [CGDirectDisplayID: CGSize], windows: [CGDirectDisplayID: CGWindowID])
+
     @MainActor
-    private func layout() -> [CGDirectDisplayID: CGSize] {
-        // finishLaunching() can activate the helper and steal keyboard focus from its parent.
-        Self.pumpEvents = true
-        var pixels: [CGDirectDisplayID: CGSize] = [:]
+    private func layout(until end: DispatchTime) -> Layout? {
+        var screens: [CGDirectDisplayID: NSScreen] = [:]
         for screen in NSScreen.screens {
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-            else { continue }
-            let id = number.uint32Value
+            else { return nil }
+            screens[number.uint32Value] = screen
+        }
+        guard !screens.isEmpty, Self.matchesActiveDisplays(screens.mapValues(\.frame)),
+              DispatchTime.now() < end else { return nil }
+        var pixels: [CGDirectDisplayID: CGSize] = [:]
+        for (id, screen) in screens {
             let panel = panels[id] ?? CoverPanel(frame: screen.frame)
             panel.setFrame(screen.frame, display: true)
             panels[id] = panel
@@ -109,19 +138,48 @@ final class ScreenCover {
             pixels[id] = screen.convertRectToBacking(screen.frame).size
         }
         close(panels.keys.filter { pixels[$0] == nil })
-        return pixels
+        return (pixels, panels.compactMapValues { CGWindowID(exactly: $0.windowNumber) })
+    }
+
+    private func waitForLayout(until end: DispatchTime) -> Layout? {
+        // finishLaunching() can activate the helper and steal keyboard focus from its parent.
+        DispatchQueue.main.sync { Self.pumpEvents = true }
+        // Before the first event pump NSScreen can be stale. Let AppKit run between samples.
+        while DispatchTime.now() < end {
+            if let result = DispatchQueue.main.sync(execute: { layout(until: end) }) { return result }
+            guard DispatchTime.now() + .milliseconds(10) < end else { break }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        return nil
+    }
+
+    struct Budget {
+        let start: DispatchTime
+        var reduceMotion = false
+        var layout: DispatchTime { start + .seconds(1) }
+        // Leave room for the reply within the host's three-second timeout.
+        private var end: DispatchTime { start + .milliseconds(2500) }
+        // Reserve 160 ms for the fade and 200 ms to confirm the panels were drawn.
+        private var beforeFade: DispatchTime { end - .milliseconds(reduceMotion ? 200 : 360) }
+
+        func filters(startingTap: Bool) -> DispatchTime {
+            startingTap ? beforeFade - .milliseconds(300) : beforeFade
+        }
+
+        func tap(from now: DispatchTime) -> DispatchTime { min(beforeFade, now + .seconds(1)) }
+        func drawing(from now: DispatchTime) -> DispatchTime { min(end, now + .seconds(2)) }
     }
 
     private func show(_ request: CoverSettings) -> CoverStatus {
+        let budget = Budget(start: .now(), reduceMotion: Self.reduceMotion)
         let previous = Set(panels.keys)
-        let (pixels, windows, count) = DispatchQueue.main.sync {
-            let pixels = layout()
-            let ids = panels.compactMapValues { CGWindowID(exactly: $0.windowNumber) }
-            return (pixels, ids, NSScreen.screens.count)
+        guard let (pixels, windows) = waitForLayout(until: budget.layout) else {
+            return CoverStatus(displays: panels.keys.sorted(), inputBlocked: tap != nil)
         }
         let ids = Set(windows.values)
-        guard !pixels.isEmpty, ids.count == pixels.count,
-              CoverFilters.shared.prepare(ids) else {
+        let startingTap = tap == nil && isTrusted()
+        guard ids.count == pixels.count,
+              CoverFilters.shared.prepare(ids, until: budget.filters(startingTap: startingTap)) else {
             DispatchQueue.main.sync { close(panels.keys.filter { !previous.contains($0) }) }
             return CoverStatus(displays: panels.keys.sorted(), inputBlocked: tap != nil)
         }
@@ -129,7 +187,7 @@ final class ScreenCover {
         artwork.load(request.image)
         var images: [CGDirectDisplayID: CGImage] = [:]
         for (id, size) in pixels { images[id] = artwork.image(for: size) }
-        let reporter = configureInput(request)
+        let reporter = configureInput(request, startTapUntil: startingTap ? budget.tap(from: .now()) : nil)
         if request.clock?.time != settings?.clock?.time {
             let angle = CGFloat.random(in: 0..<(2 * .pi))
             offset = CGPoint(x: 12 * cos(angle), y: 12 * sin(angle))
@@ -168,7 +226,7 @@ final class ScreenCover {
             }
         }
         if !incoming.isEmpty || !replacements.isEmpty {
-            fade { alpha in
+            fade(reduce: budget.reduceMotion) { alpha in
                 for panel in incoming { panel.alphaValue = alpha }
                 for view in replacements { view.alphaValue = alpha }
             }
@@ -178,9 +236,9 @@ final class ScreenCover {
                 for old in view.superview?.subviews ?? [] where old !== view { old.removeFromSuperview() }
             }
         }
-        let covered = drawn(windows)
-        return CoverStatus(ok: covered.count == count, displays: covered, inputBlocked: tap != nil,
-                           imageFailed: request.image != nil && images.count != pixels.count)
+        let result = drawn(windows, until: budget.drawing(from: .now()))
+        return Self.coverStatus(result, panels: panels.keys, inputBlocked: tap != nil,
+                                imageFailed: request.image != nil && images.count != pixels.count)
     }
 
     static func coveredDisplays(_ windows: [CGDirectDisplayID: CGWindowID], in list: [[String: Any]],
@@ -193,32 +251,69 @@ final class ScreenCover {
         return windows.filter { opaque.contains($0.value) || asleep($0.key) }.keys.sorted()
     }
 
+    enum DrawState { case ready, waiting, stale }
+    typealias Coverage = (state: DrawState, displays: [CGDirectDisplayID])
+
+    static func coverStatus(_ result: Coverage, panels: some Sequence<CGDirectDisplayID>,
+                            inputBlocked: Bool, imageFailed: Bool) -> CoverStatus {
+        let ok = result.state == .ready
+        // A failed first reply must keep state updates and the host's lock policy active.
+        let displays = !ok && result.displays.isEmpty ? panels.sorted() : result.displays
+        return CoverStatus(ok: ok, displays: displays, inputBlocked: inputBlocked, imageFailed: imageFailed)
+    }
+
+    static func coverage(active: CoverLock.Screens?, primaryHeight: CGFloat, frames: CoverLock.Screens,
+                         windows: [CGDirectDisplayID: CGWindowID], in list: [[String: Any]],
+                         online: (CGDirectDisplayID) -> Bool, mirrored: (CGDirectDisplayID) -> Bool,
+                         asleep: (CGDirectDisplayID) -> Bool) -> Coverage {
+        guard let active else { return (.stale, []) }
+        var required: [CGDirectDisplayID: CGWindowID] = [:]
+        var stale = false
+        for (id, bounds) in active where !mirrored(id) {
+            guard let window = windows[id], frames[id] == appKitFrame(bounds, primaryHeight: primaryHeight) else {
+                // Waiting for paint cannot fix a missing or misplaced panel.
+                stale = true
+                continue
+            }
+            required[id] = window
+        }
+        let painted = coveredDisplays(required, in: list, asleep: asleep)
+        // Keep online sleepers in the reply, even when absent from the active list.
+        let sleeping = windows.keys.filter { active[$0] == nil && online($0) && !mirrored($0) && asleep($0) }
+        let displays = (painted + sleeping).sorted()
+        if stale || (required.isEmpty && sleeping.isEmpty) { return (.stale, displays) }
+        return (painted.count == required.count ? .ready : .waiting, displays)
+    }
+
     /// AppKit can report the final alpha before WindowServer draws the panel.
-    private func drawn(_ windows: [CGDirectDisplayID: CGWindowID]) -> [CGDirectDisplayID] {
-        let end = DispatchTime.now() + .seconds(2)
-        var covered: [CGDirectDisplayID] = []
+    private func drawn(_ windows: [CGDirectDisplayID: CGWindowID], until end: DispatchTime) -> Coverage {
+        var result: Coverage = (.waiting, [])
         while DispatchTime.now() < end {
             // Bound the lookup itself. A late reply only updates its own snapshot.
-            var snapshot: [CGDirectDisplayID] = []
-            let query = DispatchWorkItem {
+            var snapshot: Coverage = (.waiting, [])
+            let query = DispatchWorkItem { [frames] in
                 snapshot = autoreleasepool {
                     let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
                         as? [[String: Any]] ?? []
-                    return Self.coveredDisplays(windows, in: list, asleep: { CGDisplayIsAsleep($0) != 0 })
+                    return Self.coverage(active: CoverLock.activeDisplayBounds(),
+                                         primaryHeight: CGDisplayBounds(CGMainDisplayID()).height,
+                                         frames: frames, windows: windows, in: list,
+                                         online: { CGDisplayIsOnline($0) != 0 },
+                                         mirrored: { CGDisplayMirrorsDisplay($0) != kCGNullDirectDisplay },
+                                         asleep: { CGDisplayIsAsleep($0) != 0 })
                 }
             }
             DispatchQueue.global(qos: .userInitiated).async(execute: query)
             guard query.wait(timeout: end) == .success, DispatchTime.now() < end else { break }
-            covered = snapshot
-            if covered.count == windows.count { break }
+            result = snapshot
+            if result.state != .waiting { break }
             Thread.sleep(forTimeInterval: 0.005)
         }
-        return covered
+        return result
     }
 
     /// The last frame is committed on the main thread before returning the stdio result.
-    private func fade(_ draw: @MainActor (CGFloat) -> Void) {
-        let reduce = DispatchQueue.main.sync { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private func fade(reduce: Bool = ScreenCover.reduceMotion, _ draw: @MainActor (CGFloat) -> Void) {
         let start = ProcessInfo.processInfo.systemUptime
         while true {
             let elapsed = ProcessInfo.processInfo.systemUptime - start
@@ -240,9 +335,7 @@ final class ScreenCover {
               let source = panels.values.compactMap({ $0.contentView?.subviews.last as? CoverView }).first
         else { return nil }
         for (id, bounds) in screens {
-            // Core Graphics uses the top left of the primary screen, AppKit its bottom left.
-            let frame = CGRect(x: bounds.minX, y: primary.height - bounds.maxY,
-                               width: bounds.width, height: bounds.height)
+            let frame = Self.appKitFrame(bounds, primaryHeight: primary.height)
             guard DispatchTime.now() < end else { return nil }
             if frames[id] == frame { continue }
             let panel = panels[id] ?? CoverPanel(frame: frame)

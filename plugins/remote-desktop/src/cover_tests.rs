@@ -265,6 +265,65 @@ async fn first_partial_cover_uses_its_own_policy() {
     );
 }
 
+#[tokio::test]
+async fn first_partial_cover_forwards_recovery() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+
+    const CHILD: &str = "RD_TEST_COVER_RECOVERY";
+    if std::env::var_os(CHILD).is_some() {
+        let mut backend = SyntheticTestBackend::new();
+        backend.partial_cover = Some(1);
+        backend.cover_recovery = Some(rd_protocol::stdio::CoverState {
+            ok: true,
+            displays: vec![1, 2],
+            input_blocked: true,
+        });
+        let backend = Arc::new(backend);
+        let timeout = Duration::from_secs(5);
+        if tokio::time::timeout(timeout, run_stdio(backend.clone(), timeout))
+            .await
+            .is_err()
+        {
+            // The parent keeps stdin open until it sees the recovery.
+            std::process::exit(1);
+        }
+        assert_eq!(
+            *backend.cover_calls.lock().unwrap(),
+            ["cover", "lock", "locked", "uncover"]
+        );
+        return;
+    }
+
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "cover_tests::first_partial_cover_forwards_recovery",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(child.stdin.as_mut().unwrap(), "{PROTECTED}").unwrap();
+    let replies: Vec<serde_json::Value> = BufReader::new(child.stdout.as_mut().unwrap())
+        .lines()
+        .map(Result::unwrap)
+        .filter_map(|line| serde_json::from_str(&line[line.find('{')?..]).ok())
+        .take(2)
+        .collect();
+    drop(child.stdin.take());
+    assert!(child.wait().unwrap().success());
+    assert_eq!(replies.len(), 2);
+    assert_eq!(replies[0]["type"], "rd.cover.result");
+    assert_eq!(replies[0]["ok"], false);
+    assert_eq!(replies[0]["displays"], serde_json::json!([1]));
+    assert_eq!(replies[1]["type"], "rd.cover.state");
+    assert_eq!(replies[1]["ok"], true);
+    assert_eq!(replies[1]["displays"], serde_json::json!([1, 2]));
+}
+
 #[cfg(not(target_os = "windows"))]
 #[test]
 fn late_lock_exit() {
