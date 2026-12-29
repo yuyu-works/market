@@ -14,8 +14,11 @@ struct CoverTests {
         let focusChild = CommandLine.arguments.contains("--focus-child")
         // The parent reads the first byte of the child's output.
         if !inputChild && !focusParent && !focusOther && !focusChild {
+            checkActiveDisplayList()
             checkCoveredDisplays()
             checkScreenMatch()
+            checkCoverageDuringFade()
+            checkCoverBudget()
             checkStreamSnapshot()
             checkLockDeadline()
             checkLockScreen()
@@ -58,6 +61,35 @@ struct CoverTests {
         kettu_rd_macos_run_main_loop()
     }
 
+    static func checkActiveDisplayList() {
+        let frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        var calls = 0
+        let screens = CoverLock.activeDisplayBounds(read: { capacity, ids, count in
+            calls += 1
+            // A size-only query would see one screen, then a second screen arrives.
+            guard let ids else { count?.pointee = 1; return .success }
+            precondition(capacity == 64)
+            ids[0] = 1
+            ids[1] = 2
+            count?.pointee = 2
+            return .success
+        }, bounds: { _ in frame })
+        precondition(calls == 1 && screens == [1: frame, 2: frame])
+        precondition(CoverLock.activeDisplayBounds(read: { capacity, _, count in
+            count?.pointee = capacity
+            return .success
+        }, bounds: { _ in frame }) == nil, "a full buffer could omit displays")
+        precondition(CoverLock.activeDisplayBounds(read: { _, _, _ in .failure }) == nil)
+        precondition(CoverLock.activeDisplayBounds(read: { _, _, count in
+            count?.pointee = 0
+            return .success
+        }) == [:])
+        precondition(CoverLock.activeDisplayBounds(read: { _, _, count in
+            count?.pointee = 1
+            return .success
+        }, bounds: { _ in .zero }) == nil)
+    }
+
     static func checkCoveredDisplays() {
         let windows: [CGDirectDisplayID: CGWindowID] = [1: 10, 2: 20]
         func window(_ id: CGWindowID, _ alpha: Double) -> [String: Any] {
@@ -93,6 +125,72 @@ struct CoverTests {
         precondition(match([:], screens), "all displays asleep")
         precondition(match([:], [:]))
         precondition(!match([:], screens, offline: 2))
+    }
+
+    static func checkCoverageDuringFade() {
+        let main = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let right = CGRect(x: 1440, y: 0, width: 1440, height: 900)
+        let both: CoverLock.Screens = [1: main, 2: right]
+        func check(_ active: CoverLock.Screens?, drawn: [CGWindowID],
+                   offline: CGDirectDisplayID? = nil, asleep: CGDirectDisplayID? = nil,
+                   mirror: CGDirectDisplayID? = nil) -> ScreenCover.Coverage {
+            let list: [[String: Any]] = drawn.map {
+                [kCGWindowNumber as String: $0, kCGWindowAlpha as String: 1.0]
+            }
+            return ScreenCover.coverage(active: active, primaryHeight: main.height, frames: both,
+                                        windows: [1: 10, 2: 20], in: list, online: { $0 != offline },
+                                        mirrored: { $0 == mirror }, asleep: { $0 == asleep })
+        }
+
+        for drawn: [CGWindowID] in [[10, 20], [10]] {
+            let detached = check([1: main], drawn: drawn, offline: 2)
+            precondition(detached.state == .ready && detached.displays == [1])
+        }
+        let offline = check([1: main], drawn: [10], offline: 2, asleep: 2)
+        precondition(offline.state == .ready && offline.displays == [1])
+        precondition(check(both, drawn: [10]).state == .waiting)
+        precondition(check(both, drawn: [10, 20]).state == .ready)
+        let attached: CoverLock.Screens = [1: main, 2: right, 3: right.offsetBy(dx: 1440, dy: 0)]
+        precondition(check(attached, drawn: [10, 20]).state == .stale)
+        precondition(check(attached, drawn: [10]).state == .stale)
+        precondition(check([1: main, 2: right.offsetBy(dx: 0, dy: 50)], drawn: [10, 20]).state == .stale)
+        var larger = right
+        larger.size.width += 100
+        let resized = check([1: main, 2: larger], drawn: [10, 20])
+        precondition(resized.state == .stale && resized.displays == [1])
+        for active in [both, [1: main]] {
+            let sleeping = check(active, drawn: [10], asleep: 2)
+            precondition(sleeping.state == .ready && sleeping.displays == [1, 2])
+        }
+        let asleep = check([:], drawn: [], offline: 2, asleep: 1)
+        precondition(asleep.state == .ready && asleep.displays == [1])
+        let mirrored = check(both, drawn: [10], mirror: 2)
+        precondition(mirrored.state == .ready && mirrored.displays == [1])
+        precondition(check(nil, drawn: [10, 20]).state != .ready)
+    }
+
+    static func checkCoverBudget() {
+        let start = DispatchTime(uptimeNanoseconds: 10_000_000_000)
+        let budget = ScreenCover.Budget(start: start)
+        let layout = budget.layout
+        precondition(layout == start + .seconds(1))
+        // No Accessibility access or an existing tap leaves the full pre-fade time for filters.
+        let filters = budget.filters(startingTap: false)
+        precondition(filters == layout + .milliseconds(1140))
+        precondition(start + .milliseconds(20 + 500 + 900) < filters)
+        let withTap = budget.filters(startingTap: true)
+        precondition(withTap == layout + .milliseconds(140))
+        precondition(budget.tap(from: layout) == layout + .seconds(1))
+        let tap = budget.tap(from: withTap)
+        precondition(tap == withTap + .seconds(1))
+        // Decoding consumed 600 ms of the tap's allowance.
+        let decoded = withTap + .milliseconds(600)
+        precondition(budget.tap(from: decoded) == decoded + .milliseconds(400))
+        precondition(budget.tap(from: tap + .milliseconds(1)) == tap)
+        let fade = tap + .milliseconds(160)
+        precondition(budget.drawing(from: fade) == fade + .milliseconds(200))
+        precondition(budget.drawing(from: fade) == start + .milliseconds(2500))
+        precondition(budget.drawing(from: start) == start + .seconds(2))
     }
 
     static func checkStreamSnapshot() {
@@ -447,12 +545,12 @@ private extension CoverTests {
                 guard let bounds = window[kCGWindowBounds as String] as? [String: Any] else { return nil }
                 return CGRect(dictionaryRepresentation: bounds as CFDictionary)
             }
+            let capacity: UInt32 = 64
+            var ids = [CGDirectDisplayID](repeating: 0, count: Int(capacity))
             var count: UInt32 = 0
-            guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else {
+            guard CGGetActiveDisplayList(capacity, &ids, &count) == .success, count > 0, count < capacity else {
                 throw Failure.activeDisplays
             }
-            var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-            guard CGGetActiveDisplayList(count, &ids, &count) == .success else { throw Failure.activeDisplays }
             let active = ids.prefix(Int(count)).filter { CGDisplayMirrorsDisplay($0) == kCGNullDirectDisplay }
             print("First cover after idle resize: \(result), panels \(frames), displays \(active.map(CGDisplayBounds))")
             guard result.ok, active.contains(main), active.allSatisfy({

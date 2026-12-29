@@ -63,7 +63,7 @@ final class ScreenCover {
         line.withCString { callback($0) }
     }
 
-    private func configureInput(_ request: CoverSettings) -> CoverActivity {
+    private func configureInput(_ request: CoverSettings, startTapUntil end: DispatchTime?) -> CoverActivity {
         let reporter = activity ?? CoverActivity { [weak self] kind in
             self?.queue.async { [weak self] in
                 guard let self, self.settings != nil else { return }
@@ -73,9 +73,9 @@ final class ScreenCover {
         activity = reporter
         if let tap {
             tap.update(request.rules)
-        } else if isTrusted() {
+        } else if let end {
             let candidate = CoverInputTap(rules: request.rules, activity: reporter)
-            if candidate.start() { tap = candidate }
+            if candidate.start(until: end) { tap = candidate }
         }
         return reporter
     }
@@ -150,19 +150,32 @@ final class ScreenCover {
         return nil
     }
 
-    private func show(_ request: CoverSettings) -> CoverStatus {
-        let start = DispatchTime.now()
+    struct Budget {
+        let start: DispatchTime
+        var layout: DispatchTime { start + .seconds(1) }
         // Leave room for the reply within the host's three-second timeout.
-        let deadline = start + .milliseconds(2500)
+        private var end: DispatchTime { start + .milliseconds(2500) }
+        // Reserve 160 ms for the fade and 200 ms to confirm the panels were drawn.
+        private var beforeFade: DispatchTime { end - .milliseconds(360) }
+
+        func filters(startingTap: Bool) -> DispatchTime {
+            startingTap ? beforeFade - .seconds(1) : beforeFade
+        }
+
+        func tap(from now: DispatchTime) -> DispatchTime { min(beforeFade, now + .seconds(1)) }
+        func drawing(from now: DispatchTime) -> DispatchTime { min(end, now + .seconds(2)) }
+    }
+
+    private func show(_ request: CoverSettings) -> CoverStatus {
+        let budget = Budget(start: .now())
         let previous = Set(panels.keys)
-        guard let (pixels, windows) = waitForLayout(until: start + .seconds(1)) else {
+        guard let (pixels, windows) = waitForLayout(until: budget.layout) else {
             return CoverStatus(displays: panels.keys.sorted(), inputBlocked: tap != nil)
         }
         let ids = Set(windows.values)
-        // A new input tap can take a second to start, followed by the fade.
-        let filterDeadline = deadline - .milliseconds(tap == nil ? 1200 : 200)
+        let startingTap = tap == nil && isTrusted()
         guard ids.count == pixels.count,
-              CoverFilters.shared.prepare(ids, until: filterDeadline) else {
+              CoverFilters.shared.prepare(ids, until: budget.filters(startingTap: startingTap)) else {
             DispatchQueue.main.sync { close(panels.keys.filter { !previous.contains($0) }) }
             return CoverStatus(displays: panels.keys.sorted(), inputBlocked: tap != nil)
         }
@@ -170,7 +183,7 @@ final class ScreenCover {
         artwork.load(request.image)
         var images: [CGDirectDisplayID: CGImage] = [:]
         for (id, size) in pixels { images[id] = artwork.image(for: size) }
-        let reporter = configureInput(request)
+        let reporter = configureInput(request, startTapUntil: startingTap ? budget.tap(from: .now()) : nil)
         if request.clock?.time != settings?.clock?.time {
             let angle = CGFloat.random(in: 0..<(2 * .pi))
             offset = CGPoint(x: 12 * cos(angle), y: 12 * sin(angle))
@@ -219,11 +232,8 @@ final class ScreenCover {
                 for old in view.superview?.subviews ?? [] where old !== view { old.removeFromSuperview() }
             }
         }
-        let covered = drawn(windows, until: min(deadline, .now() + .seconds(2)))
-        // A display may have appeared or changed size during the fade.
-        let coveredFrames = frames.filter { covered.contains($0.key) }
-        let ok = covered.count == pixels.count && Self.matchesActiveDisplays(coveredFrames)
-        return CoverStatus(ok: ok, displays: covered, inputBlocked: tap != nil,
+        let result = drawn(windows, until: budget.drawing(from: .now()))
+        return CoverStatus(ok: result.state == .ready, displays: result.displays, inputBlocked: tap != nil,
                            imageFailed: request.image != nil && images.count != pixels.count)
     }
 
@@ -237,26 +247,57 @@ final class ScreenCover {
         return windows.filter { opaque.contains($0.value) || asleep($0.key) }.keys.sorted()
     }
 
+    enum DrawState { case ready, waiting, stale }
+    typealias Coverage = (state: DrawState, displays: [CGDirectDisplayID])
+
+    static func coverage(active: CoverLock.Screens?, primaryHeight: CGFloat, frames: CoverLock.Screens,
+                         windows: [CGDirectDisplayID: CGWindowID], in list: [[String: Any]],
+                         online: (CGDirectDisplayID) -> Bool, mirrored: (CGDirectDisplayID) -> Bool,
+                         asleep: (CGDirectDisplayID) -> Bool) -> Coverage {
+        guard let active else { return (.stale, []) }
+        var required: [CGDirectDisplayID: CGWindowID] = [:]
+        var stale = false
+        for (id, bounds) in active where !mirrored(id) {
+            guard let window = windows[id], frames[id] == appKitFrame(bounds, primaryHeight: primaryHeight) else {
+                // Waiting for paint cannot fix a missing or misplaced panel.
+                stale = true
+                continue
+            }
+            required[id] = window
+        }
+        let painted = coveredDisplays(required, in: list, asleep: asleep)
+        // Keep online sleepers in the reply, even when absent from the active list.
+        let sleeping = windows.keys.filter { active[$0] == nil && online($0) && !mirrored($0) && asleep($0) }
+        let displays = (painted + sleeping).sorted()
+        if stale || (required.isEmpty && sleeping.isEmpty) { return (.stale, displays) }
+        return (painted.count == required.count ? .ready : .waiting, displays)
+    }
+
     /// AppKit can report the final alpha before WindowServer draws the panel.
-    private func drawn(_ windows: [CGDirectDisplayID: CGWindowID], until end: DispatchTime) -> [CGDirectDisplayID] {
-        var covered: [CGDirectDisplayID] = []
+    private func drawn(_ windows: [CGDirectDisplayID: CGWindowID], until end: DispatchTime) -> Coverage {
+        var result: Coverage = (.waiting, [])
         while DispatchTime.now() < end {
             // Bound the lookup itself. A late reply only updates its own snapshot.
-            var snapshot: [CGDirectDisplayID] = []
-            let query = DispatchWorkItem {
+            var snapshot: Coverage = (.waiting, [])
+            let query = DispatchWorkItem { [frames] in
                 snapshot = autoreleasepool {
                     let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
                         as? [[String: Any]] ?? []
-                    return Self.coveredDisplays(windows, in: list, asleep: { CGDisplayIsAsleep($0) != 0 })
+                    return Self.coverage(active: CoverLock.activeDisplayBounds(),
+                                         primaryHeight: CGDisplayBounds(CGMainDisplayID()).height,
+                                         frames: frames, windows: windows, in: list,
+                                         online: { CGDisplayIsOnline($0) != 0 },
+                                         mirrored: { CGDisplayMirrorsDisplay($0) != kCGNullDirectDisplay },
+                                         asleep: { CGDisplayIsAsleep($0) != 0 })
                 }
             }
             DispatchQueue.global(qos: .userInitiated).async(execute: query)
             guard query.wait(timeout: end) == .success, DispatchTime.now() < end else { break }
-            covered = snapshot
-            if covered.count == windows.count { break }
+            result = snapshot
+            if result.state != .waiting { break }
             Thread.sleep(forTimeInterval: 0.005)
         }
-        return covered
+        return result
     }
 
     /// The last frame is committed on the main thread before returning the stdio result.

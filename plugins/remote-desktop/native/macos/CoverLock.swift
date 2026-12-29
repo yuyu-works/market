@@ -23,17 +23,21 @@ enum CoverLock {
     }
 
     // A failed lookup cannot confirm coverage, even though an empty active list can be valid.
-    static func activeDisplayBounds() -> Screens? {
+    static func activeDisplayBounds(
+        read: (UInt32, UnsafeMutablePointer<CGDirectDisplayID>?, UnsafeMutablePointer<UInt32>?) -> CGError
+            = CGGetActiveDisplayList,
+        bounds: (CGDirectDisplayID) -> CGRect = CGDisplayBounds
+    ) -> Screens? {
+        // A display can arrive between a count query and the read. Reject possibly truncated lists.
+        let capacity: UInt32 = 64
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(capacity))
         var count: UInt32 = 0
-        guard CGGetActiveDisplayList(0, nil, &count) == .success else { return nil }
-        if count == 0 { return [:] }
-        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return nil }
+        guard read(capacity, &ids, &count) == .success, count < capacity else { return nil }
         var screens: Screens = [:]
         for id in ids.prefix(Int(count)) {
-            let bounds = CGDisplayBounds(id)
-            guard !bounds.isEmpty else { return nil }
-            screens[id] = bounds
+            let frame = bounds(id)
+            guard !frame.isEmpty else { return nil }
+            screens[id] = frame
         }
         return screens
     }
