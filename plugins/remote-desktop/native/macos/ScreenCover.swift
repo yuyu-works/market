@@ -15,8 +15,8 @@ final class ScreenCover {
     static let shared = ScreenCover()
     // Used only on the main thread. Without a cover keep the original CFRunLoop.
     static var pumpEvents = false
-    private var launched = false
     private let queue = DispatchQueue(label: "rd.screen-cover")
+    private let isTrusted: () -> Bool
     private var settings: CoverSettings?
     private var observer: NSObjectProtocol?
     private var callback: CoverCallback?
@@ -27,6 +27,10 @@ final class ScreenCover {
     private var panels: [CGDirectDisplayID: CoverPanel] = [:]
     // Compare requested frames, never the temporary bounds of a window in the lock animation.
     private var frames: [CGDirectDisplayID: CGRect] = [:]
+
+    init(isTrusted: @escaping () -> Bool = AXIsProcessTrusted) {
+        self.isTrusted = isTrusted
+    }
 
     func apply(_ request: CoverSettings?, callback: CoverCallback? = nil) -> CoverStatus {
         queue.sync {
@@ -69,7 +73,7 @@ final class ScreenCover {
         activity = reporter
         if let tap {
             tap.update(request.rules)
-        } else if AXIsProcessTrusted() {
+        } else if isTrusted() {
             let candidate = CoverInputTap(rules: request.rules, activity: reporter)
             if candidate.start() { tap = candidate }
         }
@@ -91,10 +95,7 @@ final class ScreenCover {
 
     @MainActor
     private func layout() -> [CGDirectDisplayID: CGSize] {
-        if !launched {
-            NSApp.finishLaunching()
-            launched = true
-        }
+        // finishLaunching() can activate the helper and steal keyboard focus from its parent.
         Self.pumpEvents = true
         var pixels: [CGDirectDisplayID: CGSize] = [:]
         for screen in NSScreen.screens {
