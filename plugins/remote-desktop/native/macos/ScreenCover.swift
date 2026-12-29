@@ -159,7 +159,7 @@ final class ScreenCover {
         private var beforeFade: DispatchTime { end - .milliseconds(360) }
 
         func filters(startingTap: Bool) -> DispatchTime {
-            startingTap ? beforeFade - .seconds(1) : beforeFade
+            startingTap ? beforeFade - .milliseconds(300) : beforeFade
         }
 
         func tap(from now: DispatchTime) -> DispatchTime { min(beforeFade, now + .seconds(1)) }
