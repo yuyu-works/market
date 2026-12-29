@@ -9,8 +9,10 @@ struct CoverTests {
         // A crash must not take the lines before it along when the output is a file or a pipe.
         setvbuf(stdout, nil, _IOLBF, 0)
         let inputChild = CommandLine.arguments.contains("--input-child")
+        let focusParent = CommandLine.arguments.contains("--focus-parent")
+        let focusChild = CommandLine.arguments.contains("--focus-child")
         // The parent reads the first byte of the child's output.
-        if !inputChild {
+        if !inputChild && !focusParent && !focusChild {
             checkCoveredDisplays()
             checkStreamSnapshot()
             checkLockDeadline()
@@ -29,13 +31,22 @@ struct CoverTests {
             print("SKIP live desktop checks (requires an opted-in GitHub-hosted Mac)")
             return
         }
+        if focusParent {
+            try! checkFocusParent()
+            return
+        }
+        // Bound the helper even if its parent exits or the main loop stalls.
+        if focusChild { alarm(4) }
         kettu_rd_macos_init_main_thread()
         DispatchQueue.global().async {
             if inputChild {
                 checkInputChild()
+            } else if focusChild {
+                checkFocusChild()
             } else {
                 checkWindows()
                 checkInput()
+                checkFocus()
                 checkShutdown()
             }
             kettu_rd_macos_stop_main_loop()
@@ -541,6 +552,157 @@ private extension CoverTests {
         Thread.sleep(forTimeInterval: 0.35)
         precondition(seen.events(getpid()).count == 2, "input did not recover after SIGKILL")
         print("Verified event sources, blocking and SIGKILL recovery")
+    }
+
+    // Keep the regular application's launch and activation out of the other live tests.
+    static func checkFocus() {
+        let parent = Process()
+        parent.executableURL = Bundle.main.executableURL!
+        parent.arguments = ["--focus-parent"]
+        try! parent.run()
+        let end = DispatchTime.now() + .seconds(19)
+        while parent.isRunning && DispatchTime.now() < end { Thread.sleep(forTimeInterval: 0.01) }
+        if parent.isRunning {
+            kill(parent.processIdentifier, SIGKILL)
+            fatalError("focus check timed out")
+        }
+        precondition(parent.terminationReason == .exit && parent.terminationStatus == 0)
+    }
+
+    enum FocusError: Error { case activation, lostFocus, timeout, childFailed }
+
+    @MainActor
+    static func checkFocusParent() throws {
+        let end = DispatchTime.now() + .seconds(17)
+        let app = NSApplication.shared
+        app.setActivationPolicy(.regular)
+        app.finishLaunching()
+        let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 240, height: 80),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let field = NSTextField(frame: NSRect(x: 10, y: 24, width: 220, height: 24))
+        window.contentView?.addSubview(field)
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(field)
+        app.activate(ignoringOtherApps: true)
+
+        func pump() {
+            if let event = app.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.01),
+                                         inMode: .default, dequeue: true) {
+                app.sendEvent(event)
+            }
+            app.updateWindows()
+        }
+        func focused() -> Bool {
+            guard let editor = field.currentEditor() else { return false }
+            return NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
+                && window.isKeyWindow && window.firstResponder === editor && editor.selectedRange.length == 0
+        }
+        let ready = DispatchTime.now() + .seconds(3)
+        while !focused() && DispatchTime.now() < ready { pump() }
+        guard focused() else { throw FocusError.activation }
+
+        for fallback in [false, true] {
+            let child = Process()
+            child.executableURL = Bundle.main.executableURL!
+            child.arguments = fallback ? ["--focus-child", "--no-tap"] : ["--focus-child"]
+            let input = Pipe()
+            child.standardInput = input
+            try child.run()
+            defer { if child.isRunning { kill(child.processIdentifier, SIGKILL) } }
+            var acknowledged = false
+            repeat {
+                pump()
+                guard focused() else { throw FocusError.lostFocus }
+                guard DispatchTime.now() < end else { throw FocusError.timeout }
+                if !fallback && !acknowledged && field.currentEditor()?.string == "a" {
+                    input.fileHandleForWriting.write(Data([1]))
+                    acknowledged = true
+                }
+            } while child.isRunning
+            guard child.terminationReason == .exit && child.terminationStatus == 0
+            else { throw FocusError.childFailed }
+        }
+        print("Verified frontmost app, key window and field editor across cover changes")
+    }
+
+    static let pressed = DispatchSemaphore(value: 0)
+
+    static func checkFocusChild() {
+        let fallback = CommandLine.arguments.contains("--no-tap")
+        let cover = fallback ? ScreenCover(isTrusted: { false }) : ScreenCover.shared
+        let red = image(.red)
+        let blue = image(.blue)
+        defer {
+            try? FileManager.default.removeItem(at: red)
+            try? FileManager.default.removeItem(at: blue)
+        }
+        func apply(_ image: URL?) {
+            alarm(4)
+            let status = cover.apply(image.map { CoverSettings(image: $0.path) }) { line in
+                let data = Data(bytes: line, count: strlen(line))
+                if let message = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+                   message["type"] == "rd.localInput", message["kind"] == "press" {
+                    CoverTests.pressed.signal()
+                }
+            }
+            precondition(status.ok && !status.imageFailed && (!fallback || !status.inputBlocked))
+            precondition(status.displays.isEmpty == (image == nil))
+            let end = DispatchTime.now() + .seconds(1)
+            while coversOnScreen() != status.displays.count && DispatchTime.now() < end {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            precondition(coversOnScreen() == status.displays.count)
+            alarm(4)
+        }
+
+        let canPost = CGPreflightPostEventAccess()
+        apply(red)
+        // Activation can follow the first frame by several event-loop iterations.
+        Thread.sleep(forTimeInterval: 0.35)
+        if !canPost {
+            print("::warning::SKIP live typing and panel input (no event posting access)")
+        } else if fallback {
+            checkPanelPresses()
+        } else {
+            // Send from the helper just like viewer input. Keep the cover up until the edit arrives.
+            var letter = "a".utf16.first!
+            for down in [true, false] {
+                let key = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)!
+                key.flags = []
+                key.keyboardSetUnicodeString(stringLength: 1, unicodeString: &letter)
+                key.post(tap: .cghidEventTap)
+            }
+            precondition(FileHandle.standardInput.readData(ofLength: 1) == Data([1]), "missing edit")
+        }
+        apply(blue)
+        apply(nil)
+        apply(red)
+        if fallback && canPost {
+            CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
+                    wheel1: 3, wheel2: 0, wheel3: 0)!.post(tap: .cghidEventTap)
+            precondition(pressed.wait(timeout: .now() + 1) == .success, "missing panel scroll")
+        }
+        apply(nil)
+    }
+
+    static func checkPanelPresses() {
+        let bounds = CGDisplayBounds(CGMainDisplayID())
+        func post(_ type: CGEventType, offset: CGFloat = 0) {
+            CGEvent(mouseEventSource: nil, mouseType: type,
+                    mouseCursorPosition: CGPoint(x: bounds.midX + offset, y: bounds.midY),
+                    mouseButton: .left)!.post(tap: .cghidEventTap)
+        }
+        post(.leftMouseDown)
+        let clicked = pressed.wait(timeout: .now() + 1)
+        // CoverActivity throttles consecutive presses for one second.
+        Thread.sleep(forTimeInterval: 1.05)
+        post(.leftMouseDragged, offset: 20)
+        let dragged = pressed.wait(timeout: .now() + 1)
+        post(.leftMouseUp, offset: 20)
+        precondition(clicked == .success, "missing panel click")
+        precondition(dragged == .success, "missing panel drag")
     }
 
     // Last, because a successful lock takes away the runner's interactive desktop.
