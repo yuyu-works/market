@@ -93,15 +93,41 @@ final class ScreenCover {
         CoverFilters.shared.discard(windows)
     }
 
+    // Core Graphics uses the top left of the primary screen, AppKit its bottom left.
+    private static func appKitFrame(_ bounds: CGRect, primaryHeight: CGFloat) -> CGRect {
+        CGRect(x: bounds.minX, y: primaryHeight - bounds.maxY, width: bounds.width, height: bounds.height)
+    }
+
+    static func screensMatch(active: CoverLock.Screens, appKit: CoverLock.Screens, primaryHeight: CGFloat,
+                             online: (CGDirectDisplayID) -> Bool, mirrored: (CGDirectDisplayID) -> Bool) -> Bool {
+        // Sleeping displays can remain in AppKit. Software mirrors share their source's panel.
+        guard appKit.keys.allSatisfy(online) else { return false }
+        return active.allSatisfy { id, bounds in
+            mirrored(id) || appKit[id] == appKitFrame(bounds, primaryHeight: primaryHeight)
+        }
+    }
+
+    private static func matchesActiveDisplays(_ frames: CoverLock.Screens) -> Bool {
+        guard let active = CoverLock.activeDisplayBounds() else { return false }
+        return screensMatch(active: active, appKit: frames, primaryHeight: CGDisplayBounds(CGMainDisplayID()).height,
+                            online: { CGDisplayIsOnline($0) != 0 },
+                            mirrored: { CGDisplayMirrorsDisplay($0) != kCGNullDirectDisplay })
+    }
+
+    private typealias Layout = (pixels: [CGDirectDisplayID: CGSize], windows: [CGDirectDisplayID: CGWindowID])
+
     @MainActor
-    private func layout() -> [CGDirectDisplayID: CGSize] {
-        // finishLaunching() can activate the helper and steal keyboard focus from its parent.
-        Self.pumpEvents = true
-        var pixels: [CGDirectDisplayID: CGSize] = [:]
+    private func layout(until end: DispatchTime) -> Layout? {
+        var screens: [CGDirectDisplayID: NSScreen] = [:]
         for screen in NSScreen.screens {
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-            else { continue }
-            let id = number.uint32Value
+            else { return nil }
+            screens[number.uint32Value] = screen
+        }
+        guard !screens.isEmpty, Self.matchesActiveDisplays(screens.mapValues(\.frame)),
+              DispatchTime.now() < end else { return nil }
+        var pixels: [CGDirectDisplayID: CGSize] = [:]
+        for (id, screen) in screens {
             let panel = panels[id] ?? CoverPanel(frame: screen.frame)
             panel.setFrame(screen.frame, display: true)
             panels[id] = panel
@@ -109,19 +135,34 @@ final class ScreenCover {
             pixels[id] = screen.convertRectToBacking(screen.frame).size
         }
         close(panels.keys.filter { pixels[$0] == nil })
-        return pixels
+        return (pixels, panels.compactMapValues { CGWindowID(exactly: $0.windowNumber) })
+    }
+
+    private func waitForLayout(until end: DispatchTime) -> Layout? {
+        // finishLaunching() can activate the helper and steal keyboard focus from its parent.
+        DispatchQueue.main.sync { Self.pumpEvents = true }
+        // Before the first event pump NSScreen can be stale. Let AppKit run between samples.
+        while DispatchTime.now() < end {
+            if let result = DispatchQueue.main.sync(execute: { layout(until: end) }) { return result }
+            guard DispatchTime.now() + .milliseconds(10) < end else { break }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        return nil
     }
 
     private func show(_ request: CoverSettings) -> CoverStatus {
+        let start = DispatchTime.now()
+        // Leave room for the reply within the host's three-second timeout.
+        let deadline = start + .milliseconds(2500)
         let previous = Set(panels.keys)
-        let (pixels, windows, count) = DispatchQueue.main.sync {
-            let pixels = layout()
-            let ids = panels.compactMapValues { CGWindowID(exactly: $0.windowNumber) }
-            return (pixels, ids, NSScreen.screens.count)
+        guard let (pixels, windows) = waitForLayout(until: start + .seconds(1)) else {
+            return CoverStatus(displays: panels.keys.sorted(), inputBlocked: tap != nil)
         }
         let ids = Set(windows.values)
-        guard !pixels.isEmpty, ids.count == pixels.count,
-              CoverFilters.shared.prepare(ids) else {
+        // A new input tap can take a second to start, followed by the fade.
+        let filterDeadline = deadline - .milliseconds(tap == nil ? 1200 : 200)
+        guard ids.count == pixels.count,
+              CoverFilters.shared.prepare(ids, until: filterDeadline) else {
             DispatchQueue.main.sync { close(panels.keys.filter { !previous.contains($0) }) }
             return CoverStatus(displays: panels.keys.sorted(), inputBlocked: tap != nil)
         }
@@ -178,8 +219,11 @@ final class ScreenCover {
                 for old in view.superview?.subviews ?? [] where old !== view { old.removeFromSuperview() }
             }
         }
-        let covered = drawn(windows)
-        return CoverStatus(ok: covered.count == count, displays: covered, inputBlocked: tap != nil,
+        let covered = drawn(windows, until: min(deadline, .now() + .seconds(2)))
+        // A display may have appeared or changed size during the fade.
+        let coveredFrames = frames.filter { covered.contains($0.key) }
+        let ok = covered.count == pixels.count && Self.matchesActiveDisplays(coveredFrames)
+        return CoverStatus(ok: ok, displays: covered, inputBlocked: tap != nil,
                            imageFailed: request.image != nil && images.count != pixels.count)
     }
 
@@ -194,8 +238,7 @@ final class ScreenCover {
     }
 
     /// AppKit can report the final alpha before WindowServer draws the panel.
-    private func drawn(_ windows: [CGDirectDisplayID: CGWindowID]) -> [CGDirectDisplayID] {
-        let end = DispatchTime.now() + .seconds(2)
+    private func drawn(_ windows: [CGDirectDisplayID: CGWindowID], until end: DispatchTime) -> [CGDirectDisplayID] {
         var covered: [CGDirectDisplayID] = []
         while DispatchTime.now() < end {
             // Bound the lookup itself. A late reply only updates its own snapshot.
@@ -240,9 +283,7 @@ final class ScreenCover {
               let source = panels.values.compactMap({ $0.contentView?.subviews.last as? CoverView }).first
         else { return nil }
         for (id, bounds) in screens {
-            // Core Graphics uses the top left of the primary screen, AppKit its bottom left.
-            let frame = CGRect(x: bounds.minX, y: primary.height - bounds.maxY,
-                               width: bounds.width, height: bounds.height)
+            let frame = Self.appKitFrame(bounds, primaryHeight: primary.height)
             guard DispatchTime.now() < end else { return nil }
             if frames[id] == frame { continue }
             let panel = panels[id] ?? CoverPanel(frame: frame)

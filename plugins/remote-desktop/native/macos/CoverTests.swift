@@ -15,6 +15,7 @@ struct CoverTests {
         // The parent reads the first byte of the child's output.
         if !inputChild && !focusParent && !focusOther && !focusChild {
             checkCoveredDisplays()
+            checkScreenMatch()
             checkStreamSnapshot()
             checkLockDeadline()
             checkLockScreen()
@@ -66,6 +67,32 @@ struct CoverTests {
         precondition(ScreenCover.coveredDisplays(windows, in: list, asleep: { _ in false }) == [1])
         precondition(ScreenCover.coveredDisplays(windows, in: list, asleep: { $0 == 2 }) == [1, 2])
         precondition(ScreenCover.coveredDisplays(windows, in: [], asleep: { $0 == 2 }) == [2])
+    }
+
+    static func checkScreenMatch() {
+        let primary = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let left = CGRect(x: -1280, y: -100, width: 1280, height: 800)
+        let leftFrame = CGRect(x: -1280, y: 200, width: 1280, height: 800)
+        let active: CoverLock.Screens = [1: primary, 2: left]
+        let screens: CoverLock.Screens = [1: primary, 2: leftFrame]
+        func match(_ active: CoverLock.Screens, _ appKit: CoverLock.Screens,
+                   offline: CGDirectDisplayID? = nil, mirror: CGDirectDisplayID? = nil) -> Bool {
+            ScreenCover.screensMatch(active: active, appKit: appKit, primaryHeight: primary.height,
+                                     online: { $0 != offline }, mirrored: { $0 == mirror })
+        }
+        precondition(match(active, screens))
+        precondition(!match(active, [1: primary]), "new display missing from AppKit")
+        precondition(!match([1: primary], screens, offline: 2), "removed display still in AppKit")
+        precondition(!match(active, [1: primary, 3: leftFrame]), "same frame, different display")
+        var narrower = leftFrame
+        narrower.size.width -= 1
+        precondition(!match(active, [1: primary, 2: narrower]))
+        precondition(!match(active, [1: primary, 2: leftFrame.offsetBy(dx: 0, dy: 1)]))
+        precondition(match([1: primary], screens), "sleeping display is still online")
+        precondition(match(active, [1: primary], mirror: 2))
+        precondition(match([:], screens), "all displays asleep")
+        precondition(match([:], [:]))
+        precondition(!match([:], screens, offline: 2))
     }
 
     static func checkStreamSnapshot() {

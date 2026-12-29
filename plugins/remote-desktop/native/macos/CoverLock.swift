@@ -19,14 +19,20 @@ enum CoverLock {
     typealias Screens = [CGDirectDisplayID: CGRect]
 
     private static func activeScreens() -> Screens {
+        activeDisplayBounds() ?? [:]
+    }
+
+    // A failed lookup cannot confirm coverage, even though an empty active list can be valid.
+    static func activeDisplayBounds() -> Screens? {
         var count: UInt32 = 0
-        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [:] }
+        guard CGGetActiveDisplayList(0, nil, &count) == .success else { return nil }
+        if count == 0 { return [:] }
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return [:] }
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return nil }
         var screens: Screens = [:]
         for id in ids.prefix(Int(count)) {
             let bounds = CGDisplayBounds(id)
-            guard !bounds.isEmpty else { return [:] }
+            guard !bounds.isEmpty else { return nil }
             screens[id] = bounds
         }
         return screens
