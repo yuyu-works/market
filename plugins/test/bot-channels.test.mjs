@@ -1010,6 +1010,13 @@ test('github-bot: cloud mode is off, so every connection needs an App or a token
   }
   const view = await plugin.hook('view.data', { view: 'status', params: {}, locale: 'en' })
   assert.equal(view.title, 'GitHub direct polling')
+  assert.match(view.body, /Settings › Channels/)
+  assert.match(view.body, /Connect Feishu, DingTalk, Slack or GitHub/)
+  assert.doesNotMatch(view.body, /Entries/)
+  const zhView = await plugin.hook('view.data', { view: 'status', params: {}, locale: 'zh-CN' })
+  assert.match(zhView.body, /设置 › 渠道/)
+  assert.match(zhView.body, /连接飞书、钉钉、Slack 或 GitHub/)
+  assert.doesNotMatch(zhView.body, /入口/)
   assert.equal(plugin.requests.length, 0)
 })
 

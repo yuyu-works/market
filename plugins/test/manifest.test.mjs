@@ -472,28 +472,28 @@ test('required settings and page views match each plugin', () => {
 // Kettu copies a shared credential to a Bot's connection by key, so the keys are the old settings'.
 const CONNECTIONS = {
   'telegram-bot': {
-    version: '1.2.1',
+    version: '1.2.2',
     roles: { member: ['ignore'] },
     ownerIdentity: 'platform',
     fields: { botToken: 'secret' },
     required: ['botToken'],
   },
   'feishu-bot': {
-    version: '1.2.1',
+    version: '1.2.2',
     roles: { 'same-company': ['ask'], external: ['ignore'] },
     ownerIdentity: 'connection',
     fields: { domain: 'select', appId: 'string', appSecret: 'secret' },
     required: ['appId', 'appSecret'],
   },
   'discord-bot': {
-    version: '1.1.1',
+    version: '1.1.2',
     roles: { member: ['ignore'] },
     ownerIdentity: 'platform',
     fields: { botToken: 'secret' },
     required: ['botToken'],
   },
   'github-bot': {
-    version: '1.2.10',
+    version: '1.2.11',
     roles: {},
     outboundFiles: undefined,
     ownerIdentity: 'connection',

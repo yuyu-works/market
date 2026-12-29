@@ -4,7 +4,7 @@ Each Bot gets a Telegram bot of its own, with that Bot's name and picture. In a 
 
 Set it up
 1. In Telegram, ask @BotFather for a new bot with /newbot, give it the Bot's name and picture, and copy its token.
-2. In Yuyu Code, open the Bot, go to Settings, then Entries, and connect Telegram with the token. Yuyu Code tests it first and keeps it in the key store of the Bot's home computer, which polls Telegram and sends the replies.
+2. In Yuyu Code, open the Bot, go to Settings, then Channels, and connect Telegram with the token. Yuyu Code tests it first and keeps it in the key store of the Bot's home computer, which polls Telegram and sends the replies.
 3. Get a pairing code there and send /pair followed by the code to the bot in a private chat. Your Telegram account is the same for every bot, so your other Bots' bots know you without pairing again.
 4. Add the bot to a group if you like. The first time you mention it there, Yuyu Code asks you whether the Bot may join that group.
 
@@ -13,7 +13,7 @@ Your private chat with the bot is one session, and each group is one. In a group
 
 Who may ask
 - You, the paired account: the Bot does what you ask.
-- Everyone else: no answer. On the Bot's Entries page you can let them ask, with every change waiting for your approval, or let the Bot do what they ask.
+- Everyone else: no answer. On the Bot's Channels page you can let them ask, with every change waiting for your approval, or let the Bot do what they ask.
 Other bots are never answered.
 
 Files
@@ -21,7 +21,7 @@ Photos (at their largest size) and documents you send to the bot, up to 10 MB ea
 
 Topics, roles and files sent by the Bot need a Yuyu Code version after 0.2.9 that has them. On an earlier one the plugin works as before.
 
-One Telegram bot can only be polled from one place. If the bot also sends its updates to a webhook or another program, Yuyu Code says so on the Bot's Entries page.
+One Telegram bot can only be polled from one place. If the bot also sends its updates to a webhook or another program, Yuyu Code says so on the Bot's Channels page.
 
 What it may do
 It may only reach api.telegram.org over HTTPS and pass messages and files between your Telegram bots and your Yuyu Code Bots. It cannot read your local files: Yuyu Code hands it only the files that go with a reply. It cannot run commands or approve permission requests from Telegram: approvals always happen inside Yuyu Code.

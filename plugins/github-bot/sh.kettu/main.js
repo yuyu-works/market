@@ -2070,8 +2070,8 @@ function toolTarget(raw) {
   }
   if (all.length === 0) {
     throw new LocalizedError(
-      'No Bot is connected to GitHub with a GitHub App. Check the GitHub entry in the Bot\'s settings.',
-      '没有 Bot 用 GitHub App 连着 GitHub。请看 Bot 设置里的 GitHub 入口。',
+      'No Bot is connected to GitHub with a GitHub App. Check GitHub under the Bot\'s Settings › Channels.',
+      '没有 Bot 用 GitHub App 连着 GitHub。请看 Bot 设置 › 渠道里的 GitHub。',
     )
   }
   const names = [...new Set(all.map((item) => item.repo.toLowerCase()))]
@@ -2396,8 +2396,8 @@ async function buildStatusView(locale) {
       icon: /** @type {'globe'} */ ('globe'),
       fields: [{ label: isZh ? '本地活跃连接' : 'Active connections', value: `Direct ${directRuntimes.size}` }],
       body: isZh
-        ? '在 Bot 的 **设置 › 入口 › GitHub** 填写仓库，再填 GitHub App 的 **App ID 和私钥**（评论显示成 App 的名字），或者只填一个具备 Issues / Pull requests 读写权限的 **GitHub Token**（评论显示成你自己）。'
-        : "Open a Bot's **Settings › Entries › GitHub**, enter your repositories, then fill in a GitHub App's **App ID and private key** (comments show the App's name), or just a **GitHub token** with Issues & Pull requests read/write access (comments show your own).",
+        ? '在 Bot 的 **设置 › 渠道** 点 **连接飞书、钉钉、Slack 或 GitHub**（打开「连接一个渠道」菜单），选 **GitHub** 后点 **连接…**，填写 **负责仓库**，再填 GitHub App 的 **App ID** 和 **App 私钥**（评论显示成 App 的名字），或者只填一个具备 Issues / Pull requests 读写权限的 **GitHub Token（不用 App 时）**（评论显示成你自己）。'
+        : "Open a Bot's **Settings › Channels**, click **Connect Feishu, DingTalk, Slack or GitHub** (to open Connect a channel), choose **GitHub**, and click **Connect…**. Enter your **Repositories**, then fill in a GitHub App's **App ID** and **App private key** (comments show the App's name), or just a **GitHub token (without an App)** with Issues & Pull requests read/write access (comments show your own).",
       actions: [
         { id: 'refresh', label: isZh ? '刷新状态' : 'Refresh status', icon: /** @type {'reload'} */ ('reload'), primary: true },
       ],
@@ -2436,11 +2436,11 @@ async function buildStatusView(locale) {
       body: isZh
         ? [
             '- **方式一 · Cloud Connector（`@kettu-bots` 实时推送）**：请先在 **Settings › Account** 登录你的 Kettu 账号，再回到本页点击 GitHub OAuth 链接完成账号关联与 App 安装。',
-            '- **方式二 · 本机 PAT 直连轮询（零云端依赖）**：无需登录云端，直接在 Bot 的 **设置 › 入口 › 添加外部渠道 › GitHub** 填写仓库并粘贴具备 Issues / Pull requests 读写权限的 GitHub Fine-grained PAT 即可立即使用。',
+            '- **方式二 · 本机 PAT 直连轮询（零云端依赖）**：无需登录云端，直接在 Bot 的 **设置 › 渠道** 点 **连接飞书、钉钉、Slack 或 GitHub**，选 **GitHub** 后点 **连接…**，填写仓库并粘贴具备 Issues / Pull requests 读写权限的 GitHub Fine-grained PAT 即可立即使用。',
           ].join('\n')
         : [
             '- **Option 1 · Cloud Connector (`@kettu-bots` real-time push)**: Sign in to your Kettu account in **Settings › Account**, then return here to link GitHub via OAuth and install the GitHub App.',
-            '- **Option 2 · Direct local PAT polling (zero cloud)**: Works without Kettu cloud — open a Bot\'s **Settings › Entries › Add external channel › GitHub**, enter your repositories, and paste a GitHub Fine-grained PAT with Issues & Pull requests read/write access.',
+            '- **Option 2 · Direct local PAT polling (zero cloud)**: Works without Kettu cloud — open a Bot\'s **Settings › Channels**, click **Connect Feishu, DingTalk, Slack or GitHub**, choose **GitHub**, click **Connect…**, enter your repositories, and paste a GitHub Fine-grained PAT with Issues & Pull requests read/write access.',
           ].join('\n'),
       actions,
     }
@@ -2460,8 +2460,8 @@ async function buildStatusView(locale) {
       icon: /** @type {'alert'} */ ('alert'),
       fields: [{ label: isZh ? '云端连接器 API' : 'Connector API', value: baseUrl, mono: true }],
       body: isZh
-        ? `${clip(errorMessage(error), 400)}\n\n你也可以直接在 Bot 的 **设置 › 入口 › 添加外部渠道 › GitHub** 中填入 Fine-grained PAT 启用本机直连轮询（不依赖云端）。`
-        : `${clip(errorMessage(error), 400)}\n\nYou can also paste a GitHub Fine-grained PAT under **Bot › Settings › Entries › Add external channel › GitHub** for offline-friendly direct local polling.`,
+        ? `${clip(errorMessage(error), 400)}\n\n你也可以直接在 Bot 的 **设置 › 渠道** 点 **连接飞书、钉钉、Slack 或 GitHub**，选 **GitHub** 后点 **连接…**，填入 Fine-grained PAT 启用本机直连轮询（不依赖云端）。`
+        : `${clip(errorMessage(error), 400)}\n\nYou can also open a Bot's **Settings › Channels**, click **Connect Feishu, DingTalk, Slack or GitHub**, choose **GitHub**, click **Connect…**, and paste a GitHub Fine-grained PAT for offline-friendly direct local polling.`,
       actions,
     }
   }
@@ -2547,8 +2547,8 @@ async function buildStatusView(locale) {
   ]
 
   const patTip = isZh
-    ? '> **不想依赖云端，或官方 `kettu-bots` App 暂未对你的仓库开放？** 可直接在 Bot 的 **设置 › 入口 › 添加外部渠道 › GitHub** 中填写仓库并粘贴具备 Issues / Pull requests 读写权限的 GitHub Fine-grained PAT，立即启用本机直连轮询。'
-    : '> **Prefer zero cloud dependency, or cannot install the `kettu-bots` App yet?** Open **Bot › Settings › Entries › Add external channel › GitHub**, enter your repositories, and paste a GitHub Fine-grained PAT (Issues & Pull requests read/write) for immediate direct local polling.'
+    ? '> **不想依赖云端，或官方 `kettu-bots` App 暂未对你的仓库开放？** 可直接在 Bot 的 **设置 › 渠道** 点 **连接飞书、钉钉、Slack 或 GitHub**，选 **GitHub** 后点 **连接…**，填写仓库并粘贴具备 Issues / Pull requests 读写权限的 GitHub Fine-grained PAT，立即启用本机直连轮询。'
+    : '> **Prefer zero cloud dependency, or cannot install the `kettu-bots` App yet?** Open a Bot\'s **Settings › Channels**, click **Connect Feishu, DingTalk, Slack or GitHub**, choose **GitHub**, click **Connect…**, enter your repositories, and paste a GitHub Fine-grained PAT (Issues & Pull requests read/write) for immediate direct local polling.'
 
   if (logins.length === 0) {
     const authUrl = await fetchCloudOAuthUrl(baseUrl, session.accessToken)
@@ -2560,7 +2560,7 @@ async function buildStatusView(locale) {
             ? `1. **[点击前往 GitHub 授权关联账号](${authUrl})**（授权后点下方「刷新状态」）`
             : '1. 暂时未能生成 GitHub OAuth 授权链接，请点击下方「刷新状态」重试。',
           `2. **[安装或管理 kettu-bots GitHub App 仓库权限](${installUrl})**`,
-          '3. 在任意 Bot 的 **设置 › 入口 › 添加外部渠道** 中添加 **GitHub**，填写仓库 `owner/repo` 并留空 **GitHub Token**。',
+          '3. 在任意 Bot 的 **设置 › 渠道** 点 **连接飞书、钉钉、Slack 或 GitHub**，选 **GitHub** 后点 **连接…**，填写仓库 `owner/repo` 并留空 **GitHub Token（不用 App 时）**。',
           '',
           patTip,
         ].join('\n')
@@ -2571,7 +2571,7 @@ async function buildStatusView(locale) {
             ? `1. **[Authorize and link your GitHub account](${authUrl})** (then click Refresh status below)`
             : '1. Could not generate the GitHub OAuth URL right now; click Refresh status below to retry.',
           `2. **[Install or manage the kettu-bots GitHub App](${installUrl})**`,
-          '3. Add the **GitHub** channel under a Bot\'s **Settings › Entries**, enter your `owner/repo` list, and leave **GitHub token** empty.',
+          '3. Open a Bot\'s **Settings › Channels**, click **Connect Feishu, DingTalk, Slack or GitHub**, choose **GitHub**, click **Connect…**, enter your `owner/repo` list, and leave **GitHub token (without an App)** empty.',
           '',
           patTip,
         ].join('\n')
@@ -2595,7 +2595,7 @@ async function buildStatusView(locale) {
               `- **[安装 kettu-bots GitHub App 到目标仓库](${installUrl})**（安装完成后点击下方「刷新状态」确认）`,
             ]
           : [`- [管理 kettu-bots 仓库安装权限](${installUrl})`]),
-        `- 在任意 Bot 的 **设置 › 入口 › 添加外部渠道** 中添加 **GitHub**，填入仓库列表（如 \`KettuAI/Kettu\`）并留空 **GitHub Token**，随后在 Issue 或评论中提及 \`${mention} <botHandle> ...\` 即可实时触发分诊与回帖。`,
+        `- 在任意 Bot 的 **设置 › 渠道** 点 **连接飞书、钉钉、Slack 或 GitHub**，选 **GitHub** 后点 **连接…**，填入仓库列表（如 \`KettuAI/Kettu\`）并留空 **GitHub Token（不用 App 时）**，随后在 Issue 或评论中提及 \`${mention} <botHandle> ...\` 即可实时触发分诊与回帖。`,
         ...(installations.length === 0 ? ['', patTip] : []),
       ].join('\n')
     : [
@@ -2606,7 +2606,7 @@ async function buildStatusView(locale) {
               `- **[Install the kettu-bots GitHub App on your repositories](${installUrl})** (then click Refresh status below)`,
             ]
           : [`- [Manage kettu-bots repository installations](${installUrl})`]),
-        `- Add the **GitHub** channel under a Bot's **Settings › Entries** with your repositories and leave **GitHub token** empty, then mention \`${mention} <botHandle> ...\` on GitHub.`,
+        `- Open a Bot's **Settings › Channels**, click **Connect Feishu, DingTalk, Slack or GitHub**, choose **GitHub**, click **Connect…**, enter your repositories and leave **GitHub token (without an App)** empty, then mention \`${mention} <botHandle> ...\` on GitHub.`,
         ...(installations.length === 0 ? ['', patTip] : []),
       ].join('\n')
 

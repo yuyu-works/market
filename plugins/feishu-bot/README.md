@@ -5,7 +5,7 @@ Each Bot gets a self-built app of its own, with that Bot's name and picture. In 
 Set it up
 1. In the Feishu or Lark developer console, create a self-built app with the Bot's name and picture and turn on its bot.
 2. Under events, choose to receive events through the long connection and add im.message.receive_v1. Grant the app permission to read and send messages in private and group chats, and im:resource to receive and send images and files. Three more permissions are optional: reading group info (im:chat:read) shows group names and is needed for a session per topic, the contact directory shows people's names, and message reactions acknowledge a message with a reaction.
-3. In Yuyu Code, open the Bot, go to Settings, then Entries, and connect Feishu / Lark with the region, App ID and App Secret. Yuyu Code tests them first and keeps them in the key store of the Bot's home computer, which holds the long connection and sends the replies.
+3. In Yuyu Code, open the Bot, go to Settings, then Channels, and connect Feishu / Lark with the region, App ID and App Secret. Yuyu Code tests them first and keeps them in the key store of the Bot's home computer, which holds the long connection and sends the replies.
 4. Get a pairing code there and send /pair followed by the code to the app in a private chat. Your identity differs in each app, so every Bot's app is paired on its own.
 5. Add the app to a group if you like. The first time you mention it there, Yuyu Code asks you whether the Bot may join that group.
 
@@ -16,7 +16,7 @@ Who may ask
 - You, the paired account: the Bot does what you ask.
 - People in the same company as the app: they can ask, and every change waits for your approval. Yuyu Code shows you the answer before it is sent.
 - People outside the company: no answer.
-You can change what each of them may do on the Bot's Entries page. Other bots are never answered.
+You can change what each of them may do on the Bot's Channels page. Other bots are never answered.
 
 Files
 Files, images and the images in rich text messages you send to the app, up to 10 MB each and 5 per message, reach the Bot as files; larger ones are left out. The Bot can send files of up to 10 MB back: images are shown in the chat, anything else goes as a file. If one cannot be sent, a line in the chat says which.
