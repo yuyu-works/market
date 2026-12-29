@@ -437,7 +437,7 @@ async function verifyCloudConnection(config) {
   const session = await resolveCloudSession(config)
   if (!session.signedIn || !session.accessToken) {
     throw new Error(
-      'Sign in to your Kettu account in Settings > Account for Cloud Connector, or paste a GitHub PAT for direct local polling.',
+      'Sign in to your Yuyu Code account in Settings > Account for Cloud Connector, or paste a GitHub PAT for direct local polling.',
     )
   }
   const res = await kettu.call('network.fetch', `${session.baseUrl}/v1/github/state`, {
@@ -574,7 +574,7 @@ async function connectHub(hub, gen) {
   const session = await kettu.call('connector.session')
   if (hub.entries.size === 0 || hub.generation !== gen) return
   if (!session.signedIn || !session.accessToken) {
-    await reportHubStatus(hub, 'error', 'Sign in to Kettu account to connect GitHub Cloud Connector')
+    await reportHubStatus(hub, 'error', 'Sign in to Yuyu Code account to connect GitHub Cloud Connector')
     return
   }
   const hostId = normalizeHostId(session.hostId)
@@ -2420,10 +2420,10 @@ async function buildStatusView(locale) {
 
   if (!session.signedIn || !session.accessToken) {
     return {
-      title: isZh ? 'Cloud Connector（未登录 Kettu 账号）' : 'Cloud Connector (Not signed in)',
+      title: isZh ? 'Cloud Connector（未登录鱼鱼 Code 账号）' : 'Cloud Connector (Not signed in)',
       subtitle: isZh
-        ? '登录 Kettu 账号以关联 GitHub，或直接使用本机 PAT 直连轮询'
-        : 'Sign in to Kettu to link GitHub, or use direct local PAT polling',
+        ? '登录鱼鱼 Code 账号以关联 GitHub，或直接使用本机 PAT 直连轮询'
+        : 'Sign in to Yuyu Code to link GitHub, or use direct local PAT polling',
       icon: /** @type {'globe'} */ ('globe'),
       fields: [
         { label: isZh ? '云端连接器 API' : 'Connector API', value: baseUrl, mono: true },
@@ -2435,12 +2435,12 @@ async function buildStatusView(locale) {
       ],
       body: isZh
         ? [
-            '- **方式一 · Cloud Connector（`@kettu-bots` 实时推送）**：请先在 **Settings › Account** 登录你的 Kettu 账号，再回到本页点击 GitHub OAuth 链接完成账号关联与 App 安装。',
+            '- **方式一 · Cloud Connector（`@kettu-bots` 实时推送）**：请先在 **Settings › Account** 登录你的鱼鱼 Code 账号，再回到本页点击 GitHub OAuth 链接完成账号关联与 App 安装。',
             '- **方式二 · 本机 PAT 直连轮询（零云端依赖）**：无需登录云端，直接在 Bot 的 **设置 › 渠道** 点 **连接飞书、钉钉、Slack 或 GitHub**，选 **GitHub** 后点 **连接…**，填写仓库并粘贴具备 Issues / Pull requests 读写权限的 GitHub Fine-grained PAT 即可立即使用。',
           ].join('\n')
         : [
-            '- **Option 1 · Cloud Connector (`@kettu-bots` real-time push)**: Sign in to your Kettu account in **Settings › Account**, then return here to link GitHub via OAuth and install the GitHub App.',
-            '- **Option 2 · Direct local PAT polling (zero cloud)**: Works without Kettu cloud — open a Bot\'s **Settings › Channels**, click **Connect Feishu, DingTalk, Slack or GitHub**, choose **GitHub**, click **Connect…**, enter your repositories, and paste a GitHub Fine-grained PAT with Issues & Pull requests read/write access.',
+            '- **Option 1 · Cloud Connector (`@kettu-bots` real-time push)**: Sign in to your Yuyu Code account in **Settings › Account**, then return here to link GitHub via OAuth and install the GitHub App.',
+            '- **Option 2 · Direct local PAT polling (zero cloud)**: Works without Yuyu Code cloud — open a Bot\'s **Settings › Channels**, click **Connect Feishu, DingTalk, Slack or GitHub**, choose **GitHub**, click **Connect…**, enter your repositories, and paste a GitHub Fine-grained PAT with Issues & Pull requests read/write access.',
           ].join('\n'),
       actions,
     }
@@ -2473,8 +2473,8 @@ async function buildStatusView(locale) {
       icon: /** @type {'alert'} */ ('alert'),
       fields: [{ label: isZh ? '云端连接器 API' : 'Connector API', value: baseUrl, mono: true }],
       body: isZh
-        ? '请确认 Kettu 账号登录态有效后点击「刷新状态」；如需免云端运行，可在 Bot 外部渠道添加 **GitHub** 时填入 Fine-grained PAT。'
-        : 'Verify your Kettu sign-in state and click Refresh status, or paste a Fine-grained PAT on a Bot GitHub channel for direct local polling.',
+        ? '请确认鱼鱼 Code 账号登录态有效后点击「刷新状态」；如需免云端运行，可在 Bot 外部渠道添加 **GitHub** 时填入 Fine-grained PAT。'
+        : 'Verify your Yuyu Code sign-in state and click Refresh status, or paste a Fine-grained PAT on a Bot GitHub channel for direct local polling.',
       actions,
     }
   }
@@ -2595,7 +2595,7 @@ async function buildStatusView(locale) {
               `- **[安装 kettu-bots GitHub App 到目标仓库](${installUrl})**（安装完成后点击下方「刷新状态」确认）`,
             ]
           : [`- [管理 kettu-bots 仓库安装权限](${installUrl})`]),
-        `- 在任意 Bot 的 **设置 › 渠道** 点 **连接飞书、钉钉、Slack 或 GitHub**，选 **GitHub** 后点 **连接…**，填入仓库列表（如 \`KettuAI/Kettu\`）并留空 **GitHub Token（不用 App 时）**，随后在 Issue 或评论中提及 \`${mention} <botHandle> ...\` 即可实时触发分诊与回帖。`,
+        `- 在任意 Bot 的 **设置 › 渠道** 点 **连接飞书、钉钉、Slack 或 GitHub**，选 **GitHub** 后点 **连接…**，填入仓库列表（如 \`octocat/Hello-World\`）并留空 **GitHub Token（不用 App 时）**，随后在 Issue 或评论中提及 \`${mention} <botHandle> ...\` 即可实时触发分诊与回帖。`,
         ...(installations.length === 0 ? ['', patTip] : []),
       ].join('\n')
     : [

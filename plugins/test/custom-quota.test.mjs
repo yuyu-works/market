@@ -153,7 +153,7 @@ test('custom-quota rejects embedded credentials and invalid payloads', async () 
     settings: { endpoint: 'http://127.0.0.1:8317/v1' },
     fetch: () => ({ status: 200, body: { version: 2, cards: [] } }),
   })
-  await assert.rejects(() => badVersion.hook('quota.read', { reason: 'manual', force: true, now: 1 }), /Kettu v1/)
+  await assert.rejects(() => badVersion.hook('quota.read', { reason: 'manual', force: true, now: 1 }), /version 1 JSON object/)
 })
 
 test('custom-quota renders status view and handles test and throttled refresh actions', async () => {

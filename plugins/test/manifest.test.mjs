@@ -507,7 +507,7 @@ const CONNECTIONS = {
     required: ['repos'],
   },
   'custom-bridge': {
-    version: '1.2.1',
+    version: '1.2.2',
     // The bridge lists its own.
     roles: {},
     ownerIdentity: 'connection',

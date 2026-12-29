@@ -444,7 +444,7 @@ async function readExternalQuotas() {
     /** @type {Record<string, unknown>} */ (payload).version !== 1 ||
     !Array.isArray(/** @type {Record<string, unknown>} */ (payload).cards)
   ) {
-    const message = 'Quota response must be a Kettu v1 object: { "version": 1, "cards": [...] }.'
+    const message = 'Quota response must be a version 1 JSON object: { "version": 1, "cards": [...] }.'
     lastRead = {
       ok: false,
       at: Date.now(),
