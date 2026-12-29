@@ -223,17 +223,30 @@ impl Window {
         self.button(pt, MouseButton::Left, MouseButtonAction::Click, Some(count));
     }
 
-    fn drag(&self, start: POINT, end: POINT) {
+    fn drag(&self, target: HWND, start: POINT, end: POINT) -> Received {
+        let mut seen = Received::default();
         self.click(start, 1);
         self.button(start, MouseButton::Left, MouseButtonAction::Down, Some(1));
         for step in 1..=3 {
-            let (x, y) = self.normalized(POINT {
-                x: start.x + (end.x - start.x) * step / 3,
-                y: start.y,
-            });
+            let px = start.x + (end.x - start.x) * step / 3;
+            let (x, y) = self.normalized(POINT { x: px, y: start.y });
             self.send(RemoteDesktopInputEvent::MouseMove { x, y });
+            if target == self.hwnd {
+                self.pump(target, &mut seen, Duration::from_millis(400), |r| {
+                    r.drag_x.contains(&(px - self.rect.left))
+                });
+            }
         }
-        self.button(end, MouseButton::Left, MouseButtonAction::Up, None);
+        // An up with a position would send its own move, masking missing drag events.
+        self.send(RemoteDesktopInputEvent::MouseButton {
+            button: MouseButton::Left,
+            action: MouseButtonAction::Up,
+            x: None,
+            y: None,
+            modifiers: vec![],
+            clicks: None,
+        });
+        self.finish(target, seen, 4)
     }
 
     fn receive(&self, target: HWND, seen: &mut Received, count: usize) {
@@ -341,8 +354,7 @@ fn live_windows_clicks() {
         check(label, &seen, &singles, close);
     }
 
-    w.drag(p, w.point(w.hwnd, center + 60));
-    let seen = receive(4);
+    let seen = w.drag(w.hwnd, p, w.point(w.hwnd, center + 60));
     check(
         "click 1, down 1, drag, up",
         &seen,
@@ -397,8 +409,7 @@ fn live_windows_clicks() {
     );
 
     // The shifted press may move the anchor one character within "two".
-    w.drag(w.point(w.edit, 5), word);
-    let seen = edit(4);
+    let seen = w.drag(w.edit, w.point(w.edit, 5), word);
     check(
         "EDIT click 1, down 1, drag, up",
         &seen,
