@@ -92,6 +92,14 @@ jobs:
           node --test test/remote-desktop.test.mjs test/remote-desktop-notices.test.mjs
           cp remote-desktop/THIRD_PARTY_NOTICES.md release/
 
+      - name: Test Windows clicks in a real window
+        if: inputs.target == 'remote-desktop-win-x64'
+        timeout-minutes: 4
+        env:
+          KETTU_RD_LIVE_CLICKS: '1'
+        run: |
+          cargo test --manifest-path remote-desktop/Cargo.toml --bin yuyu-remote-desktop live_windows_clicks -- --nocapture
+
       - name: Test Windows screen cover and input recovery
         if: inputs.target == 'remote-desktop-win-x64'
         timeout-minutes: 4
@@ -100,6 +108,16 @@ jobs:
         run: |
           export KETTU_RD_BIN="$(cygpath -aw "$KETTU_RD_BIN")"
           cargo test --manifest-path remote-desktop/Cargo.toml --bin yuyu-remote-desktop live_windows_cover -- --nocapture
+
+      - name: Test macOS clicks in a real window
+        if: inputs.target == 'remote-desktop-mac'
+        timeout-minutes: 4
+        env:
+          KETTU_RD_LIVE_CLICKS: '1'
+        run: |
+          export KETTU_RD_CLICK_WINDOW="$RUNNER_TEMP/click-window"
+          swiftc remote-desktop/native/macos/ClickWindow.swift -o "$KETTU_RD_CLICK_WINDOW"
+          cargo test --manifest-path remote-desktop/Cargo.toml --bin yuyu-remote-desktop live_macos_clicks -- --nocapture
 
       - name: Test macOS screen cover and input recovery
         if: inputs.target == 'remote-desktop-mac'
