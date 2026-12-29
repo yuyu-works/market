@@ -7,6 +7,10 @@
 
 #![cfg(target_os = "macos")]
 
+#[cfg(test)]
+#[path = "macos_clicks_live.rs"]
+mod live_clicks;
+
 use crate::cursor::{CursorImage, CursorState};
 use crate::encoder::{
     resize_bgra_if_needed, AsyncEncodedOutput, EncodeOptions, EncodeSubmitResult, EncodedFrame,
