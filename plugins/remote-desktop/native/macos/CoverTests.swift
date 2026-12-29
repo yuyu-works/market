@@ -10,9 +10,10 @@ struct CoverTests {
         setvbuf(stdout, nil, _IOLBF, 0)
         let inputChild = CommandLine.arguments.contains("--input-child")
         let focusParent = CommandLine.arguments.contains("--focus-parent")
+        let focusOther = CommandLine.arguments.contains("--focus-other")
         let focusChild = CommandLine.arguments.contains("--focus-child")
         // The parent reads the first byte of the child's output.
-        if !inputChild && !focusParent && !focusChild {
+        if !inputChild && !focusParent && !focusOther && !focusChild {
             checkCoveredDisplays()
             checkStreamSnapshot()
             checkLockDeadline()
@@ -31,8 +32,9 @@ struct CoverTests {
             print("SKIP live desktop checks (requires an opted-in GitHub-hosted Mac)")
             return
         }
-        if focusParent {
-            try! checkFocusParent()
+        if focusParent || focusOther {
+            if focusOther { alarm(10) }
+            try! checkFocusWindow(other: focusOther)
             return
         }
         // Bound the helper even if its parent exits or the main loop stalls.
@@ -572,7 +574,7 @@ private extension CoverTests {
     enum FocusError: Error { case activation, lostFocus, timeout, childFailed }
 
     @MainActor
-    static func checkFocusParent() throws {
+    static func checkFocusWindow(other: Bool) throws {
         let end = DispatchTime.now() + .seconds(17)
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
@@ -603,28 +605,61 @@ private extension CoverTests {
         while !focused() && DispatchTime.now() < ready { pump() }
         guard focused() else { throw FocusError.activation }
 
-        for fallback in [false, true] {
-            let child = Process()
-            child.executableURL = Bundle.main.executableURL!
-            child.arguments = fallback ? ["--focus-child", "--no-tap"] : ["--focus-child"]
-            let input = Pipe()
-            child.standardInput = input
-            try child.run()
-            defer { if child.isRunning { kill(child.processIdentifier, SIGKILL) } }
+        func watch(_ reply: FileHandle?, running: () -> Bool) throws {
             var acknowledged = false
             repeat {
                 pump()
                 guard focused() else { throw FocusError.lostFocus }
                 guard DispatchTime.now() < end else { throw FocusError.timeout }
-                if !fallback && !acknowledged && field.currentEditor()?.string == "a" {
-                    input.fileHandleForWriting.write(Data([1]))
+                if let reply, !acknowledged && field.currentEditor()?.string == "a" {
+                    reply.write(Data([1]))
                     acknowledged = true
                 }
-            } while child.isRunning
-            guard child.terminationReason == .exit && child.terminationStatus == 0
-            else { throw FocusError.childFailed }
+            } while running()
         }
-        print("Verified frontmost app, key window and field editor across cover changes")
+        if other {
+            let helper = pid_t(CommandLine.arguments.last!)!
+            FileHandle.standardOutput.write(Data([0]))
+            try watch(.standardOutput) { kill(helper, 0) == 0 }
+            return
+        }
+
+        for mode in ["--type", "--no-tap", "--switch"] {
+            let child = Process()
+            child.executableURL = Bundle.main.executableURL!
+            child.arguments = ["--focus-child", mode]
+            let input = Pipe()
+            child.standardInput = input
+            let ready = Pipe()
+            if mode == "--switch" { child.standardOutput = ready }
+            try child.run()
+            defer { if child.isRunning { kill(child.processIdentifier, SIGKILL) } }
+            if mode == "--switch" {
+                // Start a separate editor only after the helper has initialized under this app.
+                let signal = ready.fileHandleForReading
+                var fd = pollfd(fd: signal.fileDescriptor, events: Int16(POLLIN), revents: 0)
+                try watch(nil) { poll(&fd, 1, 0) <= 0 }
+                guard signal.readData(ofLength: 1) == Data([0]) else { throw FocusError.childFailed }
+                let editor = Process()
+                editor.executableURL = Bundle.main.executableURL!
+                editor.arguments = ["--focus-other", String(child.processIdentifier)]
+                editor.standardOutput = input
+                try editor.run()
+                defer { if editor.isRunning { kill(editor.processIdentifier, SIGKILL) } }
+                while child.isRunning || editor.isRunning {
+                    pump()
+                    guard DispatchTime.now() < end else { throw FocusError.timeout }
+                }
+                guard editor.terminationReason == .exit && editor.terminationStatus == 0
+                else { throw FocusError.childFailed }
+            } else {
+                try watch(mode == "--type" ? input.fileHandleForWriting : nil) { child.isRunning }
+            }
+            guard child.terminationReason == .exit && child.terminationStatus == 0 else {
+                throw FocusError.childFailed
+            }
+        }
+        print("Verified keyboard focus across cover changes in the parent and after switching apps")
     }
 
     static let pressed = DispatchSemaphore(value: 0)
@@ -658,11 +693,18 @@ private extension CoverTests {
         }
 
         let canPost = CGPreflightPostEventAccess()
+        if CommandLine.arguments.contains("--switch") {
+            // The second editor permits the first cover only once it owns keyboard focus.
+            alarm(4)
+            FileHandle.standardOutput.write(Data([0]))
+            precondition(FileHandle.standardInput.readData(ofLength: 1) == Data([0]), "missing switch")
+        }
         apply(red)
         // Activation can follow the first frame by several event-loop iterations.
         Thread.sleep(forTimeInterval: 0.35)
         if !canPost {
-            print("::warning::SKIP live typing and panel input (no event posting access)")
+            let warning = "::warning::SKIP live typing and panel input (no event posting access)\n"
+            FileHandle.standardError.write(Data(warning.utf8))
         } else if fallback {
             checkPanelPresses()
         } else {
