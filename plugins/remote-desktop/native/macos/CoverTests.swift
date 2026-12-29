@@ -18,6 +18,7 @@ struct CoverTests {
             checkCoveredDisplays()
             checkScreenMatch()
             checkCoverageDuringFade()
+            checkCoverReply()
             checkCoverBudget()
             checkStreamSnapshot()
             checkLockDeadline()
@@ -169,6 +170,31 @@ struct CoverTests {
         precondition(check(nil, drawn: [10, 20]).state != .ready)
     }
 
+    static func checkCoverReply() {
+        let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let larger = CGRect(x: 0, y: 0, width: 1600, height: 900)
+        func single(_ active: CoverLock.Screens?, drawn: Bool = true) -> ScreenCover.Coverage {
+            let panel: [String: Any] = [kCGWindowNumber as String: CGWindowID(10), kCGWindowAlpha as String: 1.0]
+            return ScreenCover.coverage(active: active, primaryHeight: frame.height, frames: [1: frame],
+                                        windows: [1: 10], in: drawn ? [panel] : [], online: { _ in true },
+                                        mirrored: { _ in false }, asleep: { _ in false })
+        }
+        func check(_ result: ScreenCover.Coverage, panels: [CGDirectDisplayID], ok: Bool, displays: [CGDirectDisplayID]) {
+            for blocked in [false, true] {
+                let reply = ScreenCover.coverStatus(result, panels: panels, inputBlocked: blocked, imageFailed: false)
+                precondition(reply.ok == ok && reply.displays == displays && reply.inputBlocked == blocked)
+            }
+        }
+        check(single(nil), panels: [1], ok: false, displays: [1])
+        check(single([1: larger]), panels: [1], ok: false, displays: [1])
+        check(single([1: frame], drawn: false), panels: [1], ok: false, displays: [1])
+        check((.waiting, []), panels: [2, 1], ok: false, displays: [1, 2])
+        check(single([1: frame]), panels: [2, 1], ok: true, displays: [1])
+        check((.ready, []), panels: [1], ok: true, displays: [])
+        check((.waiting, [2]), panels: [2, 1], ok: false, displays: [2])
+        check((.stale, [1]), panels: [2, 1], ok: false, displays: [1])
+    }
+
     static func checkCoverBudget() {
         let start = DispatchTime(uptimeNanoseconds: 10_000_000_000)
         let budget = ScreenCover.Budget(start: start)
@@ -177,6 +203,8 @@ struct CoverTests {
         // No Accessibility access or an existing tap leaves the full pre-fade time for filters.
         let filters = budget.filters(startingTap: false)
         precondition(filters == layout + .milliseconds(1140))
+        let reduced = ScreenCover.Budget(start: start, reduceMotion: true)
+        precondition(reduced.filters(startingTap: false) == start + .milliseconds(2300))
         precondition(start + .milliseconds(20 + 500 + 900) < filters)
         let withTap = budget.filters(startingTap: true)
         precondition(withTap == layout + .milliseconds(840))

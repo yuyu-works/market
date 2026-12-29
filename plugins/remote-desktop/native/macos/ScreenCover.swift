@@ -15,6 +15,9 @@ final class ScreenCover {
     static let shared = ScreenCover()
     // Used only on the main thread. Without a cover keep the original CFRunLoop.
     static var pumpEvents = false
+    private static var reduceMotion: Bool {
+        DispatchQueue.main.sync { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    }
     private let queue = DispatchQueue(label: "rd.screen-cover")
     private let isTrusted: () -> Bool
     private var settings: CoverSettings?
@@ -152,11 +155,12 @@ final class ScreenCover {
 
     struct Budget {
         let start: DispatchTime
+        var reduceMotion = false
         var layout: DispatchTime { start + .seconds(1) }
         // Leave room for the reply within the host's three-second timeout.
         private var end: DispatchTime { start + .milliseconds(2500) }
         // Reserve 160 ms for the fade and 200 ms to confirm the panels were drawn.
-        private var beforeFade: DispatchTime { end - .milliseconds(360) }
+        private var beforeFade: DispatchTime { end - .milliseconds(reduceMotion ? 200 : 360) }
 
         func filters(startingTap: Bool) -> DispatchTime {
             startingTap ? beforeFade - .milliseconds(300) : beforeFade
@@ -167,7 +171,7 @@ final class ScreenCover {
     }
 
     private func show(_ request: CoverSettings) -> CoverStatus {
-        let budget = Budget(start: .now())
+        let budget = Budget(start: .now(), reduceMotion: Self.reduceMotion)
         let previous = Set(panels.keys)
         guard let (pixels, windows) = waitForLayout(until: budget.layout) else {
             return CoverStatus(displays: panels.keys.sorted(), inputBlocked: tap != nil)
@@ -222,7 +226,7 @@ final class ScreenCover {
             }
         }
         if !incoming.isEmpty || !replacements.isEmpty {
-            fade { alpha in
+            fade(reduce: budget.reduceMotion) { alpha in
                 for panel in incoming { panel.alphaValue = alpha }
                 for view in replacements { view.alphaValue = alpha }
             }
@@ -233,8 +237,8 @@ final class ScreenCover {
             }
         }
         let result = drawn(windows, until: budget.drawing(from: .now()))
-        return CoverStatus(ok: result.state == .ready, displays: result.displays, inputBlocked: tap != nil,
-                           imageFailed: request.image != nil && images.count != pixels.count)
+        return Self.coverStatus(result, panels: panels.keys, inputBlocked: tap != nil,
+                                imageFailed: request.image != nil && images.count != pixels.count)
     }
 
     static func coveredDisplays(_ windows: [CGDirectDisplayID: CGWindowID], in list: [[String: Any]],
@@ -249,6 +253,14 @@ final class ScreenCover {
 
     enum DrawState { case ready, waiting, stale }
     typealias Coverage = (state: DrawState, displays: [CGDirectDisplayID])
+
+    static func coverStatus(_ result: Coverage, panels: some Sequence<CGDirectDisplayID>,
+                            inputBlocked: Bool, imageFailed: Bool) -> CoverStatus {
+        let ok = result.state == .ready
+        // A failed first reply must keep state updates and the host's lock policy active.
+        let displays = !ok && result.displays.isEmpty ? panels.sorted() : result.displays
+        return CoverStatus(ok: ok, displays: displays, inputBlocked: inputBlocked, imageFailed: imageFailed)
+    }
 
     static func coverage(active: CoverLock.Screens?, primaryHeight: CGFloat, frames: CoverLock.Screens,
                          windows: [CGDirectDisplayID: CGWindowID], in list: [[String: Any]],
@@ -301,8 +313,7 @@ final class ScreenCover {
     }
 
     /// The last frame is committed on the main thread before returning the stdio result.
-    private func fade(_ draw: @MainActor (CGFloat) -> Void) {
-        let reduce = DispatchQueue.main.sync { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private func fade(reduce: Bool = ScreenCover.reduceMotion, _ draw: @MainActor (CGFloat) -> Void) {
         let start = ProcessInfo.processInfo.systemUptime
         while true {
             let elapsed = ProcessInfo.processInfo.systemUptime - start
