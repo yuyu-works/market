@@ -46,6 +46,7 @@ struct CoverTests {
             } else if focusChild {
                 checkFocusChild()
             } else {
+                try! checkIdleResize()
                 checkWindows()
                 checkInput()
                 checkFocus()
@@ -369,14 +370,68 @@ private extension CoverTests {
     }
 
     /// What WindowServer shows, which AppKit can be ahead of.
-    static func coversOnScreen() -> Int {
+    static func coverWindowsOnScreen() -> [[String: Any]] {
         let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
         let level = Int(CGWindowLevelForKey(.screenSaverWindow))
         return list.filter {
             $0[kCGWindowOwnerPID as String] as? pid_t == getpid()
                 && $0[kCGWindowLayer as String] as? Int == level
                 && ($0[kCGWindowAlpha as String] as? Double ?? 0) >= 0.99
-        }.count
+        }
+    }
+
+    static func coversOnScreen() -> Int {
+        coverWindowsOnScreen().count
+    }
+
+    static func checkIdleResize() throws {
+        enum Failure: Error { case changeMode, waitForMode, activeDisplays, firstCover }
+        let main = CGMainDisplayID()
+        guard let original = CGDisplayCopyDisplayMode(main) else { throw Failure.activeDisplays }
+        let options = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+        let modes = CGDisplayCopyAllDisplayModes(main, options) as? [CGDisplayMode] ?? []
+        guard let other = modes.first(where: {
+            $0.isUsableForDesktopGUI() && ($0.width != original.width || $0.height != original.height)
+        }) else {
+            print("::warning::SKIP idle display resize (no other desktop resolution)")
+            return
+        }
+
+        // Prime AppKit's screen cache while the helper is still idle.
+        _ = DispatchQueue.main.sync { NSScreen.screens.map(\.frame) }
+        var restored = false
+        defer { if !restored { _ = CGDisplaySetDisplayMode(main, original, nil) } }
+        for mode in [other, original] {
+            guard CGDisplaySetDisplayMode(main, mode, nil) == .success else { throw Failure.changeMode }
+            let size = CGSize(width: mode.width, height: mode.height)
+            let end = DispatchTime.now() + .seconds(6)
+            while CGDisplayBounds(main).size != size && DispatchTime.now() < end {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            guard CGDisplayBounds(main).size == size else { throw Failure.waitForMode }
+            restored = mode === original
+            Thread.sleep(forTimeInterval: 1)
+
+            let result = ScreenCover.shared.apply(CoverSettings())
+            // Sample immediately, before a queued screen notification can repair a stale layout.
+            let windows = coverWindowsOnScreen()
+            defer { _ = ScreenCover.shared.apply(nil) }
+            let frames = windows.compactMap { window -> CGRect? in
+                guard let bounds = window[kCGWindowBounds as String] as? [String: Any] else { return nil }
+                return CGRect(dictionaryRepresentation: bounds as CFDictionary)
+            }
+            var count: UInt32 = 0
+            guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else {
+                throw Failure.activeDisplays
+            }
+            var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+            guard CGGetActiveDisplayList(count, &ids, &count) == .success else { throw Failure.activeDisplays }
+            let active = ids.prefix(Int(count)).filter { CGDisplayMirrorsDisplay($0) == kCGNullDirectDisplay }
+            print("First cover after idle resize: \(result), panels \(frames), displays \(active.map(CGDisplayBounds))")
+            guard result.ok, active.contains(main), active.allSatisfy({
+                result.displays.contains($0) && frames.contains(CGDisplayBounds($0))
+            }) else { throw Failure.firstCover }
+        }
     }
 
     static func checkWindows() {
