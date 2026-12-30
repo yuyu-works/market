@@ -108,9 +108,11 @@ test('writes Markdown with formulas as HTML', () => {
   assert.match(html('```python\n# no heading\n```'), /^<pre data-language="python"><code># no heading<\/code><\/pre>$/)
   assert.match(html('[l](http://x.y/a_(b)) ![p](a%20b.png)'), /href="http:\/\/x\.y\/a_\(b\)".*src="a%20b\.png"/)
   // Text that looks for an end in vain must not take long.
-  const started = Date.now()
+  const started = process.cpuUsage()
   for (const sign of ['*a ', '[', '<a ', '$a ', '`a ', '![', '_a ', '| ', '> ', '<a b=']) html(sign.repeat(5000))
-  assert.ok(Date.now() - started < 10_000, `${Date.now() - started} ms`)
+  const used = process.cpuUsage(started)
+  const cpuMs = (used.user + used.system) / 1000
+  assert.ok(cpuMs < 10_000, `${cpuMs.toFixed(1)} ms CPU`)
 })
 
 test('shows a terminal as it stood in the end, with its colours', () => {
