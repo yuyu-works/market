@@ -5,7 +5,7 @@ This computer polls api.github.com directly every 30 seconds using ETag conditio
 
 Set it up as a GitHub App (replies show the App's name)
 1. On GitHub, create a GitHub App with Issues read and write, turn its webhook off, generate a private key, and install the App on your repositories.
-2. In Yuyu Code, open your Bot, go to Settings, then Entries, and connect GitHub.
+2. In Yuyu Code, open your Bot, go to Settings, then Channels, click Connect Feishu, DingTalk, Slack or GitHub, choose GitHub, and click Connect….
 3. Enter your repositories (for example octocat/Hello-World), the App ID, and the whole .pem file.
 The Bot then takes new Issues and every reply on them, and gets tools to search, read, label, comment on and close issues as the App. Pull requests are left alone. It can set an issue's type (Bug, Feature or Task) and one impact label (impact:critical, impact:major, impact:normal or impact:minor; a new one replaces the old). It never sets the ready label: that is yours to give.
 

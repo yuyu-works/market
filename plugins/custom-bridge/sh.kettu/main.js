@@ -412,7 +412,7 @@ kettu.on('network.ws.close', ({ id, reason }) => {
 kettu.on('botChannel.start', async ({ channel, connection }) => {
   if (channel !== CHANNEL) return
   if (!connection) {
-    console.warn('Custom Bridge started without a connection; this Kettu is too old for the plugin')
+    console.warn('Custom Bridge started without a connection; this Yuyu Code is too old for the plugin')
     return
   }
   await stopConnection(connection.id)
