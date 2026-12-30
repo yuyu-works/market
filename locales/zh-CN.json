@@ -23,6 +23,34 @@
     "title": "中文文案校对",
     "description": "精简按钮、提示和报错文案，保留变量、产品术语和用户需要知道的后果。"
   },
+  "themes/themes/catppuccin.json": {
+    "title": "Catppuccin",
+    "description": "柔和的粉彩衬着拿铁色浅底，深色可选摩卡、玛奇朵或冰沙。"
+  },
+  "themes/themes/gruvbox.json": {
+    "title": "Gruvbox",
+    "description": "浅麦黄与深炭灰搭配复古橙绿，可选三档对比度。"
+  },
+  "themes/themes/nord.json": {
+    "title": "Nord 北境",
+    "description": "雪白与极夜蓝灰相衬，冰蓝色点亮链接和选中项，清冷安静。"
+  },
+  "themes/themes/paper.json": {
+    "title": "Paper 纸张",
+    "description": "暖白纸面配墨色字，深色下换成炭黑底。衬线正文和宽松行距适合长文阅读。"
+  },
+  "themes/themes/rose-pine.json": {
+    "title": "Rosé Pine 玫瑰松",
+    "description": "浅色像晨光里的奶油白，深色以紫黑为底，玫瑰粉和松青色点缀其间。"
+  },
+  "themes/themes/solarized.json": {
+    "title": "Solarized",
+    "description": "米白与深青色打底，蓝绿点缀。需要更清晰的文字时，可以提高对比度。"
+  },
+  "themes/themes/tokyo-night.json": {
+    "title": "Tokyo Night 东京夜色",
+    "description": "浅灰蓝和深靛蓝配上明亮的蓝紫色，像夜里的城市灯光。深色可选深夜或风暴。"
+  },
   "themes/themes/warm-parchment.json": {
     "title": "暖纸",
     "description": "米白纸面配炭灰字，陶土色标出链接和操作，也可换成橄榄绿。"

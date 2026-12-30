@@ -16,6 +16,9 @@ mod windows_saver;
 #[cfg(any(target_os = "windows", test))]
 mod windows_cursor;
 
+#[cfg(any(target_os = "windows", test))]
+mod windows_cover_rules;
+
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub mod stub;
 
@@ -150,6 +153,8 @@ pub trait PlatformBackend: Send + Sync {
     fn request_permission(&self, permission: PermissionKind) -> (bool, PermissionsState);
     fn list_displays(&self) -> Vec<DisplayInfo>;
 
+    fn subscribe_cover_events(&self, _tx: mpsc::UnboundedSender<rd_protocol::PluginStdioMessage>) {}
+
     fn cover_screen(&self, _request: &CoverRequest) -> CoverResult {
         CoverResult::default()
     }
@@ -159,6 +164,11 @@ pub trait PlatformBackend: Send + Sync {
     }
 
     fn lock_screen(&self) {}
+
+    #[cfg(any(target_os = "macos", all(test, not(target_os = "windows"))))]
+    fn lock_confirmed(&self) -> bool {
+        false
+    }
 
     /// Captures `display_id` and no other display: an error when the OS does not offer it for now.
     fn start_capture(

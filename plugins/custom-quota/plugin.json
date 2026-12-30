@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "custom-quota",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Connect Yuyu Code's Plan quota view to any self-hosted, local, or custom HTTP endpoint serving external quota v1 JSON.",
   "author": {
     "name": "Kettu"

@@ -39,7 +39,7 @@ Tests:
 ```sh
 (cd plugins && node --test "test/*.test.mjs")
 YUYU_CODE_DIR=<client checkout> node --experimental-transform-types --test scripts/pack.test.mjs scripts/plugin-index.test.mjs scripts/themes.test.mjs
-node --test scripts/release-native.test.mjs scripts/carried.test.mjs
+node --test scripts/release-native.test.mjs scripts/carried.test.mjs scripts/plugin-names.test.mjs
 ```
 
 ## Change an item

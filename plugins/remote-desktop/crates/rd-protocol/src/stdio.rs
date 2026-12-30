@@ -32,9 +32,19 @@ pub const PLUGIN_CAPABILITIES: &[&str] = &[
     // Only macOS can deliver native magnification gestures.
     #[cfg(target_os = "macos")]
     "input.zoom",
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     "screen.cover",
 ];
+
+/// The running OS may predate the APIs used by this binary.
+pub fn ready_capabilities(cover_supported: bool) -> Vec<String> {
+    PLUGIN_CAPABILITIES
+        .iter()
+        .copied()
+        .filter(|&name| cover_supported || name != "screen.cover")
+        .map(String::from)
+        .collect()
+}
 
 /// Version compiled from workspace `Cargo.toml`, as `rd.ready` reports it: without the build number.
 /// Yuyu Code sends no `input.releaseAll` to a binary that reports "1.1.2+2".
@@ -227,6 +237,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ready_omits_only_cover_when_unavailable() {
+        assert_eq!(ready_capabilities(true), PLUGIN_CAPABILITIES);
+        let without: Vec<_> = PLUGIN_CAPABILITIES
+            .iter()
+            .copied()
+            .filter(|&cap| cap != "screen.cover")
+            .collect();
+        assert_eq!(ready_capabilities(false), without);
+    }
+
+    #[test]
     fn screen_cover_messages_round_trip() {
         use serde_json::json;
         for wire in [
@@ -260,7 +281,7 @@ mod tests {
         }
         assert_eq!(
             PLUGIN_CAPABILITIES.contains(&"screen.cover"),
-            cfg!(target_os = "macos")
+            cfg!(any(target_os = "macos", target_os = "windows"))
         );
     }
 
@@ -360,6 +381,8 @@ mod tests {
         ];
         if cfg!(target_os = "macos") {
             expected.push("input.zoom");
+        }
+        if cfg!(any(target_os = "macos", target_os = "windows")) {
             expected.push("screen.cover");
         }
         assert_eq!(v["capabilities"], serde_json::json!(expected));
