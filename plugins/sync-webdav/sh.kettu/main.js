@@ -1584,7 +1584,8 @@ async function handleGetItem(req) {
       continue
     }
     if (!stored && !isSettled(meta.updatedAt, MAX_UNSEEN_MS)) {
-      if (req.supportsBlobPending === true) return 'blob_pending'
+      // On first sync, current clients mark skipped settings as local edits and overwrite the cloud copy next time.
+      if (req.supportsBlobPending === true && req.domain !== 'settings') return 'blob_pending'
       throw new Error(
         'The WebDAV server does not show the content of ' +
           req.domain +
