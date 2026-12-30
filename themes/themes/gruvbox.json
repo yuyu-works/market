@@ -2,10 +2,10 @@
   "kettuTheme": 2,
   "name": "Gruvbox",
   "author": "Pavel Pertsev (morhetz)",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "license": "MIT",
   "source": "https://github.com/morhetz/gruvbox",
-  "description": "Retro groove palette with soft, medium, and hard contrast variants.",
+  "description": "Warm cream and charcoal backgrounds with retro orange and green accents. Choose from three contrast levels.",
   "options": [
     {
       "id": "contrast",

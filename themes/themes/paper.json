@@ -2,10 +2,10 @@
   "kettuTheme": 2,
   "name": "Paper",
   "author": "Kettu",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "license": "MIT",
   "source": "https://github.com/KettuAI/Kettu",
-  "description": "Warm editorial paper tones with Source Serif prose and Inter UI.",
+  "description": "Warm paper and dark ink by day, charcoal by night. Serif text and optional extra spacing suit long reads.",
   "options": [
     {
       "id": "tone",

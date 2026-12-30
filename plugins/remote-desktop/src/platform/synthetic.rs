@@ -56,7 +56,11 @@ pub struct SyntheticTestBackend {
     #[cfg(test)]
     pub(crate) partial_cover: Option<usize>,
     #[cfg(test)]
+    pub(crate) cover_recovery: Option<rd_protocol::stdio::CoverState>,
+    #[cfg(test)]
     pub(crate) before_call: Option<fn(&str)>,
+    #[cfg(all(test, not(target_os = "windows")))]
+    pub(crate) lock_confirmed: bool,
     #[cfg(test)]
     pub(crate) lock_delay: Mutex<Duration>,
     cursor: Arc<Mutex<(f64, f64)>>,
@@ -71,7 +75,11 @@ impl SyntheticTestBackend {
             #[cfg(test)]
             partial_cover: None,
             #[cfg(test)]
+            cover_recovery: None,
+            #[cfg(test)]
             before_call: None,
+            #[cfg(all(test, not(target_os = "windows")))]
+            lock_confirmed: false,
             #[cfg(test)]
             lock_delay: Mutex::default(),
             cursor: Arc::new(Mutex::new((0.5, 0.5))),
@@ -81,6 +89,15 @@ impl SyntheticTestBackend {
 }
 
 impl PlatformBackend for SyntheticTestBackend {
+    #[cfg(test)]
+    fn subscribe_cover_events(&self, tx: mpsc::UnboundedSender<rd_protocol::PluginStdioMessage>) {
+        // The host can drain this notification only after sending the first cover reply.
+        if let Some(state) = self.cover_recovery.clone() {
+            tx.send(rd_protocol::PluginStdioMessage::RdCoverState { state })
+                .unwrap();
+        }
+    }
+
     fn cover_screen(&self, _: &rd_protocol::stdio::CoverRequest) -> super::CoverResult {
         #[cfg(test)]
         if let Some(hook) = self.before_call {
@@ -92,10 +109,13 @@ impl PlatformBackend for SyntheticTestBackend {
         let ok = self.partial_cover != Some(self.cover_calls.lock().unwrap().len());
         #[cfg(not(test))]
         let ok = true;
+        let displays = self.list_displays().iter().map(|d| d.id).collect();
+        #[cfg(test)]
+        let displays = if ok { displays } else { vec![1] };
         super::CoverResult {
             state: rd_protocol::stdio::CoverState {
                 ok,
-                displays: self.list_displays().iter().map(|d| d.id).collect(),
+                displays,
                 input_blocked: true,
             },
             image_failed: false,
@@ -121,6 +141,11 @@ impl PlatformBackend for SyntheticTestBackend {
             std::thread::sleep(*self.lock_delay.lock().unwrap());
             self.cover_calls.lock().unwrap().push("locked");
         }
+    }
+
+    #[cfg(all(test, not(target_os = "windows")))]
+    fn lock_confirmed(&self) -> bool {
+        self.lock_confirmed
     }
 
     fn platform_name(&self) -> &'static str {

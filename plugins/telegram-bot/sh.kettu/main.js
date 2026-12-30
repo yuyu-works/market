@@ -684,7 +684,7 @@ async function unsentLine(names) {
 kettu.on('botChannel.start', async ({ channel, connection }) => {
   if (channel !== CHANNEL) return
   if (!connection) {
-    console.warn('Telegram channel started without a connection; this Kettu is too old for the plugin')
+    console.warn('Telegram channel started without a connection; this Yuyu Code is too old for the plugin')
     return
   }
   await startConnection(connection)

@@ -292,28 +292,28 @@
     "plugins/custom-bridge": {
       "id": "t3qyvnprf3",
       "version": "1.2.2",
-      "files": "9ac053121091c151b67afbb08acdf5ae77cfc2acd2d1025452b516b2ce0a971b",
+      "files": "0758ef66d013ca93de1076ca75745b04df67c1322397ff780a0f2e8fb54a5d5b",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "custom-bridge",
         "official": true,
-        "packageSha256": "545fa6ca34425a105dfa39028497a5b1cea039b8dbb7677cd3640a58cd5e81a9",
-        "manifestSha256": "71986171c8661e1e7db207c0fd0d2118ed01f0e2afc2ac50db46e524bdf9d7b1"
+        "packageSha256": "f07edf42908e657ea4160d853cba85e83b11a5f997209665b010387e406c8fe8",
+        "manifestSha256": "003031e59f5b173a49d6990b1ffcf88db5aa72cfa586f4c4591c8b7e619831d3"
       },
-      "updatedAt": "2026-12-28T12:19:08Z"
+      "updatedAt": "2026-12-29T04:45:22Z"
     },
     "plugins/custom-quota": {
       "id": "vljzylcdty",
-      "version": "1.0.3",
-      "files": "27f416ec1f65afa14b9ad3eb567df3fc33dfcc93d2dccb5ed3063a3895119313",
+      "version": "1.0.4",
+      "files": "880fb537811229db7e9e8eb604c75c45227edf4e43eccd5e54d0da2875c20432",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "custom-quota",
         "official": true,
-        "packageSha256": "9898accb5b1abba7c0fdfc12923c6df6ce5f52aa1cf0ac1e892e1a5d30602048",
-        "manifestSha256": "605ce79f131b31a90ea6b968fe293887752da0b75f3d7c28042a0ec9ba30bb95"
+        "packageSha256": "550a0f145e3ccc109ccb45c311b26568d8a216ff7ea4cfaa86726a4d1aba2f3c",
+        "manifestSha256": "0e07acd1938753f0085ac5c9e2e6eade039b9f8ddf6d2d1070417ebe21c25ee3"
       },
-      "updatedAt": "2026-12-25T01:13:37Z"
+      "updatedAt": "2026-12-29T04:45:22Z"
     },
     "plugins/delivery-team": {
       "id": "xjtnqrqezk",
@@ -344,15 +344,15 @@
     "plugins/discord-bot": {
       "id": "6cww522csm",
       "version": "1.1.2",
-      "files": "65b7da0f9247c6de518e68bfcd0cb8579d4d49c87833948779fdcab5cbe105d2",
+      "files": "a3f9f8f9bbcc00f94b65ffaa0bed81a0144e5ba36a5d64b6aa4a8af79d71cc9d",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "discord-bot",
         "official": true,
-        "packageSha256": "67124fb419f22b8ddaaf8b226e164bd59c7465a07062e5a0f53f8dfefecd86d3",
-        "manifestSha256": "4b4e1a4e726c73091a3e1da0bdab71c12660f69097c389f1e14c2fe9a30032ff"
+        "packageSha256": "9a76c222f20080c8bf164171f94aefe56bc97e73e1dec61645b6a8014a1e321e",
+        "manifestSha256": "ee773081abfc83f3a198332ad0bb982cefbf6e7578822794e94440bca0fe6b4b"
       },
-      "updatedAt": "2026-12-28T12:57:36Z"
+      "updatedAt": "2026-12-29T04:45:22Z"
     },
     "plugins/docker": {
       "id": "2pczh4dflh",
@@ -396,15 +396,15 @@
     "plugins/feishu-bot": {
       "id": "472pt2asce",
       "version": "1.2.2",
-      "files": "47b5774f96dedc69dc5d82a822d8541f0003724d5fe0d39fda4b2ec777613051",
+      "files": "a9912a9bf8bf67a304a8c1cad58dd91a6334a7d2648a80935befce7febc8287b",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "feishu-bot",
         "official": true,
-        "packageSha256": "1fb5b1e94cea30206ba6932697d2d9bec8d15877efc5891d5702ad2bc77850cb",
-        "manifestSha256": "2fb3d56a74ca10d9d02e564a0cc0d80ce0604d5c148e66114e616fba1b7df412"
+        "packageSha256": "d057aca2758b4d32270d5f7e7150d620e109a916daf33e98eb5cd4fa860e8e5e",
+        "manifestSha256": "83887137866499e9bbe685ab834457e329c6054f33d6da86445ba45054964158"
       },
-      "updatedAt": "2026-12-28T12:57:36Z"
+      "updatedAt": "2026-12-29T04:45:22Z"
     },
     "plugins/gitee": {
       "id": "haaaeximag",
@@ -435,15 +435,15 @@
     "plugins/github-bot": {
       "id": "u7jycrhxrb",
       "version": "1.2.11",
-      "files": "6540bf001faed46cde356fb7a0246029377ee20f7c0dd9c69c0dc21e2d6cc69c",
+      "files": "0f47dca900e882efbc0028e34e101fc460a26f58c1e0aed0ef4f45c9a65bbbb2",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "github-bot",
         "official": true,
-        "packageSha256": "1b723fe8322318a10dd4076d9995d82e0cce1edc8e4ffd0e3d4cdce0b25f2ee7",
+        "packageSha256": "8618a072475fef5c07e73513ed3f1d3886333b6fa8e57403edd392ea421babe8",
         "manifestSha256": "039ad3366d83c8abf85d83334f611e1c5d09e227d8d6aa5075e0ced7ad7a3f6b"
       },
-      "updatedAt": "2026-12-28T12:57:36Z"
+      "updatedAt": "2026-12-29T04:45:22Z"
     },
     "plugins/gitlab": {
       "id": "id3ygky3rs",
@@ -734,15 +734,15 @@
     "plugins/telegram-bot": {
       "id": "vyzfqb4qe5",
       "version": "1.2.2",
-      "files": "1720e1ea3b094c5e137749b4b07d461ab8ce74135a07d573bd9b6ac23806a3c6",
+      "files": "497e33fc48b693712bb6be99c6a52da41abe3a25c58a20207e06a538efacb719",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "telegram-bot",
         "official": true,
-        "packageSha256": "6d0a4a582e3e54ae1fd3414866a4a313737d13c6d6cbb25f06c0edb4745ea333",
-        "manifestSha256": "e2c6b22236c574474d0eff2220fa37a7e258020fbedf6e5d285e96355b8b412c"
+        "packageSha256": "720b951f86e5b0e50259869e454ec83cafc30ec9c3a20dea6900f207d8a11c15",
+        "manifestSha256": "081d0900a0b4128feab735173a72abecc94ead690d457b4b4550d412b0ea92ee"
       },
-      "updatedAt": "2026-12-28T12:57:36Z"
+      "updatedAt": "2026-12-29T04:45:22Z"
     },
     "plugins/todo-board": {
       "id": "opu4kxbefw",
@@ -906,9 +906,9 @@
     },
     "themes/themes/catppuccin.json": {
       "id": "nbebfugu7h",
-      "version": "1.1.0",
-      "files": "159ab9a1052574c65a4dac37c21f01e43aa3c1fe8f657a616069a06e9985353a",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "b14561ce96a9588a1ecbdfb664f1ea19e406b93952a9a2a2af5a26895ef73a11",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/everforest.json": {
       "id": "lptmozupxf",
@@ -918,39 +918,39 @@
     },
     "themes/themes/gruvbox.json": {
       "id": "xqhwwt562e",
-      "version": "1.1.0",
-      "files": "aacc9cd837585e17abb782d931a116cc483908cda52aebf8d9fe4ce2f525579d",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "64c09bd5bfcddcaf841763e1b347884aaa6aa710909f3390bd532639fa9185de",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/nord.json": {
       "id": "356522cj64",
-      "version": "1.1.0",
-      "files": "179a2c4d8e3b30012e63a63ebb67acd621ef03f26ebbddfa2dc385589e7ba593",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "79b2f7bbd1ce8d5316de8f71e9a6502fc02e909988c2230e82e6586b5be170fe",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/paper.json": {
       "id": "rhsd76tjeo",
-      "version": "1.1.0",
-      "files": "f87d94af3b73a1e297f8f97a46bf4a01ab90398776f584cd8555366da8c3af33",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "9a2f7a8effacfeecfe1b042202d3e433df4aa06a1d59c39be680597885e84722",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/rose-pine.json": {
       "id": "ysczvvq6cd",
-      "version": "1.1.0",
-      "files": "c49ba56bf1459c783fb3808b66bb5ef169fd09102daedb5513c3ab172de7a839",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "f9f7cbb2d885eb2e089f27d661f2b424df13ee46e6273b9d109ef1fd2d2ae78a",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/solarized.json": {
       "id": "xpar3v2a5o",
-      "version": "1.1.0",
-      "files": "73222a76012be8873043e834229625c2e977d48a0f89857e605cf7df7c618fa6",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "b688f338b7962387b132043388cf51cafde6f6c91a5e8e7948882ae5bddfb6fc",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/tokyo-night.json": {
       "id": "p7xoedkbfg",
-      "version": "1.1.0",
-      "files": "9d1b4443dbb443181a788be42c5a62a9dc8c62f0849499eae46a700862f0ef55",
-      "updatedAt": "2026-12-16T01:56:39Z"
+      "version": "1.1.1",
+      "files": "5fc76db7d00df56c8a61024d8799a020070c99c9ad7cac16ebbd93d075b174f8",
+      "updatedAt": "2026-12-28T12:25:06Z"
     },
     "themes/themes/vesper-dusk.json": {
       "id": "6yojo4pr6v",

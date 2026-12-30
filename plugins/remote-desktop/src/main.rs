@@ -24,9 +24,7 @@ mod win_clicks;
 
 use platform::create_backend;
 use rd_ipc::{stdio::read_stdio_with_exit, BusEvent, StdioWriter, StreamBusClient};
-use rd_protocol::{
-    HostStdioMessage, PluginStdioMessage, PLUGIN_CAPABILITIES, PLUGIN_ID, PLUGIN_VERSION,
-};
+use rd_protocol::{HostStdioMessage, PluginStdioMessage, PLUGIN_ID, PLUGIN_VERSION};
 use session::SessionManager;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -106,26 +104,47 @@ async fn async_main() {
 #[derive(Default)]
 struct CoverExit {
     started: Option<Instant>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(test, target_os = "macos", target_os = "windows"))]
     timeout: Option<Duration>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(test, target_os = "macos", target_os = "windows"))]
     armed: bool,
+    #[cfg(any(target_os = "macos", all(test, not(target_os = "windows"))))]
+    confirmed: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl CoverExit {
     fn begin(&mut self) -> Instant {
         let start = *self.started.get_or_insert_with(Instant::now);
-        #[cfg(target_os = "macos")]
+        #[cfg(any(test, target_os = "macos", target_os = "windows"))]
         if let Some(timeout) = self.timeout.take_if(|_| self.armed) {
+            #[cfg(any(target_os = "macos", all(test, not(target_os = "windows"))))]
+            let confirmed = self.confirmed.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(timeout.saturating_sub(start.elapsed()));
-                unsafe { macos_emergency_exit(0) }
+                // A single watchdog owns both deadlines. Leave half a second before
+                // the host kills the helper at 12 seconds, even after a late lock.
+                #[cfg(any(target_os = "macos", all(test, not(target_os = "windows"))))]
+                if confirmed.load(std::sync::atomic::Ordering::Acquire) {
+                    let extended = timeout + Duration::from_millis(1500);
+                    std::thread::sleep(extended.saturating_sub(start.elapsed()));
+                }
+                #[cfg(all(test, not(any(target_os = "macos", target_os = "windows"))))]
+                std::process::exit(0);
+                #[cfg(target_os = "macos")]
+                unsafe {
+                    macos_emergency_exit(0)
+                }
+                #[cfg(target_os = "windows")]
+                unsafe {
+                    use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+                    let _ = TerminateProcess(GetCurrentProcess(), 0);
+                }
             });
         }
         start
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(test, target_os = "macos", target_os = "windows"))]
     fn arm(&mut self) {
         self.armed = true;
         if self.started.is_some() {
@@ -136,7 +155,7 @@ impl CoverExit {
 
 async fn run_stdio(backend: Arc<dyn platform::PlatformBackend>, timeout: Duration) {
     let exit = Arc::new(Mutex::new(CoverExit {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(test, target_os = "macos", target_os = "windows"))]
         timeout: Some(timeout),
         ..Default::default()
     }));
@@ -144,12 +163,17 @@ async fn run_stdio(backend: Arc<dyn platform::PlatformBackend>, timeout: Duratio
     let rx = read_stdio_with_exit(move || {
         reader.lock().unwrap().begin();
     });
-    // Leave a second for removing the panels and stopping the runtime.
+    // macOS reserves a second for panel removal. Windows keeps retrying
+    // until the hard deadline unless the session lock is confirmed.
     run_host(
         backend,
         rx,
         exit,
-        timeout.saturating_sub(Duration::from_secs(1)),
+        if cfg!(target_os = "windows") {
+            timeout
+        } else {
+            timeout.saturating_sub(Duration::from_secs(1))
+        },
     )
     .await;
 }
@@ -161,11 +185,28 @@ async fn run_host(
     lock_budget: Duration,
 ) {
     let writer = StdioWriter::new();
+    #[cfg(target_os = "windows")]
+    let cover_supported = platform::windows::cover_supported();
+    #[cfg(not(target_os = "windows"))]
+    let cover_supported = cfg!(target_os = "macos");
     // None means no cover. A preview is Some(false).
     let mut lock_on_exit = None;
+    // Only one removal can run. Keep later cover requests in stdin order while
+    // probes and the stream bus continue to use the host loop.
+    struct Removal {
+        id: serde_json::Value,
+        task: tokio::task::JoinHandle<platform::CoverResult>,
+    }
+    enum Notification {
+        Cover(PluginStdioMessage),
+        Finished((String, u32, u32)),
+    }
+    let mut removal: Option<Removal> = None;
+    let mut queued = std::collections::VecDeque::new();
+    let mut closing = false;
     let (_cover_tx, mut cover_events) =
         tokio::sync::mpsc::unbounded_channel::<PluginStdioMessage>();
-    #[cfg(target_os = "macos")]
+    #[cfg(any(test, target_os = "macos", target_os = "windows"))]
     let mut listening = false;
     let (_term_tx, mut term_rx) = tokio::sync::mpsc::channel(1);
 
@@ -179,13 +220,36 @@ async fn run_host(
     poll_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     loop {
+        let replay = removal.is_none() && !queued.is_empty();
+        if closing && removal.is_none() && queued.is_empty() {
+            break;
+        }
         tokio::select! {
             biased;
-            Some(()) = term_rx.recv() => break,
-            stdio_msg = stdio_rx.recv() => {
-                let Some(msg) = stdio_msg else {
-                    // EOF, quit and SIGTERM share the same teardown.
+            Some(()) = term_rx.recv() => closing = true,
+            result = async {
+                match &mut removal {
+                    Some(pending) => (&mut pending.task).await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                let id = removal.take().unwrap().id;
+                let result = result.unwrap_or_default();
+                if result.state.ok {
+                    lock_on_exit = None;
+                }
+                if writer.send(&PluginStdioMessage::RdCoverResult {
+                    id, state: result.state, image_failed: result.image_failed,
+                }).is_err() {
                     break;
+                }
+            }
+            stdio_msg = async {
+                if replay { queued.pop_front() } else { stdio_rx.recv().await }
+            }, if replay || (!closing && queued.len() < stdio_rx.max_capacity()) => {
+                let Some(msg) = stdio_msg else {
+                    closing = true;
+                    continue;
                 };
                 match msg {
                     HostStdioMessage::KettuHandshake {
@@ -231,7 +295,7 @@ async fn run_host(
                         let ready = PluginStdioMessage::RdReady {
                             version: PLUGIN_VERSION.to_string(),
                             protocol_version,
-                            capabilities: PLUGIN_CAPABILITIES.iter().copied().map(String::from).collect(),
+                            capabilities: rd_protocol::stdio::ready_capabilities(cover_supported),
                             platform: backend.platform_name().to_string(),
                             hardware_encoder: backend.hardware_encoder_available(),
                             permissions: last_permissions,
@@ -242,35 +306,43 @@ async fn run_host(
                         }
                         ready_emitted = true;
                     }
+                    msg @ HostStdioMessage::RdCover { .. } if removal.is_some() => {
+                        queued.push_back(msg);
+                    }
                     HostStdioMessage::RdCover { id, request } => {
-                        #[cfg(target_os = "macos")]
-                        if request.on && !listening {
-                            platform::macos::subscribe_cover_events(_cover_tx.clone());
-                            use tokio::signal::unix::{signal, SignalKind};
-                            let Ok(mut signal) = signal(SignalKind::terminate()) else {
-                                let _ = writer.send(&PluginStdioMessage::RdCoverResult {
-                                    id, state: Default::default(), image_failed: false,
+                        if !request.on {
+                            let platform = backend.clone();
+                            let task = tokio::task::spawn_blocking(move || platform.uncover_screen());
+                            removal = Some(Removal { id, task });
+                            continue;
+                        }
+                        #[cfg(any(test, target_os = "macos", target_os = "windows"))]
+                        if !listening {
+                            backend.subscribe_cover_events(_cover_tx.clone());
+                            #[cfg(target_os = "macos")]
+                            {
+                                use tokio::signal::unix::{signal, SignalKind};
+                                let Ok(mut signal) = signal(SignalKind::terminate()) else {
+                                    let _ = writer.send(&PluginStdioMessage::RdCoverResult {
+                                        id, state: Default::default(), image_failed: false,
+                                    });
+                                    continue;
+                                };
+                                let tx = _term_tx.clone();
+                                let shutdown = exit.clone();
+                                tokio::spawn(async move {
+                                    signal.recv().await;
+                                    shutdown.lock().unwrap().begin();
+                                    let _ = tx.send(()).await;
                                 });
-                                continue;
-                            };
-                            let tx = _term_tx.clone();
-                            let shutdown = exit.clone();
+                            }
                             exit.lock().unwrap().arm();
-                            tokio::spawn(async move {
-                                signal.recv().await;
-                                shutdown.lock().unwrap().begin();
-                                let _ = tx.send(()).await;
-                            });
                             listening = true;
                         }
-                        let result = if request.on {
-                            backend.cover_screen(&request)
-                        } else {
-                            backend.uncover_screen()
-                        };
+                        let result = backend.cover_screen(&request);
                         // A failed replacement leaves the previous cover in force.
                         if result.state.ok || (lock_on_exit.is_none() && !result.state.displays.is_empty()) {
-                            lock_on_exit = request.on.then_some(request.lock_if_host_gone.unwrap_or(false));
+                            lock_on_exit = Some(request.lock_if_host_gone.unwrap_or(false));
                         }
                         if writer.send(&PluginStdioMessage::RdCoverResult {
                             id, state: result.state, image_failed: result.image_failed,
@@ -322,14 +394,33 @@ async fn run_host(
                             mgr.disconnect_all().await;
                         }
                     }
-                    HostStdioMessage::Quit => {
-                        break;
-                    }
+                    HostStdioMessage::Quit => closing = true,
                 }
             }
-            Some(event) = cover_events.recv() => {
-                if lock_on_exit.is_some() && writer.send(&event).is_err() {
-                    break;
+            // Keep shutdown and cover replies prioritized, but poll notifications fairly.
+            notification = async {
+                let finished = async {
+                    match sessions.as_mut() {
+                        Some(mgr) => mgr.next_finished().await,
+                        None => std::future::pending().await,
+                    }
+                };
+                tokio::select! {
+                    Some(event) = cover_events.recv() => Notification::Cover(event),
+                    viewer = finished => Notification::Finished(viewer),
+                }
+            } => {
+                match notification {
+                    Notification::Cover(event) => {
+                        if lock_on_exit.is_some() && writer.send(&event).is_err() {
+                            break;
+                        }
+                    }
+                    Notification::Finished(finished) => {
+                        if let Some(mgr) = sessions.as_mut() {
+                            mgr.finish_viewer(finished).await;
+                        }
+                    }
                 }
             }
             bus_ev = async {
@@ -377,13 +468,30 @@ async fn run_host(
         }
     }
 
+    // A transport error can also end the loop during an explicit removal.
+    if let Some(Removal { task, .. }) = removal {
+        exit.lock().unwrap().begin();
+        if task.await.unwrap_or_default().state.ok {
+            lock_on_exit = None;
+        }
+    }
     if let Some(lock) = lock_on_exit {
         let start = exit.lock().unwrap().begin();
         if lock {
-            let lock_budget = lock_budget.saturating_sub(start.elapsed());
+            let remaining = lock_budget.saturating_sub(start.elapsed());
             let platform = backend.clone();
             let task = tokio::task::spawn_blocking(move || platform.lock_screen());
-            let _ = tokio::time::timeout(lock_budget, task).await;
+            let _result = tokio::time::timeout(remaining, task).await;
+            #[cfg(any(target_os = "macos", all(test, not(target_os = "windows"))))]
+            if matches!(_result, Ok(Ok(())))
+                && start.elapsed() < lock_budget
+                && backend.lock_confirmed()
+            {
+                exit.lock()
+                    .unwrap()
+                    .confirmed
+                    .store(true, std::sync::atomic::Ordering::Release);
+            }
         }
         backend.uncover_screen();
     }

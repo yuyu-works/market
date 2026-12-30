@@ -5,7 +5,7 @@ Each Bot gets a Discord bot of its own, with that Bot's name and picture. In a s
 Set it up
 1. In the Discord Developer Portal, create an application with the Bot's name and picture. Under Bot, turn on Message Content Intent and copy the Bot Token.
 2. Under OAuth2 URL Generator, choose the bot scope with View Channels, Send Messages, Send Messages in Threads, Attach Files, Read Message History and Add Reactions permissions, then invite the bot to your server.
-3. In Yuyu Code, open the Bot, go to Settings, then Entries, and connect Discord with the token. Yuyu Code tests it first and keeps it in the key store of the Bot's home computer, which holds the Gateway connection and sends the replies.
+3. In Yuyu Code, open the Bot, go to Settings, then Channels, and connect Discord with the token. Yuyu Code tests it first and keeps it in the key store of the Bot's home computer, which holds the Gateway connection and sends the replies.
 4. Get a pairing code there and send /pair followed by the code to the bot in a direct message. Your Discord user ID is the same for every bot, so your other Bots' bots know you without pairing again.
 5. Mention the bot in a server channel whenever you want to bring it in. The first time you mention it there, Yuyu Code asks you whether the Bot may join that channel.
 
@@ -14,7 +14,7 @@ Your direct messages with the bot are one session, and each channel is one. Each
 
 Who may ask
 - You, the paired account: the Bot does what you ask.
-- Everyone else: no answer. On the Bot's Entries page you can let them ask, with every change waiting for your approval, or let the Bot do what they ask.
+- Everyone else: no answer. On the Bot's Channels page you can let them ask, with every change waiting for your approval, or let the Bot do what they ask.
 Other bots and webhooks are never answered.
 
 Files

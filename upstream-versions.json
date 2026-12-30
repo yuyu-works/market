@@ -1,4 +1,11 @@
 {
+  "themes/themes/catppuccin.json": "1.1.0",
+  "themes/themes/gruvbox.json": "1.1.0",
+  "themes/themes/nord.json": "1.1.0",
+  "themes/themes/paper.json": "1.1.0",
+  "themes/themes/rose-pine.json": "1.1.0",
+  "themes/themes/solarized.json": "1.1.0",
+  "themes/themes/tokyo-night.json": "1.1.0",
   "avatar-packs/packs/boring-beam": "1.0.0",
   "avatar-packs/packs/facehash": "1.0.0",
   "avatar-packs/packs/fluent-3d": "1.0.0",

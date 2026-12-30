@@ -144,10 +144,11 @@ final class CoverInputTap {
         return events.reduce(CGEventMask(gestures.rawValue)) { $0 | (1 << $1.rawValue) }
     }
 
-    func start() -> Bool {
+    func start(until end: DispatchTime) -> Bool {
+        guard DispatchTime.now() < end else { return false }
         let ready = DispatchSemaphore(value: 0)
         Thread.detachNewThread { [self] in
-            guard let port = CGEvent.tapCreate(
+            guard DispatchTime.now() < end, let port = CGEvent.tapCreate(
                 tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
                 eventsOfInterest: Self.eventMask, callback: { _, type, event, context in
                     guard let context else { return Unmanaged.passUnretained(event) }
@@ -158,33 +159,42 @@ final class CoverInputTap {
                 ready.signal()
                 return
             }
-            let current = CFRunLoopGetCurrent()
-            lock.lock()
-            if stopped {
-                lock.unlock()
-                CFMachPortInvalidate(port)
-                ready.signal()
-                return
-            }
+            defer { withExtendedLifetime(self) { CFMachPortInvalidate(port) } }
+            // A timeout must be able to call stop() while the system is still preparing the tap.
+            guard DispatchTime.now() < end else { ready.signal(); return }
+            var heldKeys = Set<Int64>()
+            var heldButtons = Set<Int64>()
             for key in 0..<128 where CGEventSource.keyState(.hidSystemState, key: CGKeyCode(key)) {
-                rules.heldKeys.insert(Int64(key))
+                heldKeys.insert(Int64(key))
             }
             for code in 0..<32 {
                 if let button = CGMouseButton(rawValue: UInt32(code)),
                    CGEventSource.buttonState(.hidSystemState, button: button) {
-                    rules.heldButtons.insert(Int64(code))
+                    heldButtons.insert(Int64(code))
                 }
             }
-            tap = port
-            loop = current
+            let current = CFRunLoopGetCurrent()
+            guard DispatchTime.now() < end else { ready.signal(); return }
             CFRunLoopAddSource(current, source, .commonModes)
             CGEvent.tapEnable(tap: port, enable: true)
+            lock.lock()
+            guard !stopped, DispatchTime.now() < end else {
+                lock.unlock()
+                ready.signal()
+                return
+            }
+            rules.heldKeys = heldKeys
+            rules.heldButtons = heldButtons
+            tap = port
+            loop = current
             lock.unlock()
             ready.signal()
             CFRunLoopRun()
-            withExtendedLifetime(self) { CFMachPortInvalidate(port) }
         }
-        if ready.wait(timeout: .now() + .seconds(1)) == .timedOut { stop() }
+        guard ready.wait(timeout: end) == .success, DispatchTime.now() < end else {
+            stop()
+            return false
+        }
         lock.lock()
         defer { lock.unlock() }
         return tap != nil

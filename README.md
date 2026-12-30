@@ -39,7 +39,7 @@ node scripts/serve.mjs          # 在 127.0.0.1 上提供数据包，用来试
 ```sh
 (cd plugins && node --test "test/*.test.mjs")
 YUYU_CODE_DIR=<客户端检出> node --experimental-transform-types --test scripts/pack.test.mjs scripts/plugin-index.test.mjs scripts/themes.test.mjs
-node --test scripts/release-native.test.mjs scripts/carried.test.mjs
+node --test scripts/release-native.test.mjs scripts/carried.test.mjs scripts/plugin-names.test.mjs
 ```
 
 ## 修改条目

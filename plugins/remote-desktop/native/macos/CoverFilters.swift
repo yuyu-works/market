@@ -53,16 +53,17 @@ final class CoverFilters {
         lock.unlock()
     }
 
-    /// Only the serial cover queue changes the exclusion set. Removing a hidden panel does
-    /// not require another round trip. WindowServer retires its ID with the window.
-    func discard(_ windows: Set<CGWindowID>) {
+    /// Removing a hidden panel needs no round trip. A timed-out reflow must leave
+    /// cleanup to close(), which may already have moved on to the next cover.
+    func discard(_ windows: Set<CGWindowID>, until deadline: DispatchTime = .distantFuture) {
         lock.lock()
-        excluded.subtract(windows)
+        if DispatchTime.now() < deadline { excluded.subtract(windows) }
         lock.unlock()
     }
 
-    func prepare(_ ids: Set<CGWindowID>) -> Bool {
+    func prepare(_ ids: Set<CGWindowID>, until deadline: DispatchTime = .distantFuture) -> Bool {
         lock.lock()
+        guard DispatchTime.now() < deadline else { lock.unlock(); return false }
         let added = ids.subtracting(excluded)
         if added.isEmpty { lock.unlock(); return true }
         // A late completion of a timed-out update must never undo a newer filter.
@@ -72,8 +73,8 @@ final class CoverFilters {
         lock.unlock()
         if active.isEmpty { return true }
 
-        guard let content = shareableContent(including: ids) else {
-            discard(added)
+        guard let content = shareableContent(including: ids, until: deadline) else {
+            discard(added, until: deadline)
             return false
         }
         let windows = content.windows.filter { ids.contains($0.windowID) }
@@ -83,15 +84,20 @@ final class CoverFilters {
                 result.fail()
                 continue
             }
+            // Check the deadline under the same lock as prepare: a late lookup
+            // cannot submit a filter after the next cover has started.
+            lock.lock()
+            guard DispatchTime.now() < deadline else { lock.unlock(); return false }
             updates.enter()
+            lock.unlock()
             stream.updateContentFilter(SCContentFilter(display: display, excludingWindows: windows)) {
                 [updates] error in
                 if error != nil { result.fail() }
                 updates.leave()
             }
         }
-        guard updates.wait(timeout: .now() + .seconds(2)) == .success, result.ok else {
-            discard(added)
+        guard updates.wait(timeout: min(deadline, .now() + .seconds(2))) == .success, result.ok else {
+            discard(added, until: deadline)
             return false
         }
         return true
@@ -104,8 +110,9 @@ final class CoverFilters {
         var ok: Bool { lock.lock(); defer { lock.unlock() }; return success }
     }
 
-    private func shareableContent(including ids: Set<CGWindowID>) -> SCShareableContent? {
-        let end = DispatchTime.now() + .seconds(1)
+    private func shareableContent(including ids: Set<CGWindowID>,
+                                  until deadline: DispatchTime) -> SCShareableContent? {
+        let end = min(deadline, DispatchTime.now() + .seconds(1))
         repeat {
             let done = DispatchSemaphore(value: 0)
             var snapshot: SCShareableContent?
