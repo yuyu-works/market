@@ -49,9 +49,11 @@ test('takes deep and large JSON, and what only looks like it, in a moment', () =
   const deep = parse('['.repeat(200_000))
   assert.equal(deep.size, 200_000)
   assert.equal(deep.mistake.what, 'end')
-  const started = performance.now()
+  const started = process.cpuUsage()
   for (const text of ["'".repeat(1), '"a\n', "'a\n", '/*\n', '{"a":"\\\n']) parse(text.repeat(100_000), true)
-  assert.ok(performance.now() - started < 5000)
+  const used = process.cpuUsage(started)
+  const cpuMs = (used.user + used.system) / 1000
+  assert.ok(cpuMs < 5000, `${cpuMs.toFixed(1)} ms CPU`)
 })
 
 test('leaves what matches and what leads there', () => {
