@@ -1090,19 +1090,44 @@ test('sync-s3: a file that this computer cannot see for a while is not gone', as
   assert.equal((await b.hook('sync.deleteItem', removal('theme', '"older"'))).ok, false)
 })
 
-test('sync-s3: missing settings still stop sync even when the caller supports blob_pending', async () => {
-  const { a, b, stored } = twoDevices('checks')
-  const group = upload('general', 'cloud settings')
-  await a.hook('sync.putItem', group)
-  const [file] = contents(stored)
-  const data = stored.get(file)
-  assert.ok(data)
-  stored.delete(file)
-  const get = () => b.hook('sync.getItem', { domain: 'settings', itemId: 'general', supportsBlobPending: true })
-  await assert.rejects(get(), /settings\/general to this computer yet\. Sync goes on by itself in a while\./)
-  stored.set(file, data)
-  assert.equal((await get()).ciphertextBase64, group.ciphertextBase64)
-})
+for (const [domain, expected] of [
+  ['settings', 'error'],
+  ['themes', 'blob_pending'],
+  ['skills', 'blob_pending'],
+  ['mcp', 'blob_pending'],
+  ['workflows', 'blob_pending'],
+  ['commands-roles', 'blob_pending'],
+  ['plugins', 'blob_pending'],
+  ['optional', 'blob_pending'],
+  ['memory', 'blob_pending'],
+  ['secrets', 'blob_pending'],
+  ['hosts-network', 'blob_pending'],
+  ['tasks-board', 'error'],
+  ['client-prefs', 'error'],
+]) {
+  test(`sync-s3: missing ${domain} content with supportsBlobPending: ${expected}`, async () => {
+    const { a, b, stored } = twoDevices('checks')
+    const item = { ...upload('example', 'cloud content'), domain }
+    await a.hook('sync.putItem', item)
+    const [file] = contents(stored)
+    const data = stored.get(file)
+    assert.ok(data)
+    stored.delete(file)
+    const get = () => b.hook('sync.getItem', { domain, itemId: item.itemId, supportsBlobPending: true })
+    if (expected === 'error') {
+      await assert.rejects(get(), {
+        message:
+          `The S3 storage does not show the content of ${domain}/example to this computer yet. ` +
+          'Sync goes on by itself in a while. ' +
+          'If you use a gateway such as Alist, connect all your computers to the same one.',
+      })
+    } else {
+      assert.equal(await get(), expected)
+    }
+    stored.set(file, data)
+    assert.equal((await get()).ciphertextBase64, item.ciphertextBase64)
+  })
+}
 
 test('sync-s3: only a caller that can retry one memory gets blob_pending', async () => {
   const { a, b, stored, onItemReads } = twoDevices('checks')
