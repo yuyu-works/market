@@ -154,8 +154,8 @@ impl CaptureFeed {
         }
     }
 
-    pub fn target_fps(&self) -> u32 {
-        self.target.fps
+    pub fn target(&self) -> CaptureTarget {
+        self.target
     }
 
     /// The current target emitted Waiting and has not produced a picture or reported Lost.

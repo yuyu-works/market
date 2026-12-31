@@ -300,6 +300,88 @@ async fn app_pacing_waits_for_the_previous_encoded_size_and_respects_new_fps() {
 }
 
 #[tokio::test]
+async fn static_quality_change_replays_only_an_unchanged_capture_target() {
+    let desk = Desk::new(Duration::ZERO);
+    desk.capture_status.store(256, Ordering::SeqCst);
+    let (mut p, mut queue, _) = pipeline_with_backend(desk);
+    let id = p.displays[0].id;
+    (p.displays[0].width, p.displays[0].height) = (2560, 1600);
+    (p.target_w, p.target_h) = (2304, 1440);
+    p.apply_capture_target(id);
+    assert!(matches!(p.feed.next().await, FeedEvent::Paused(_)));
+    let FeedEvent::Frame(still) = p.feed.next().await else {
+        panic!("expected an initial picture")
+    };
+    p.last_frame = Some(still.clone());
+    p.abr.on_media_frame_sent(1, 1024, true, true, Instant::now());
+
+    // Auto and Crisp both capture at 1440p60. Only the encoder needs a new picture.
+    p.set_quality(QualityPreset::Crisp).await;
+    let EncoderWorkerCmd::Encode {
+        frame,
+        options,
+        meta,
+        bitrate_bps,
+        ..
+    } = queue.try_recv().unwrap()
+    else {
+        panic!("expected the static picture at Crisp quality")
+    };
+    assert!(Arc::ptr_eq(&frame, &still));
+    assert!(options.force_keyframe && meta.emit_config);
+    assert_eq!(bitrate_bps, 8_000_000);
+    assert_eq!((meta.width, meta.height), (2304, 1440));
+    p.encoder_worker.mark_output_received();
+    p.abr.on_media_frame_sent(2, 1024, true, true, Instant::now());
+    p.static_refine_deadline = Some(Instant::now());
+
+    // Native keeps 60 fps but needs a fresh 1600p capture.
+    let configure = async {
+        let command = tokio::time::timeout(Duration::from_secs(1), queue.recv()).await;
+        let Ok(Some(EncoderWorkerCmd::Configure {
+            width,
+            height,
+            reply: Some(reply),
+            ..
+        })) = command
+        else {
+            panic!("expected a resize")
+        };
+        assert_eq!((width, height), (2560, 1600));
+        reply.send((VideoCodec::H264, true)).unwrap();
+    };
+    tokio::join!(p.set_quality(QualityPreset::Native), configure);
+    assert!(p.static_refine_deadline.is_none());
+    assert!(queue.try_recv().is_err());
+
+    let fresh = CapturedFrame::from_bgra(
+        id,
+        vec![0; 2560 * 1600 * 4],
+        2560,
+        1600,
+        2560 * 4,
+        still.timestamp_us + 1,
+        false,
+        Some(false),
+    );
+    p.on_captured_frame(fresh.clone(), false);
+    p.flush_pending_frame_at(p.next_due);
+    let EncoderWorkerCmd::Encode {
+        frame,
+        options,
+        meta,
+        ..
+    } = queue.try_recv().unwrap()
+    else {
+        panic!("expected the native picture")
+    };
+    assert!(Arc::ptr_eq(&frame, &fresh));
+    assert!(options.force_keyframe && meta.emit_config);
+    assert_eq!((meta.width, meta.height), (2560, 1600));
+    assert!(queue.try_recv().is_err());
+}
+
+#[tokio::test]
 async fn keyframe_request_bypasses_debt_and_replays_the_latest_picture() {
     let (mut p, mut queue, _) = pipeline();
     p.set_video_rate(Some((1_000_000, 30)));

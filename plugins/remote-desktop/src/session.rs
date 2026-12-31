@@ -1482,7 +1482,7 @@ impl ViewerPipeline {
         let mode_changed = rate.is_some() != self.abr.app_controls_rate();
         self.abr.set_video_rate(rate, now);
         let taking_over = mode_changed && rate.is_some();
-        if taking_over && self.feed.target_fps() != self.abr.profile().target_fps {
+        if taking_over && self.feed.target().fps != self.abr.profile().target_fps {
             self.apply_capture_target(self.active_display().id);
         }
         let fps = self.abr.target_fps();
@@ -1976,6 +1976,23 @@ impl ViewerPipeline {
         }
     }
 
+    async fn set_quality(&mut self, quality: QualityPreset) {
+        let previous = self.feed.target();
+        let asked_at = Instant::now();
+        self.abr.set_preset(quality);
+        self.reconfigure_target(IdrReason::Reconfigure).await;
+
+        // Checked capture only asks the OS for a new sample when the target changes.
+        if self.feed.state().is_none() {
+            return;
+        }
+        if previous == self.feed.target() {
+            self.replay_latest();
+        } else if (previous.width, previous.height) != (self.target_w, self.target_h) {
+            self.discard_pictures_before(asked_at);
+        }
+    }
+
     async fn reconfigure_target(&mut self, reason: IdrReason) {
         let disp = self.active_display();
         let (new_w, new_h) = compute_target_dimensions_for_profile(
@@ -2037,13 +2054,17 @@ impl ViewerPipeline {
             cursor_images: self.cursor_images,
         });
         if switched {
-            self.shown_since = asked_at;
-            self.pending_frame = None;
-            self.last_frame = None;
-            self.tail_timer_deadline = None;
-            self.static_refine_deadline = None;
-            self.refined_since_last_motion = false;
+            self.discard_pictures_before(asked_at);
         }
+    }
+
+    fn discard_pictures_before(&mut self, asked_at: Instant) {
+        self.shown_since = asked_at;
+        self.pending_frame = None;
+        self.last_frame = None;
+        self.tail_timer_deadline = None;
+        self.static_refine_deadline = None;
+        self.refined_since_last_motion = false;
     }
 
     fn emit_stats(&mut self) {
@@ -2229,8 +2250,7 @@ async fn run_viewer_loop(
                     }
                     SessionCommand::Control(ctrl) => match ctrl {
                         HostControlMessage::SessionSetQuality { quality } => {
-                            pipeline.abr.set_preset(quality);
-                            pipeline.reconfigure_target(IdrReason::Reconfigure).await;
+                            pipeline.set_quality(quality).await;
                         }
                         HostControlMessage::SessionSelectDisplay { display_index } => {
                             if pipeline.displays.iter().any(|d| d.index == display_index) {
