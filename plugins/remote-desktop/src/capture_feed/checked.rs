@@ -9,6 +9,7 @@ mod tests;
 const POLL: Duration = Duration::from_millis(50);
 const MAX_STARTS: u32 = 5;
 const BUDGET: Duration = Duration::from_secs(30);
+const SLOW_RETRY: Duration = Duration::from_secs(15);
 
 // CaptureState.swift packs the phase in the low byte and a change counter above it.
 const DESKTOP: u8 = 0;
@@ -23,7 +24,7 @@ fn ready(state: u64) -> bool {
 }
 
 struct Recovery {
-    end: Instant,
+    fast_until: Option<Instant>,
     due: Instant,
     failures: u32,
 }
@@ -31,7 +32,7 @@ struct Recovery {
 impl Recovery {
     fn new(now: Instant) -> Self {
         Self {
-            end: now + BUDGET,
+            fast_until: Some(now + BUDGET),
             due: now,
             failures: 0,
         }
@@ -42,13 +43,24 @@ impl Recovery {
     }
 
     fn started(&mut self, now: Instant) {
-        self.due = (now + self.delay(FIRST_FRAME_TIMEOUT)).min(self.end);
+        if let Some(end) = self.fast_until {
+            self.due = (now + self.delay(FIRST_FRAME_TIMEOUT)).min(end);
+        }
     }
 
-    fn retry(&mut self, now: Instant) -> bool {
-        self.due = (now + self.delay(RESTART_DELAY)).min(self.end);
+    // Slow attempts share one pause and keep the next deadline set at launch.
+    fn retry(&mut self, now: Instant) {
+        let Some(end) = self.fast_until else {
+            return;
+        };
+        let delay = self.delay(RESTART_DELAY);
         self.failures += 1;
-        self.failures < MAX_STARTS && now < self.end
+        if self.failures >= MAX_STARTS || now >= end {
+            self.fast_until = None;
+            self.due = now + SLOW_RETRY;
+        } else {
+            self.due = (now + delay).min(end);
+        }
     }
 }
 
@@ -180,18 +192,19 @@ impl Checked {
         self.recovery = ready(state).then(|| Recovery::new(now));
     }
 
-    fn fail(&mut self, now: Instant) -> FeedEvent {
+    fn fail(&mut self, now: Instant) -> Option<FeedEvent> {
         self.stop();
         if let Some(wait) = &mut self.recovery {
-            if !wait.retry(now) {
-                self.recovery = None;
+            wait.retry(now);
+            if wait.fast_until.is_none() {
+                return None;
             }
         } else {
             // A stream that had a picture starts a new recovery immediately.
             self.recovery = Some(Recovery::new(now));
             self.tell_at = Some(now + FIRST_FRAME_TIMEOUT);
         }
-        FeedEvent::Paused("interrupted")
+        Some(FeedEvent::Paused("interrupted"))
     }
 
     fn start(&mut self) {
@@ -268,7 +281,7 @@ impl Checked {
         if self.changes.is_some() && self.interrupted.is_closed()
             || self.events.as_ref().is_some_and(mpsc::Receiver::is_closed)
         {
-            return Some(self.fail(now));
+            return self.fail(now);
         }
         if self.tell_at.is_some_and(|at| now >= at) {
             self.tell_at = None;
@@ -279,14 +292,9 @@ impl Checked {
             return Some(FeedEvent::Waiting);
         }
         let recovery = self.recovery.as_mut()?;
-        if now >= recovery.end {
-            self.stop();
-            self.recovery = None;
-            return Some(FeedEvent::Paused("waiting"));
-        }
         if now >= recovery.due {
-            if self.changes.is_some() {
-                return Some(self.fail(now));
+            if self.changes.is_some() || recovery.fast_until.is_some_and(|end| now >= end) {
+                return self.fail(now);
             }
             // A superseded start may still return a handle for this same display.
             // Its channel is closed, and the worker drops it before our next start.
@@ -295,7 +303,7 @@ impl Checked {
                 .as_ref()
                 .is_none_or(|worker| worker.is_finished())
             {
-                recovery.due = recovery.end;
+                recovery.due = recovery.fast_until.unwrap_or(now + SLOW_RETRY);
                 self.start();
             }
         }
@@ -342,7 +350,7 @@ impl Checked {
                             self.overdue = false;
                             return FeedEvent::Lost(message);
                         }
-                        _ => return self.fail(Instant::now()),
+                        _ => self.interrupted.close(),
                     }
                 }
                 event = async { self.events.as_mut().unwrap().recv().await }, if self.events.is_some() => {
@@ -354,7 +362,8 @@ impl Checked {
                             if self.events.as_ref().is_some_and(mpsc::Receiver::is_closed)
                                 || self.recovery.as_ref().is_some_and(|wait| Instant::now() >= wait.due)
                             {
-                                return self.fail(Instant::now());
+                                self.interrupted.close();
+                                continue;
                             }
                             if frame.display_id == self.target.display_id {
                                 self.recovery = None;
@@ -364,7 +373,7 @@ impl Checked {
                             }
                         }
                         Some(CaptureEvent::CursorState(cursor)) => return FeedEvent::CursorState(cursor),
-                        _ => return self.fail(Instant::now()),
+                        _ => self.interrupted.close(),
                     }
                 }
             }

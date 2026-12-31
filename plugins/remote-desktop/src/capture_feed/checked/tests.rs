@@ -17,17 +17,17 @@ const TARGET: CaptureTarget = CaptureTarget {
 };
 
 #[test]
-fn first_picture_deadlines_and_restarts_share_one_budget() {
+fn five_first_picture_deadlines_keep_their_backoff_before_slow_retries() {
     let mut now = Instant::now();
     let mut recovery = Recovery::new(now);
     for (index, seconds) in [1, 2, 4, 8, 8].into_iter().enumerate() {
         recovery.started(now);
         assert_eq!(recovery.due, now + Duration::from_secs(seconds));
         now = recovery.due;
+        recovery.retry(now);
         if index == 4 {
-            assert!(!recovery.retry(now));
+            assert_eq!(recovery.due, now + Duration::from_secs(15));
         } else {
-            assert!(recovery.retry(now));
             now += Duration::from_millis(300 << index);
             assert_eq!(recovery.due, now);
         }
@@ -35,12 +35,13 @@ fn first_picture_deadlines_and_restarts_share_one_budget() {
 }
 
 #[test]
-fn a_slow_setup_counts_towards_thirty_seconds() {
+fn a_slow_setup_counts_towards_thirty_seconds_before_slow_retries() {
     let start = Instant::now();
     let mut recovery = Recovery::new(start);
     recovery.started(start + Duration::from_millis(29_800));
     assert_eq!(recovery.due, start + Duration::from_secs(30));
-    assert!(!recovery.retry(recovery.due));
+    recovery.retry(recovery.due);
+    assert_eq!(recovery.due, start + Duration::from_secs(45));
 }
 
 struct Attempt {
@@ -179,6 +180,134 @@ async fn first_frame(feed: &mut CaptureFeed, attempt: &Attempt, stamp: u64) {
     assert!(feed.is_current());
 }
 
+// Drive the same monotonic deadlines as next() without sleeping between attempts.
+async fn start_at(
+    capture: &mut Checked,
+    attempts: &mut mpsc::UnboundedReceiver<Attempt>,
+    now: Instant,
+) -> Attempt {
+    assert!(capture.advance(now).is_none());
+    assert!(capture.changes.is_some());
+    tokio::time::timeout(Duration::from_secs(3), attempts.recv())
+        .await
+        .expect("capture start")
+        .unwrap()
+}
+
+fn interrupt_at(capture: &mut Checked, attempt: Attempt, now: Instant) -> Option<FeedEvent> {
+    attempt.interrupted.close();
+    drop(attempt);
+    let event = capture.advance(now);
+    capture.worker.take().unwrap().join().unwrap();
+    event
+}
+
+fn reach_slow_retries(capture: &mut Checked) -> Instant {
+    let start = capture.recovery.as_ref().unwrap().due;
+    assert!(matches!(
+        capture.advance(start + Duration::from_secs(1)),
+        Some(FeedEvent::Waiting)
+    ));
+    let end = start + Duration::from_secs(30);
+    assert!(capture.advance(end).is_none());
+    end
+}
+
+#[tokio::test]
+async fn the_sixth_start_delivers_a_picture_after_fifteen_seconds() {
+    let (_, mut feed, mut attempts) = open(0);
+    pause(&mut feed, "unlocked").await;
+    let capture = feed.checked.as_mut().unwrap();
+    let start = capture.recovery.as_ref().unwrap().due;
+    for ms in [0, 300, 900, 2100, 4500] {
+        if ms == 2100 {
+            assert!(matches!(
+                capture.advance(start + Duration::from_secs(1)),
+                Some(FeedEvent::Waiting)
+            ));
+        }
+        let now = start + Duration::from_millis(ms);
+        let attempt = start_at(capture, &mut attempts, now).await;
+        let event = interrupt_at(capture, attempt, now);
+        if ms == 4500 {
+            assert!(event.is_none());
+        } else {
+            assert!(matches!(event, Some(FeedEvent::Paused("interrupted"))));
+        }
+    }
+    let due = start + Duration::from_millis(19_500);
+    capture.retry();
+    assert!(capture.advance(due - Duration::from_millis(1)).is_none());
+    assert!(capture.changes.is_none());
+    let fresh = start_at(capture, &mut attempts, due).await;
+    first_frame(&mut feed, &fresh, 6).await;
+    assert!(!feed.first_frame_overdue());
+    assert!(feed.checked.as_mut().unwrap().advance(due + BUDGET).is_none());
+    assert!(feed.is_current());
+}
+
+#[tokio::test]
+async fn sleep_immediately_retires_a_slow_start_and_wake_starts_fresh() {
+    let (desk, mut feed, mut attempts) = open(0);
+    pause(&mut feed, "unlocked").await;
+    let capture = feed.checked.as_mut().unwrap();
+    let due = reach_slow_retries(capture) + Duration::from_secs(15);
+    let pending = start_at(capture, &mut attempts, due).await;
+    desk.state.store(0x104, Ordering::SeqCst);
+    assert!(matches!(
+        capture.advance(due),
+        Some(FeedEvent::Paused("sleep"))
+    ));
+    assert!(pending.interrupted.is_closed());
+    drop(pending);
+    capture.worker.take().unwrap().join().unwrap();
+    capture.retry();
+    assert!(capture.advance(due + Duration::from_secs(3600)).is_none());
+    assert!(capture.changes.is_none());
+    desk.state.store(0x200, Ordering::SeqCst);
+    pause(&mut feed, "unlocked").await;
+    let fresh = setup(&mut feed, &mut attempts).await;
+    first_frame(&mut feed, &fresh, 1).await;
+}
+
+#[tokio::test]
+async fn transitions_and_unknown_state_cancel_the_next_slow_retry() {
+    for phase in [LOCKING, UNLOCKING, UNKNOWN] {
+        let (desk, mut feed, mut attempts) = open(0);
+        pause(&mut feed, "unlocked").await;
+        let capture = feed.checked.as_mut().unwrap();
+        let due = reach_slow_retries(capture) + Duration::from_secs(15);
+        desk.state.store(0x100 + u64::from(phase), Ordering::SeqCst);
+        assert!(matches!(capture.advance(due), Some(FeedEvent::Paused(_))));
+        if phase == UNKNOWN {
+            assert!(matches!(
+                capture.advance(due + Duration::from_secs(1)),
+                Some(FeedEvent::Waiting)
+            ));
+        }
+        capture.retry();
+        assert!(capture.advance(due + BUDGET).is_none());
+        assert!(capture.changes.is_none());
+        assert!(attempts.try_recv().is_err());
+    }
+}
+
+#[tokio::test]
+async fn an_hour_of_slow_retries_keeps_one_pause_and_one_waiting_notice() {
+    let (_, mut feed, mut attempts) = open(1);
+    pause(&mut feed, "locked").await;
+    let capture = feed.checked.as_mut().unwrap();
+    let end = reach_slow_retries(capture);
+    for tick in 1..=240 {
+        let due = end + Duration::from_secs(15 * tick);
+        assert!(capture.advance(due - Duration::from_millis(1)).is_none());
+        assert!(capture.changes.is_none());
+        let pending = start_at(capture, &mut attempts, due).await;
+        assert!(interrupt_at(capture, pending, due + Duration::from_secs(3)).is_none());
+        assert!(capture.overdue);
+    }
+}
+
 #[tokio::test]
 async fn sleep_with_a_pending_start_retires_its_late_result_before_waking() {
     let (desk, mut feed, mut attempts) = open(0);
@@ -297,7 +426,7 @@ async fn no_restarts_during_sleep_and_a_new_stream_after_a_full_sleep_cycle() {
 }
 
 #[tokio::test]
-async fn a_pending_start_expires_once_and_cannot_deliver_a_picture() {
+async fn a_pending_start_expires_at_thirty_seconds_and_retries_at_forty_five() {
     let (_, mut feed, mut attempts) = open(0);
     pause(&mut feed, "unlocked").await;
     let late = setup(&mut feed, &mut attempts).await;
@@ -308,16 +437,18 @@ async fn a_pending_start_expires_once_and_cannot_deliver_a_picture() {
         Some(FeedEvent::Waiting)
     ));
     assert!(capture.advance(now + Duration::from_secs(29)).is_none());
-    assert!(matches!(
-        capture.advance(now + Duration::from_secs(30)),
-        Some(FeedEvent::Paused("waiting"))
-    ));
+    assert!(capture.advance(now + Duration::from_secs(30)).is_none());
+    assert!(late.interrupted.is_closed());
     late.frames.try_send(picture(DISPLAY, 1)).unwrap();
     late.finish.send(()).unwrap();
-    assert!(capture.advance(now + Duration::from_secs(60)).is_none());
-    assert!(late.interrupted.is_closed());
-    assert!(attempts.is_empty());
-    assert!(!feed.is_current());
+    capture.worker.take().unwrap().join().unwrap();
+    assert!(late.frames.is_closed());
+    let due = now + Duration::from_secs(45);
+    assert!(capture.advance(due - Duration::from_millis(1)).is_none());
+    assert!(capture.changes.is_none());
+    assert!(!capture.is_current());
+    let fresh = start_at(capture, &mut attempts, due).await;
+    first_frame(&mut feed, &fresh, 2).await;
 }
 
 #[tokio::test]
