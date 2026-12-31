@@ -1,0 +1,27 @@
+name: Audio regression
+on:
+  push:
+    branches: ['exp/sound-check-0101']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: plugins
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node remote-desktop/scripts/third-party-notices.mjs --check
+      - run: cargo test --manifest-path remote-desktop/Cargo.toml --workspace
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: node remote-desktop/build.mjs release --universal --name yuyu-remote-desktop-darwin-universal
+      - run: lipo -info release/yuyu-remote-desktop-darwin-universal
+      - run: KETTU_RD_BIN=release/yuyu-remote-desktop-darwin-universal node --test test/remote-desktop.test.mjs test/remote-desktop-notices.test.mjs
