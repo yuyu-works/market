@@ -29,6 +29,10 @@ private func hasOutput() -> Bool {
 
 @available(macOS 13, *)
 private final class SystemAudio: NSObject, SCStreamOutput, SCStreamDelegate {
+    // Rust admits only one run at a time. Retain the fence until even a
+    // late start has completed its matching asynchronous stop.
+    private static let draining = DispatchGroup()
+    private let starting = DispatchGroup()
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "rd.system-audio", qos: .userInitiated)
     private let send: SystemAudioCallback
@@ -44,6 +48,8 @@ private final class SystemAudio: NSObject, SCStreamOutput, SCStreamDelegate {
 
     // Called on a dedicated thread. The lock fences all uses of the borrowed Rust context.
     func run() -> Int32 {
+        guard Self.draining.wait(timeout: .now() + 8) == .success else { return 3 }
+        guard let initial = context, send(initial, nil, 0, 0) != 0 else { return 0 }
         SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) {
             [weak self] content, error in
             self?.start(content, error)
@@ -60,7 +66,13 @@ private final class SystemAudio: NSObject, SCStreamOutput, SCStreamDelegate {
                 let current = capture
                 capture = nil
                 lock.unlock()
-                current?.stopCapture(completionHandler: nil)
+                if let current {
+                    let fence = Self.draining
+                    fence.enter()
+                    starting.notify(queue: queue) {
+                        current.stopCapture { _ in fence.leave() }
+                    }
+                }
                 return result
             }
             lock.unlock()
@@ -99,11 +111,14 @@ private final class SystemAudio: NSObject, SCStreamOutput, SCStreamDelegate {
             return
         }
         capture = stream
-        stream.startCapture { [weak self, weak stream] error in
-            guard let self else { stream?.stopCapture(completionHandler: nil); return }
+        let pending = starting
+        pending.enter()
+        stream.startCapture { [weak self] error in
+            defer { pending.leave() }
+            guard let self else { return }
             self.lock.lock()
             defer { self.lock.unlock() }
-            guard self.context != nil else { stream?.stopCapture(completionHandler: nil); return }
+            guard self.context != nil else { return }
             if let error {
                 self.result = (error as NSError).code == -3801 || !CGPreflightScreenCaptureAccess() ? 2 : 3
             } else {

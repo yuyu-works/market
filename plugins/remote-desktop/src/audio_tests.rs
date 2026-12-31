@@ -147,3 +147,23 @@ fn ordinary_loopback_follows_the_default_endpoint_through_switches_and_sleep() {
     }
     assert_eq!(unsafe { rd_audio_test_routing() }, 0);
 }
+
+#[tokio::test]
+async fn replacing_a_tap_waits_for_the_old_worker_even_after_cancellation() {
+    let (started, ready) = tokio::sync::oneshot::channel();
+    let (stop, release) = std::sync::mpsc::channel();
+    let old = tokio::spawn(async move {
+        let worker = start_worker(move || {
+            let _ = started.send(());
+            release.recv_timeout(Duration::from_secs(3)).unwrap();
+            Ok(())
+        }).await;
+        worker.await.unwrap()
+    });
+    ready.await.unwrap();
+    old.abort();
+    let mut next = std::pin::pin!(start_worker(|| Ok(())));
+    assert!(tokio::time::timeout(Duration::from_millis(30), &mut next).await.is_err());
+    stop.send(()).unwrap();
+    next.await.await.unwrap().unwrap();
+}

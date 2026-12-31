@@ -223,11 +223,24 @@ impl Drop for Capture {
     }
 }
 
+// The sender is cancellable, but spawn_blocking workers outlive their
+// join handles. Keep the permit in the worker until the native tap exits.
+async fn start_worker(
+    run: impl FnOnce() -> Result<()> + Send + 'static,
+) -> tokio::task::JoinHandle<Result<()>> {
+    static TAP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let permit = TAP.lock().await;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        run()
+    })
+}
+
 impl Capture {
     pub fn start(id: u32, bus: StreamBusHandle) -> Self {
         let sender = tokio::spawn(async move {
             let (tx, mut rx) = mpsc::channel(4);
-            let worker = tokio::task::spawn_blocking(move || native::run(tx));
+            let worker = start_worker(move || native::run(tx)).await;
             let mut gap = false;
             while let Some(mut packet) = rx.recv().await {
                 if gap {
