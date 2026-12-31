@@ -102,3 +102,39 @@ fn opus_round_trip_has_960_stereo_frames() {
         .unwrap();
     assert!(decode_tone(&packet));
 }
+
+#[test]
+fn interruptions_discard_old_samples_and_flag_only_the_first_complete_frame() {
+    for (explicit, start) in [(false, 1_010_000), (true, 20_000), (false, 100)] {
+        let (tx, mut rx) = mpsc::channel(3);
+        let mut input = Input::new(tx).unwrap();
+        input.feed(&[0.; SAMPLES / 2], 10_000).unwrap();
+        if explicit {
+            input.discontinuity();
+        }
+        let fresh = tone();
+        input.feed(&fresh, start).unwrap();
+        let packet = rx.try_recv().unwrap();
+        let mut clean = Encoder::new().unwrap();
+        let reference = clean.encode(fresh.as_slice().try_into().unwrap(), start).unwrap().unwrap();
+        assert_eq!(&packet[16..], &reference[16..]);
+        assert_eq!(&packet[8..16], &start.to_be_bytes());
+        assert_eq!(packet[1], 1);
+        // A delayed reader can drain several consecutive packets in the same callback turn.
+        input.feed(&fresh[..960], start + 20_000).unwrap();
+        input.feed(&fresh[960..], start + 30_000).unwrap();
+        let next = rx.try_recv().unwrap();
+        assert_eq!(next[1], 0);
+        assert_eq!(&next[8..16], &(start + 20_000).to_be_bytes());
+        assert_eq!(input.used, 0);
+    }
+}
+
+#[cfg(all(windows, debug_assertions))]
+#[test]
+fn wasapi_uses_the_first_sample_time_even_when_draining_a_backlog() {
+    extern "C" {
+        fn rd_audio_test_clock() -> i32;
+    }
+    assert_eq!(unsafe { rd_audio_test_clock() }, 0);
+}

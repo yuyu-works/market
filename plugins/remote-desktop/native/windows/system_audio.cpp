@@ -77,6 +77,29 @@ int failure(HRESULT hr) {
     return hr == E_ACCESSDENIED ? 2 : 3;
 }
 
+// WASAPI reports the first sample's QPC in 100 ns units. Pass its age to
+// Rust so it can timestamp it on the same monotonic timeline as video.
+struct PacketClock {
+    bool estimated = false;
+    bool discontinuous = false;
+
+    UINT64 age(UINT64 nowUs, UINT64 first100ns, DWORD flags, UINT32 frames) {
+        const bool invalid = !first100ns || first100ns / 10 > nowUs ||
+                             (flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR);
+        discontinuous = (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) || invalid != estimated;
+        estimated = invalid;
+        return invalid ? frames * 1000000ULL / 48000 : nowUs - first100ns / 10;
+    }
+};
+
+UINT64 qpcUs() {
+    LARGE_INTEGER ticks{}, frequency{};
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&ticks);
+    return ticks.QuadPart / frequency.QuadPart * 1000000ULL +
+           ticks.QuadPart % frequency.QuadPart * 1000000ULL / frequency.QuadPart;
+}
+
 int run(void* ctx, OutputCallback send) {
     ComPtr<IMMDeviceEnumerator> devices;
     auto hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
@@ -111,6 +134,7 @@ int run(void* ctx, OutputCallback send) {
     if (FAILED(hr)) return failure(hr);
     hr = client->Start();
     if (FAILED(hr)) return failure(hr);
+    PacketClock clock;
     std::vector<float> pcm;
     while (send(ctx, nullptr, 0, 0)) {
         UINT32 frames = 0;
@@ -119,7 +143,9 @@ int run(void* ctx, OutputCallback send) {
         if (!frames) { Sleep(3); continue; }
         BYTE* data = nullptr;
         DWORD status = 0;
-        hr = capture->GetBuffer(&data, &frames, &status, nullptr, nullptr);
+        UINT64 first = 0;
+        hr = capture->GetBuffer(&data, &frames, &status, nullptr, &first);
+        if (hr == AUDCLNT_S_BUFFER_EMPTY) continue;
         if (FAILED(hr)) break;
         pcm.assign(frames * 2, 0.f);
         if (data && !(status & AUDCLNT_BUFFERFLAGS_SILENT)) {
@@ -127,12 +153,31 @@ int run(void* ctx, OutputCallback send) {
             for (size_t i = 0; i < pcm.size(); ++i) pcm[i] = samples[i] / 32768.f;
         }
         hr = capture->ReleaseBuffer(frames);
-        if (FAILED(hr) || !send(ctx, pcm.data(), frames, frames * 1000000ULL / 48000)) break;
+        if (FAILED(hr)) break;
+        const auto age = clock.age(qpcUs(), first, status, frames);
+        if (clock.discontinuous && !send(ctx, nullptr, 0, 1)) break;
+        if (!send(ctx, pcm.data(), frames, age)) break;
     }
     client->Stop();
     return FAILED(hr) ? failure(hr) : 0;
 }
 }
+
+#ifdef RD_AUDIO_TESTS
+extern "C" int rd_audio_test_clock() {
+    PacketClock clock;
+    if (clock.age(250000, 2000000, 0, 480) != 50000 || clock.discontinuous) return 1;
+    if (clock.age(250000, 2100000, 0, 480) != 40000 || clock.discontinuous) return 2;
+    clock.age(250000, 2200000, AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY, 480);
+    if (!clock.discontinuous) return 3;
+    if (clock.age(250000, 0, AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR, 480) != 10000 ||
+        !clock.discontinuous) return 4;
+    clock.age(250000, 2300000, 0, 480);
+    if (!clock.discontinuous) return 5;
+    clock.age(250000, 2400000, 0, 480);
+    return clock.discontinuous ? 6 : 0;
+}
+#endif
 
 extern "C" int rd_audio_available() { return 1; }
 

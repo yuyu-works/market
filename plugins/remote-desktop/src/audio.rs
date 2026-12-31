@@ -91,6 +91,7 @@ struct Input {
     pcm: [f32; SAMPLES],
     used: usize,
     timestamp: u64,
+    next_us: Option<u64>,
     tx: mpsc::Sender<Bytes>,
     failed: bool,
 }
@@ -102,6 +103,7 @@ impl Input {
             pcm: [0.; SAMPLES],
             used: 0,
             timestamp: 0,
+            next_us: None,
             tx,
             failed: false,
         })
@@ -111,7 +113,21 @@ impl Input {
         !self.failed && !self.tx.is_closed()
     }
 
+    fn discontinuity(&mut self) {
+        self.used = 0;
+        self.next_us = None;
+        self.encoder.gap = true;
+        self.encoder.silent = 0;
+        // Drop Opus lookahead from the previous device as well as any partial PCM.
+        unsafe { opus::opus_encoder_ctl(self.encoder.state, opus::OPUS_RESET_STATE) };
+    }
+
     fn feed(&mut self, samples: &[f32], start: u64) -> Result<()> {
+        // Allow clock rounding and small driver jitter, but never join distant samples.
+        if self.next_us.is_some_and(|next| next.abs_diff(start) > 5_000) {
+            self.discontinuity();
+        }
+        self.next_us = Some(start + samples.len() as u64 * 1_000_000 / 96_000);
         let mut pos = 0;
         while pos < samples.len() {
             if self.used == 0 {
@@ -155,7 +171,10 @@ mod native {
         time: u64,
     ) -> i32 {
         let input = &mut *context.cast::<Input>();
-        if input.alive() && !data.is_null() {
+        // A null callback polls cancellation (0) or signals a discontinuity (1).
+        if data.is_null() && time == 1 {
+            input.discontinuity();
+        } else if input.alive() && !data.is_null() {
             let pcm = std::slice::from_raw_parts(data, frames as usize * 2);
             #[cfg(target_os = "windows")]
             let time = crate::platform::capture_clock_us().saturating_sub(time);

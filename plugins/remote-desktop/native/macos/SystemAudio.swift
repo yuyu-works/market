@@ -139,7 +139,11 @@ private final class SystemAudio: NSObject, SCStreamOutput, SCStreamDelegate {
             flags: 0, blockBufferOut: &block)
         let frames = buffer.numSamples
         let seconds = buffer.presentationTimeStamp.seconds
-        guard status == noErr, seconds.isFinite, seconds >= 0, list.count >= 1,
+        guard seconds.isFinite, seconds >= 0, seconds * 1_000_000 < Double(UInt64.max) else {
+            if send(context, nil, 0, 1) == 0 { result = 0 }
+            return
+        }
+        guard status == noErr, list.count >= 1,
               let left = list[0].mData?.assumingMemoryBound(to: Float.self)
         else { result = 3; return }
         let timestamp = UInt64(seconds * 1_000_000)

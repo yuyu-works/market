@@ -26,8 +26,11 @@ fn main() {
     {
         build_windows_resources();
         println!("cargo:rerun-if-changed=native/windows/system_audio.cpp");
-        cc::Build::new()
-            .cpp(true)
+        let mut audio = cc::Build::new();
+        if std::env::var("PROFILE").as_deref() != Ok("release") {
+            audio.define("RD_AUDIO_TESTS", None);
+        }
+        audio.cpp(true)
             .flag("/std:c++17")
             .file("native/windows/system_audio.cpp")
             .compile("system_audio");
