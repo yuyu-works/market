@@ -85,7 +85,8 @@ private final class SystemAudio: NSObject, SCStreamOutput, SCStreamDelegate {
         defer { lock.unlock() }
         guard context != nil else { return }
         guard let content, let display = content.displays.first else {
-            result = error == nil ? 1 : (CGPreflightScreenCaptureAccess() ? 3 : 2)
+            // The list can be empty just after a display wakes. Report a failure so the host can retry.
+            result = error == nil || CGPreflightScreenCaptureAccess() ? 3 : 2
             return
         }
         let parent = getppid()
