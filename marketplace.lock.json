@@ -291,16 +291,16 @@
     },
     "plugins/custom-bridge": {
       "id": "t3qyvnprf3",
-      "version": "1.2.2",
-      "files": "0758ef66d013ca93de1076ca75745b04df67c1322397ff780a0f2e8fb54a5d5b",
+      "version": "1.2.3",
+      "files": "78eb04794c2a3e2909049fada536a2a6949aff7ca4564b66785f16206fccb846",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "custom-bridge",
         "official": true,
-        "packageSha256": "f07edf42908e657ea4160d853cba85e83b11a5f997209665b010387e406c8fe8",
-        "manifestSha256": "003031e59f5b173a49d6990b1ffcf88db5aa72cfa586f4c4591c8b7e619831d3"
+        "packageSha256": "e6810cac169e3e92c2aa1d81ad645ce5db9fc35bcf446a7094052fc6a6442051",
+        "manifestSha256": "8ba76b08fb9f1d4d0644d19d4c0f1f92af81ca2370fc356f6b9a95924f368192"
       },
-      "updatedAt": "2026-12-29T04:45:22Z"
+      "updatedAt": "2026-12-31T05:19:30Z"
     },
     "plugins/custom-quota": {
       "id": "vljzylcdty",
@@ -343,16 +343,16 @@
     },
     "plugins/discord-bot": {
       "id": "6cww522csm",
-      "version": "1.1.2",
-      "files": "a3f9f8f9bbcc00f94b65ffaa0bed81a0144e5ba36a5d64b6aa4a8af79d71cc9d",
+      "version": "1.1.3",
+      "files": "cca2cfa6112fe437fb85c6ab970e30cf649d331a789f82c66bcb282ac87e1e93",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "discord-bot",
         "official": true,
-        "packageSha256": "9a76c222f20080c8bf164171f94aefe56bc97e73e1dec61645b6a8014a1e321e",
-        "manifestSha256": "ee773081abfc83f3a198332ad0bb982cefbf6e7578822794e94440bca0fe6b4b"
+        "packageSha256": "fc8393801704e76d99b280e83668125eb487e57948e434a94e485a939b4be5eb",
+        "manifestSha256": "94bdb7baad63adad15d16c881df73a5a71ca263f87adc7ea54c2bb7ddbde36a6"
       },
-      "updatedAt": "2026-12-29T04:45:22Z"
+      "updatedAt": "2026-12-31T05:19:30Z"
     },
     "plugins/docker": {
       "id": "2pczh4dflh",
@@ -395,16 +395,16 @@
     },
     "plugins/feishu-bot": {
       "id": "472pt2asce",
-      "version": "1.2.2",
-      "files": "a9912a9bf8bf67a304a8c1cad58dd91a6334a7d2648a80935befce7febc8287b",
+      "version": "1.2.3",
+      "files": "1ec26247c017c08bb8c2b5cdcb04f66a2d6b567f019b138f2e061a4524e16632",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "feishu-bot",
         "official": true,
-        "packageSha256": "d057aca2758b4d32270d5f7e7150d620e109a916daf33e98eb5cd4fa860e8e5e",
-        "manifestSha256": "83887137866499e9bbe685ab834457e329c6054f33d6da86445ba45054964158"
+        "packageSha256": "b13127ed33a045c8f75a3f2124ec7101138ddc0523f8fafa1982a20e2fd8af1e",
+        "manifestSha256": "1a62c7c5edc2138b46771c9a1338a7e801560a763d85968d518959762d3f1504"
       },
-      "updatedAt": "2026-12-29T04:45:22Z"
+      "updatedAt": "2026-12-31T05:19:30Z"
     },
     "plugins/gitee": {
       "id": "haaaeximag",
@@ -733,16 +733,16 @@
     },
     "plugins/telegram-bot": {
       "id": "vyzfqb4qe5",
-      "version": "1.2.2",
-      "files": "497e33fc48b693712bb6be99c6a52da41abe3a25c58a20207e06a538efacb719",
+      "version": "1.2.3",
+      "files": "5f9b6c5df04556edaf4b3d4b284afcb1c91065a445913c4ca94ee2abcbe9f2be",
       "plugin": {
         "handle": "yuyu-works",
         "slug": "telegram-bot",
         "official": true,
-        "packageSha256": "720b951f86e5b0e50259869e454ec83cafc30ec9c3a20dea6900f207d8a11c15",
-        "manifestSha256": "081d0900a0b4128feab735173a72abecc94ead690d457b4b4550d412b0ea92ee"
+        "packageSha256": "e9090227031e6802836bbfe61625d2d5686845bb04413ae53c22525ba25a9aa4",
+        "manifestSha256": "ba10d0b58d2d07db75f3cf7e5fdbb765bcaf6575a004a88eb876e597b34f3ffe"
       },
-      "updatedAt": "2026-12-29T04:45:22Z"
+      "updatedAt": "2026-12-31T05:19:30Z"
     },
     "plugins/todo-board": {
       "id": "opu4kxbefw",

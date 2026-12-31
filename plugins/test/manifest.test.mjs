@@ -477,21 +477,21 @@ test('required settings and page views match each plugin', () => {
 // Kettu copies a shared credential to a Bot's connection by key, so the keys are the old settings'.
 const CONNECTIONS = {
   'telegram-bot': {
-    version: '1.2.2',
+    version: '1.2.3',
     roles: { member: ['ignore'] },
     ownerIdentity: 'platform',
     fields: { botToken: 'secret' },
     required: ['botToken'],
   },
   'feishu-bot': {
-    version: '1.2.2',
+    version: '1.2.3',
     roles: { 'same-company': ['ask'], external: ['ignore'] },
     ownerIdentity: 'connection',
     fields: { domain: 'select', appId: 'string', appSecret: 'secret' },
     required: ['appId', 'appSecret'],
   },
   'discord-bot': {
-    version: '1.1.2',
+    version: '1.1.3',
     roles: { member: ['ignore'] },
     ownerIdentity: 'platform',
     fields: { botToken: 'secret' },
@@ -512,7 +512,7 @@ const CONNECTIONS = {
     required: ['repos'],
   },
   'custom-bridge': {
-    version: '1.2.2',
+    version: '1.2.3',
     // The bridge lists its own.
     roles: {},
     ownerIdentity: 'connection',
