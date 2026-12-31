@@ -749,6 +749,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn audio_packets_keep_flowing_across_video_retirement_and_resume() {
+        let (io, mut peer) = tokio::io::duplex(1024);
+        let bus = StreamBusClient::from_async_stream(io).handle;
+        let (video, audio) = (4, 6);
+        for stream in [video, audio] {
+            bus.accept_stream(stream, 32, 32).await.unwrap();
+        }
+        let timeout = Duration::from_millis(20);
+        for current in [true, false, false, true] {
+            let result = bus
+                .send_frame_while(video, Bytes::from_static(b"picture"), timeout, || current)
+                .await;
+            if current {
+                result.unwrap();
+            } else {
+                assert_eq!(result, Err(StreamSendError::CreditTimeout));
+            }
+            bus.send_frame_bytes(audio, Bytes::from_static(b"opus"), timeout)
+                .await
+                .unwrap();
+        }
+        assert_eq!(bus.available_send_credit(audio), Some(16));
+        assert_eq!(bus.available_send_credit(video), Some(18));
+
+        drop(bus);
+        let mut wire = Vec::new();
+        tokio::time::timeout(Duration::from_secs(3), peer.read_to_end(&mut wire))
+            .await
+            .unwrap()
+            .unwrap();
+        let streams: Vec<_> = BusFrameDecoder::new()
+            .push(&wire)
+            .unwrap()
+            .into_iter()
+            .filter(|frame| frame.frame_type == BusFrameType::Data)
+            .map(|frame| frame.stream_id)
+            .collect();
+        assert_eq!(streams, [video, audio, audio, audio, video, audio]);
+    }
+
+    #[tokio::test]
     async fn enforces_credit_window_and_splits_payloads_over_256kib() {
         let (client_io, mut server_io) = tokio::io::duplex(1024 * 1024);
         let mut client = StreamBusClient::from_async_stream(client_io);

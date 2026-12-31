@@ -116,6 +116,11 @@ test('remote-desktop native-plugin.json and Cargo.toml metadata stay in sync', (
   assert.doesNotMatch(meta.version, /\+\d\d/, 'a build number has one digit')
 
   const stdioRs = readFileSync(path.join(RD_DIR, 'crates', 'rd-protocol', 'src', 'stdio.rs'), 'utf8')
+  const capabilities = /pub const PLUGIN_CAPABILITIES:[^=]+=\s*&\[([\s\S]*?)\];/.exec(stdioRs)?.[1]
+  for (const name of ['audio.capture', 'capture.pause']) {
+    assert.ok(capabilities?.includes(`"${name}"`), `missing capability ${name}`)
+    assert.ok(readmeText.includes(`\`${name}\``), `missing documentation for ${name}`)
+  }
   const protoMatch = /pub const PLUGIN_PROTOCOL_VERSION:\s*u32\s*=\s*(\d+);/.exec(stdioRs)
   assert.ok(protoMatch, 'stdio.rs must define PLUGIN_PROTOCOL_VERSION')
   assert.equal(Number(protoMatch[1]), meta.maxProtocolVersion)
