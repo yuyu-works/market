@@ -138,3 +138,12 @@ fn wasapi_uses_the_first_sample_time_even_when_draining_a_backlog() {
     }
     assert_eq!(unsafe { rd_audio_test_clock() }, 0);
 }
+
+#[cfg(all(windows, debug_assertions))]
+#[test]
+fn ordinary_loopback_follows_the_default_endpoint_through_switches_and_sleep() {
+    extern "C" {
+        fn rd_audio_test_routing() -> i32;
+    }
+    assert_eq!(unsafe { rd_audio_test_routing() }, 0);
+}

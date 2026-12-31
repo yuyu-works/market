@@ -7,6 +7,7 @@
 #include <tlhelp32.h>
 #include <wrl.h>
 #include <vector>
+#include <string>
 
 using namespace Microsoft::WRL;
 using OutputCallback = int (*)(void*, const float*, UINT32, UINT64);
@@ -100,16 +101,136 @@ UINT64 qpcUs() {
            ticks.QuadPart % frequency.QuadPart * 1000000ULL / frequency.QuadPart;
 }
 
+struct WasapiOutput {
+    void* ctx;
+    OutputCallback send;
+    IMMDeviceEnumerator* devices;
+    bool process;
+    ComPtr<IMMDevice> output;
+    ComPtr<IAudioClient> client;
+    ComPtr<IAudioCaptureClient> capture;
+    PacketClock clock;
+    std::vector<float> pcm;
+
+    bool alive() { return send(ctx, nullptr, 0, 0) != 0; }
+    UINT64 now() { return GetTickCount64(); }
+    bool gap() { return send(ctx, nullptr, 0, 1) != 0; }
+    void wait() { Sleep(20); }
+
+    HRESULT current(std::wstring& id) {
+        auto hr = devices->GetDefaultAudioEndpoint(eRender, eConsole, &output);
+        if (FAILED(hr)) return hr;
+        LPWSTR name = nullptr;
+        hr = output->GetId(&name);
+        if (FAILED(hr)) return hr;
+        id = name;
+        CoTaskMemFree(name);
+        return S_OK;
+    }
+
+    HRESULT open(const std::wstring&) {
+        auto hr = process ? excludingApp(client, ctx, send) :
+            output->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                             reinterpret_cast<void**>(client.GetAddressOf()));
+        if (FAILED(hr)) return hr;
+        WAVEFORMATEX fmt{WAVE_FORMAT_PCM, 2, 48000, 192000, 4, 16, 0};
+        DWORD flags = AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM;
+        hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 200000, 0, &fmt, nullptr);
+        if (FAILED(hr)) return hr;
+        hr = client->GetService(IID_PPV_ARGS(&capture));
+        if (FAILED(hr)) return hr;
+        clock = {};
+        return client->Start();
+    }
+
+    void close() {
+        if (client) client->Stop();
+        capture.Reset();
+        client.Reset();
+    }
+
+    HRESULT read() {
+        UINT32 frames = 0;
+        auto hr = capture->GetNextPacketSize(&frames);
+        if (FAILED(hr)) return hr;
+        if (!frames) { Sleep(3); return S_OK; }
+        BYTE* data = nullptr;
+        DWORD status = 0;
+        UINT64 first = 0;
+        hr = capture->GetBuffer(&data, &frames, &status, nullptr, &first);
+        if (hr == AUDCLNT_S_BUFFER_EMPTY) return S_OK;
+        if (FAILED(hr)) return hr;
+        pcm.assign(frames * 2, 0.f);
+        if (data && !(status & AUDCLNT_BUFFERFLAGS_SILENT)) {
+            auto* samples = reinterpret_cast<const short*>(data);
+            for (size_t i = 0; i < pcm.size(); ++i) pcm[i] = samples[i] / 32768.f;
+        }
+        hr = capture->ReleaseBuffer(frames);
+        if (FAILED(hr)) return hr;
+        const auto age = clock.age(qpcUs(), first, status, frames);
+        if (clock.discontinuous && !gap()) return E_ABORT;
+        return send(ctx, pcm.data(), frames, age) ? S_OK : E_ABORT;
+    }
+};
+
+// Keep all COM objects on the capture thread. Poll even if the previous
+// endpoint still produces packets or has gone completely quiet.
+template<class Source>
+int followOutput(Source& source, bool process) {
+    std::wstring active;
+    UINT64 checkAt = 0;
+    UINT64 retryUntil = 0;
+    bool restart = false;
+    while (source.alive()) {
+        const auto now = source.now();
+        if (active.empty() || (!process && now >= checkAt)) {
+            checkAt = now + 200;
+            std::wstring current;
+            auto hr = source.current(current);
+            if (FAILED(hr) || current != active) {
+                if (!active.empty()) {
+                    source.close();
+                    active.clear();
+                    restart = true;
+                }
+                if (SUCCEEDED(hr)) hr = source.open(current);
+                if (FAILED(hr)) {
+                    source.close();
+                    if (hr == E_ABORT) return 0;
+                    if (hr != E_NOTFOUND && hr != AUDCLNT_E_DEVICE_INVALIDATED) return failure(hr);
+                    if (!retryUntil) retryUntil = now + 1000;
+                    if (now >= retryUntil) return hr == E_NOTFOUND ? 1 : 3;
+                    source.wait();
+                    continue;
+                }
+                active = current;
+                if (restart && !source.gap()) break;
+                restart = false;
+            }
+        }
+        const auto hr = source.read();
+        if (SUCCEEDED(hr)) {
+            retryUntil = 0;
+            continue;
+        }
+        source.close();
+        if (hr == E_ABORT) return 0;
+        if (hr != AUDCLNT_E_DEVICE_INVALIDATED && hr != AUDCLNT_E_RESOURCES_INVALIDATED)
+            return failure(hr);
+        if (!retryUntil) retryUntil = now + 1000;
+        if (now >= retryUntil) return 3;
+        active.clear();
+        restart = true;
+    }
+    source.close();
+    return 0;
+}
+
 int run(void* ctx, OutputCallback send) {
     ComPtr<IMMDeviceEnumerator> devices;
     auto hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
                                IID_PPV_ARGS(&devices));
     if (FAILED(hr)) return failure(hr);
-    ComPtr<IMMDevice> output;
-    hr = devices->GetDefaultAudioEndpoint(eRender, eConsole, &output);
-    if (FAILED(hr)) return hr == E_ACCESSDENIED ? 2 : 1;
-
-    ComPtr<IAudioClient> client;
     // Process loopback is available from build 20348. Never fall back on access errors.
     using GetVersionFn = LONG (WINAPI*)(OSVERSIONINFOW*);
     auto version = reinterpret_cast<GetVersionFn>(
@@ -118,52 +239,13 @@ int run(void* ctx, OutputCallback send) {
     os.dwOSVersionInfoSize = sizeof(os);
     if (!version || version(&os) != 0) return 3;
     const bool process = os.dwBuildNumber >= 20348;
-    if (process) {
-        hr = excludingApp(client, ctx, send);
-    } else {
-        hr = output->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
-                              reinterpret_cast<void**>(client.GetAddressOf()));
-    }
-    if (FAILED(hr)) return failure(hr);
-    WAVEFORMATEX fmt{WAVE_FORMAT_PCM, 2, 48000, 192000, 4, 16, 0};
-    DWORD flags = AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM;
-    hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 200000, 0, &fmt, nullptr);
-    if (FAILED(hr)) return failure(hr);
-    ComPtr<IAudioCaptureClient> capture;
-    hr = client->GetService(IID_PPV_ARGS(&capture));
-    if (FAILED(hr)) return failure(hr);
-    hr = client->Start();
-    if (FAILED(hr)) return failure(hr);
-    PacketClock clock;
-    std::vector<float> pcm;
-    while (send(ctx, nullptr, 0, 0)) {
-        UINT32 frames = 0;
-        hr = capture->GetNextPacketSize(&frames);
-        if (FAILED(hr)) break;
-        if (!frames) { Sleep(3); continue; }
-        BYTE* data = nullptr;
-        DWORD status = 0;
-        UINT64 first = 0;
-        hr = capture->GetBuffer(&data, &frames, &status, nullptr, &first);
-        if (hr == AUDCLNT_S_BUFFER_EMPTY) continue;
-        if (FAILED(hr)) break;
-        pcm.assign(frames * 2, 0.f);
-        if (data && !(status & AUDCLNT_BUFFERFLAGS_SILENT)) {
-            auto* samples = reinterpret_cast<const short*>(data);
-            for (size_t i = 0; i < pcm.size(); ++i) pcm[i] = samples[i] / 32768.f;
-        }
-        hr = capture->ReleaseBuffer(frames);
-        if (FAILED(hr)) break;
-        const auto age = clock.age(qpcUs(), first, status, frames);
-        if (clock.discontinuous && !send(ctx, nullptr, 0, 1)) break;
-        if (!send(ctx, pcm.data(), frames, age)) break;
-    }
-    client->Stop();
-    return FAILED(hr) ? failure(hr) : 0;
+    WasapiOutput source{ctx, send, devices.Get(), process};
+    return followOutput(source, process);
 }
 }
 
 #ifdef RD_AUDIO_TESTS
+#include "audio_routing_test.h"
 extern "C" int rd_audio_test_clock() {
     PacketClock clock;
     if (clock.age(250000, 2000000, 0, 480) != 50000 || clock.discontinuous) return 1;

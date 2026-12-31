@@ -26,6 +26,7 @@ fn main() {
     {
         build_windows_resources();
         println!("cargo:rerun-if-changed=native/windows/system_audio.cpp");
+        println!("cargo:rerun-if-changed=native/windows/audio_routing_test.h");
         let mut audio = cc::Build::new();
         if std::env::var("PROFILE").as_deref() != Ok("release") {
             audio.define("RD_AUDIO_TESTS", None);
