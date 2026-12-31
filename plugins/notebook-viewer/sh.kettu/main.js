@@ -7,7 +7,7 @@
 
 const TEXT = {
   en: {
-    large: 'A notebook over 1 MB can be opened from Kettu 0.1.103 on, in a folder that is one of your projects.',
+    large: 'A notebook over 1 MB can be opened from Yuyu Code 0.2.17 on, in a folder that is one of your projects.',
     tooLarge: 'The notebook is larger than {size} MB.',
     notText: 'The file is no text, so it is not a notebook.',
     moving: 'The notebook is being written. Open it again in a moment.',
@@ -18,7 +18,7 @@ const TEXT = {
     plot: 'A picture of cell {cell}',
   },
   'zh-CN': {
-    large: '超过 1 MB 的 Notebook 需要 Kettu 0.1.103 或更新的版本，而且要放在你的某个项目里才能打开。',
+    large: '超过 1 MB 的 Notebook 需要鱼鱼 Code 0.2.17 或更新的版本，而且要放在你的某个项目里才能打开。',
     tooLarge: '这个 Notebook 超过了 {size} MB。',
     notText: '这个文件不是文本，所以不是 Notebook。',
     moving: '这个 Notebook 正在写入，请稍后重新打开。',
@@ -56,7 +56,7 @@ const PART = 384 * 1024
 const wait = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(() => resolve(null), ms))
 
 /**
- * The text of a notebook in parts, from what Kettu gave or else from the disk.
+ * The text of a notebook in parts, from what Yuyu Code gave or else from the disk.
  * @param {File} file @param {number} most
  * @param {(text: string, first: boolean, last: boolean) => Promise<boolean>} each answers whether to go on
  */
@@ -94,7 +94,7 @@ async function through(file, most, each) {
   }
 }
 
-/** Says something to one page, more slowly once Kettu has had enough for the moment. Whether it is still open. @param {string} frame @param {Message} message */
+/** Says something to one page, more slowly once Yuyu Code has had enough for the moment. Whether it is still open. @param {string} frame @param {Message} message */
 async function say(frame, message) {
   for (let tries = 0; ; tries += 1) {
     try {

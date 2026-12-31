@@ -69,12 +69,14 @@ const words =
     (locale === 'zh-CN' ? TEXT['zh-CN'] : TEXT.en)[key].replace(/\{(\w+)\}/g, (_all, name) => String(values[name] ?? ''))
 
 const NEEDS_TOKEN = 'GitLab needs a personal access token for this. The user can add it in the settings of the GitLab plugin.'
+const MOVED = 'The server changed. Enter a new token in the plugin settings.'
 const BAD_TOKEN = 'GitLab does not accept the token. It may have expired or been revoked.'
 const NOTHING = 'GitLab found nothing there, or the token may not see it.'
 const REFUSED = 'GitLab refused. The token may lack the scope api, or this is turned off in the project.'
 /** What the pages say of an error in Chinese; agents read the English. @type {Record<string, string>} */
 const IN_CHINESE = {
   [NEEDS_TOKEN]: '这个操作需要 GitLab 个人访问令牌，请在插件设置里填写。',
+  [MOVED]: '服务器已更换，请在插件设置里重新填写令牌。',
   [BAD_TOKEN]: 'GitLab 不接受这个令牌，它可能已经过期或被撤销。',
   [NOTHING]: '在 GitLab 上没有找到，或者令牌没有查看权限。',
   [REFUSED]: 'GitLab 拒绝了请求。令牌可能缺少 api 权限，或者项目关闭了这个功能。',
@@ -115,6 +117,34 @@ const query = (values) =>
 // ---- Asking GitLab
 
 const readToken = async () => ((await kettu.call('settings.secret', 'token')) ?? '').trim()
+/** An address's origin, written one way, or null when its host is not plain to read. @param {string} url */
+function originOf(url) {
+  const match = /^(https?):\/\/([a-z0-9._-]+|\[[0-9a-f:.]+\])(:\d+)?(?:[/?#]|$)/i.exec(url)
+  if (!match) return null
+  const scheme = match[1].toLowerCase()
+  const port = match[3] === undefined || match[3] === (scheme === 'https' ? ':443' : ':80') ? '' : match[3]
+  return `${scheme}://${match[2].toLowerCase()}${port}`
+}
+
+const TOKEN_ORIGIN = 'tokenOrigin'
+kettu.on('settings.changed', async ({ key }) => {
+  if (key !== 'token') return
+  if (!(await readToken())) return void (await kettu.call('storage.delete', TOKEN_ORIGIN))
+  const server = await site().catch(() => '')
+  await kettu.call('storage.set', TOKEN_ORIGIN, originOf(server) ?? '')
+})
+
+/** Use the same server string for the check and the outgoing request. @param {string} server */
+async function tokenFor(server) {
+  const known = await kettu.call('storage.get', TOKEN_ORIGIN)
+  const token = await readToken()
+  if (!token) return ''
+  const origin = originOf(server)
+  if (!origin || (known !== null && origin !== known)) throw new Error(MOVED)
+  if (known === null) await kettu.call('storage.set', TOKEN_ORIGIN, origin)
+  return token
+}
+
 /** Where GitLab is, without a slash at the end. */
 async function site() {
   const given = String((await kettu.call('settings.get', 'server')) ?? '').trim()
@@ -148,9 +178,10 @@ async function readAll(handle, { most = MOST_ANSWER, end = false } = {}) {
 
 /** @param {string} path @param {{ method?: string, body?: Record<string, unknown>, timeoutMs?: number, log?: number }} [options] `log`: plain text, of which this many characters at the end are wanted */
 async function gitlab(path, { method = 'GET', body, timeoutMs, log } = {}) {
-  const token = await readToken()
+  const server = await site()
+  const token = await tokenFor(server)
   if (method !== 'GET' && !token) throw new Error(NEEDS_TOKEN)
-  const answer = await kettu.call('network.open', `${await site()}/api/v4${path}`, {
+  const answer = await kettu.call('network.open', `${server}/api/v4${path}`, {
     method,
     headers: { ...(token ? { 'private-token': token } : {}), ...(body ? { 'content-type': 'application/json; charset=utf-8' } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { load } from '../test-support/load.mjs'
 
@@ -210,4 +211,42 @@ test('offers mentions and draws cards for links', async () => {
   const own = gitlab({ settings: { server: 'https://code.example.org' } })
   assert.equal(await own.hook('link.card', { link: 'merge', url: `https://gitlab.com/${P}/-/merge_requests/34`, locale: 'en', params: {} }), undefined)
   assert.equal(own.requests.length, 0)
+})
+
+test('binds a token to its server when saved and asks for a new one after a move', async () => {
+  const plugin = gitlab()
+  const save = () => plugin.emit('settings.changed', { key: 'token', secret: true, value: null })
+  const read = () => plugin.tool('list_issues', { project: P }, here)
+  await save()
+  plugin.setSetting('server', 'https://other.example.org')
+  await assert.rejects(read(), /enter.*token/i)
+  const page = await plugin.hook('view.data', { view: 'gitlab', params: {}, locale: 'zh-CN', context: {} })
+  assert.match(JSON.stringify(page), /重新填写/)
+  assert.equal(plugin.requests.length, 0)
+  plugin.setSecret('token', 'replacement')
+  await save()
+  await read()
+  assert.ok(plugin.requests.length)
+  assert.ok(plugin.requests.every((r) => r.url.startsWith('https://other.example.org/')))
+  assert.ok(!JSON.stringify([...plugin.storage]).includes('replacement'))
+})
+
+test('keeps the first origin across reloads, with a normalized default port', async () => {
+  const plugin = gitlab({ settings: { server: 'https://CODE.example.org:443' } })
+  const read = (plugin) => plugin.tool('list_issues', { project: P }, here)
+  await read(plugin)
+  plugin.setSetting('server', 'https://code.example.org')
+  await read(plugin)
+  const next = gitlab({ settings: { server: 'https://code.example.org:444' }, storage: Object.fromEntries(plugin.storage) })
+  await assert.rejects(read(next), /enter.*token/i)
+  assert.equal(next.requests.length, 0)
+})
+
+test('offers the server before the token in settings and setup instructions', () => {
+  const read = (file) => readFileSync(new URL(`../gitlab/${file}`, import.meta.url), 'utf8')
+  const { settings } = JSON.parse(read('plugin.json')).extensions['sh.kettu']
+  assert.deepEqual(settings.slice(0, 2).map(({ key }) => key), ['server', 'token'])
+  for (const file of ['README.md', 'README.zh-CN.md']) {
+    assert.match(read(file), /^2\. .*https:\/\/gitlab\.example\.com.*\n3\. .*read_api/m)
+  }
 })

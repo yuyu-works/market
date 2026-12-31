@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "excalidraw",
-  "version": "1.0.0",
-  "description": "View and draw .excalidraw files beside the session",
+  "version": "1.0.2",
+  "description": "Edit .excalidraw drawings and export PNG or SVG. Open or create a drawing in the project and save edits automatically. Exports use the next free number beside an existing image. The editor and its fonts run locally.",
   "author": { "name": "Kettu" },
   "homepage": "https://github.com/KettuAI/plugins/tree/main/excalidraw",
   "repository": "https://github.com/KettuAI/plugins",
@@ -15,8 +15,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "Excalidraw", "zh-CN": "Excalidraw 白板" },
       "description": {
-        "en": "View and draw .excalidraw files beside the session",
-        "zh-CN": "在会话旁边查看和编辑 .excalidraw 白板，自动保存"
+        "en": "Edit .excalidraw drawings and export PNG or SVG.",
+        "zh-CN": "编辑 .excalidraw 白板，导出 PNG 或 SVG。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "http-requests",
-  "version": "1.0.0",
-  "description": "Send the requests of your project's .http files",
+  "version": "1.0.1",
+  "description": "Run .http and .rest requests and inspect responses. Agent tools list and send requests from these files. The plugin reads project .env and environment files and files selected for upload. Resolved values and uploads go to the address in each request.",
   "author": {
     "name": "Kettu"
   },
@@ -26,8 +26,8 @@
         "zh-CN": "HTTP 请求"
       },
       "description": {
-        "en": "Send the requests of your project's .http files",
-        "zh-CN": "发送项目里 .http 文件中的请求并查看响应"
+        "en": "Run .http and .rest requests and inspect responses.",
+        "zh-CN": "运行 .http 和 .rest 请求，查看响应。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
@@ -47,8 +47,8 @@
             "zh-CN": "本机和内网"
           },
           "description": {
-            "en": "Public addresses work right away. Kettu lets a plugin reach this computer and private networks only at the addresses you enter here, with their port.",
-            "zh-CN": "公网地址可以直接使用。本机和内网的地址需要在这里填写（包括端口），Kettu 才允许插件访问。"
+            "en": "Public addresses work right away. Yuyu Code lets a plugin reach this computer and private networks only at the addresses you enter here, with their port.",
+            "zh-CN": "公网地址可以直接使用。本机和内网的地址需要在这里填写（包括端口），鱼鱼 Code 才允许插件访问。"
           }
         },
         {

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { load } from '../test-support/load.mjs'
@@ -166,4 +167,52 @@ test('says what a drawing holds where no page can be drawn', async () => {
   assert.deepEqual(page.blocks[1].rows.map(({ title }) => title), ['first line', 'second'])
   assert.equal((await ask({ text: '' })).blocks[0].type, 'empty')
   await assert.rejects(ask({ text: 'x' }), /not a drawing/)
+})
+
+test('numbers PNG and SVG exports beside existing images', async () => {
+  const { plugin, say, send } = open(drawing())
+  await say({ type: 'open' })
+  for (const kind of ['png', 'svg']) {
+    const image = (value) => kind === 'png' ? Buffer.alloc(1_200_000, value).toString('base64') : `<svg>${value}</svg>`
+    for (const value of [1, 2, 3]) await send('export', image(value), { kind })
+    for (const value of [1, 2, 3]) {
+      const file = { ...place, path: PATH + (value === 1 ? '' : '-' + value) + '.' + kind }
+      if (kind === 'png') assert.ok(plugin.files.bytes(file).equals(Buffer.alloc(1_200_000, value)))
+      else assert.equal(plugin.files.text(file), image(value))
+    }
+  }
+})
+
+test('the editor notices include each bundled license', () => {
+  const notices = readFileSync(new URL('../excalidraw/THIRD-PARTY-NOTICES.md', import.meta.url), 'utf8')
+  const parts = notices.split(/^## /m)
+  const radix = parts.filter((s) => s.startsWith('@radix-ui/'))
+  assert.equal(radix.length, 38)
+  for (const part of [...radix, parts.find((s) => s.startsWith('@excalidraw/excalidraw '))]) {
+    assert.match(part, /Permission is hereby granted/)
+    assert.match(part, /THE SOFTWARE IS PROVIDED/)
+  }
+  assert.match(notices, /Liberation Sans 1\.05/)
+  assert.match(notices, /As a special exception/)
+  assert.match(notices, /GNU GENERAL PUBLIC LICENSE/)
+})
+
+test('large saves and exports leave existing staging files untouched', async () => {
+  const { plugin, say, send } = open(drawing())
+  const image = { ...place, path: PATH + '.png' }
+  const existing = [place, image].map((file) => ({ ...file, path: file.path + '.saving' }))
+  for (const file of existing) await plugin.files.change(file, 'keep')
+  await say({ type: 'open' })
+  const large = drawing({ ...box('a'), text: 'x'.repeat(970_000) })
+  const png = Buffer.alloc(970_000, 17)
+  assert.equal((await send('save', large))[0].type, 'saved')
+  assert.equal(plugin.files.text(place), large)
+  await send('export', png.toString('base64'), { kind: 'png' })
+  assert.ok(plugin.files.bytes(image).equals(png))
+  await plugin.files.change(place, drawing(box('b')))
+  for (let n = 0; n < 2; n++) assert.equal((await send('save', large))[0].type, 'changed')
+  assert.equal(new Set(plugin.files.trashed).size, 2)
+  for (const file of existing) assert.equal(plugin.files.text(file), 'keep')
+  const { entries } = await plugin.call('files.list', { project: 'app', path: 'docs' })
+  assert.equal(entries.length, 4)
 })

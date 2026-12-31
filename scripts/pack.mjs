@@ -68,22 +68,6 @@ const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 const HELD = {
   'community/plugins/cliproxyapi-quota':
     'waits for page views; section settings; the statusbar.item slot',
-  'community/plugins/hindsight-kettu':
-    'waits for custom and page views; section settings; the sidebar.page slot; streaming network calls',
-  'plugins/docker':
-    'waits for custom and page views; the sidebar.page slot; the process.run and system.open permissions',
-  'plugins/excalidraw':
-    'waits for custom and page views; the file.preview slot; the files.read and files.write permissions; the licenses of Excalidraw and its fonts in its notices',
-  'plugins/gitlab':
-    'waits for page views; the sidebar.page slot; the git.read and system.open permissions',
-  'plugins/http-requests':
-    'waits for page views; number and section settings; the file.preview slot; the files.read and network:* permissions',
-  'plugins/jira':
-    'waits for page views; the sidebar.page slot; the git.read and projects.paths permissions',
-  'plugins/notebook-viewer':
-    'waits for custom and page views; the file.preview slot; the files.read and system.open permissions; the license of its fonts in its notices',
-  'plugins/send-later':
-    'waits for page views; the composer.action and statusbar.item slots; the sessions.control and background permissions',
 }
 
 const usage = `Usage: node scripts/pack.mjs [--client <dir>] [--out <dir>] [--app-version <v>] [--allow-dirty]

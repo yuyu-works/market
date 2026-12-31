@@ -197,3 +197,13 @@ test('says what is missing instead of failing', async () => {
   await assert.rejects(plugin.tool('send_request', { request: 'Asks', environment: 'dev' }, here), /no value: city, apiKey/)
   await assert.rejects(plugin.tool('send_request', { request: 'nothing' }, here), /list_requests/)
 })
+
+test('agent tools accept only request files after resolving the path', async () => {
+  const plugin = http()
+  for (const file of ['.env', 'README.md', 'api/shop.http/../a.bin', 'README.md/./']) {
+    await assert.rejects(plugin.tool('list_requests', { file }, here), /\.http.*\.rest/)
+    await assert.rejects(plugin.tool('send_request', { file, request: 'GET https://example.com' }, here), /\.http.*\.rest/)
+  }
+  assert.equal(plugin.requests.length, 0)
+  assert.match(await plugin.tool('list_requests', { file: 'api/shop.http' }, here), /Orders/)
+})

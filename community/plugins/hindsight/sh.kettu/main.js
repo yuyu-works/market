@@ -65,6 +65,7 @@ const MAX_STREAM_CHARS = 8 * 1024 * 1024
 const DEFAULT_FETCH_TIMEOUT_MS = 15000
 const STATUS_FETCH_TIMEOUT_MS = 4500
 const CONTEXT_FETCH_TIMEOUT_MS = 1400
+const MIN_RETRY_TIMEOUT_MS = 1000
 const GRAPH_FETCH_TIMEOUT_MS = 25000
 const TOOL_REFLECT_TIMEOUT_MS = 28000
 const UI_REFLECT_TIMEOUT_MS = 90000
@@ -112,13 +113,34 @@ function toHindsightError(err, secretToRedact) {
   if (secretToRedact) {
     msg = redactSecret(msg, secretToRedact)
   }
-  if (/timeout|timed out|abort/i.test(msg)) {
+  if (/timeout|timed out|abort|超时/i.test(msg)) {
     return new HindsightError('timeout', msg)
   }
   if (/not among the domains|permission|origin/i.test(msg)) {
     return new HindsightError('needs_setup', msg)
   }
   return new HindsightError('failed', msg)
+}
+
+/**
+ * Detects transient socket/TLS disconnects (such as a cold proxy tunnel or keep-alive reset)
+ * that are safe to retry once on idempotent GET requests.
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+function isTransientDisconnectError(err) {
+  const msg = err instanceof Error ? err.message : String(err || '')
+  if (!msg) return false
+  if (
+    /timeout|timed out|abort|超时|not among the domains|permission|origin|larger than|256\s*kb|econnrefused|enotfound|certificate/i.test(
+      msg,
+    )
+  ) {
+    return false
+  }
+  return /socket disconnected|before secure tls|econnreset|socket hang up|epipe|unexpected eof|connection reset|closed before|premature close|broken pipe/i.test(
+    msg,
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -1210,7 +1232,7 @@ function mapHttpError(status, body, apiKey) {
  * @param {string} url
  * @param {FetchInit} init
  * @param {number} [maxChars]
- * @returns {Promise<FetchResponse>}
+ * @returns {Promise<FetchResponse & { truncated: boolean }>}
  */
 async function fetchViaOpen(url, init, maxChars) {
   const cap = maxChars || MAX_STREAM_CHARS
@@ -1249,9 +1271,10 @@ async function fetchViaOpen(url, init, maxChars) {
 }
 
 /**
- * Performs an HTTP JSON request against Hindsight via Kettu's sandboxed network API.
+ * Performs an HTTP JSON request against Hindsight via Yuyu Code's sandboxed network API.
  * Uses `network.open` streaming when `opts.stream` is true or when `network.fetch`
  * hits Kettu's 256 KB single-shot limit.
+ * Retries idempotent `GET` requests once on transient socket/TLS disconnects within the time budget.
  * @param {HindsightConfig} cfg
  * @param {'GET' | 'POST' | 'PATCH' | 'DELETE'} method
  * @param {string} pathAndQuery
@@ -1266,38 +1289,69 @@ async function hindsightFetch(cfg, method, pathAndQuery, opts) {
     Accept: 'application/json',
   }
   if (cfg.apiKey) {
+    const keyOrigin = await kettu.call('storage.get', 'keyOrigin')
+    if (keyOrigin && keyOrigin !== cfg.endpoint.origin) {
+      throw new HindsightError('needs_setup', (await isChineseLocale())
+        ? '服务器已更换，请在插件设置里重新填写 API 密钥。'
+        : 'The server changed. Enter a new API key in the plugin settings.')
+    }
+    if (!keyOrigin) await kettu.call('storage.set', 'keyOrigin', cfg.endpoint.origin)
     headers['Authorization'] = 'Bearer ' + cfg.apiKey
   }
-  /** @type {FetchInit} */
-  const init = {
-    method,
-    headers,
-    timeoutMs: options.timeoutMs || DEFAULT_FETCH_TIMEOUT_MS,
-  }
+  /** @type {string | undefined} */
+  let bodyJson
   if (options.body !== undefined && method !== 'GET') {
     headers['Content-Type'] = 'application/json'
-    init.body = JSON.stringify(options.body)
+    bodyJson = JSON.stringify(options.body)
   }
-  if (options.stream) {
+
+  const totalTimeoutMs = options.timeoutMs || DEFAULT_FETCH_TIMEOUT_MS
+  const canRetry = method === 'GET'
+  const startedAt = Date.now()
+  let useStream = options.stream === true
+
+  for (let attempt = 0; attempt < (canRetry ? 2 : 1); attempt++) {
+    const remainingBefore = totalTimeoutMs - (Date.now() - startedAt)
+    const timeoutMs =
+      attempt === 0 ? totalTimeoutMs : Math.max(MIN_RETRY_TIMEOUT_MS, remainingBefore)
+    /** @type {FetchInit} */
+    const init = {
+      method,
+      headers,
+      timeoutMs,
+    }
+    if (bodyJson !== undefined) {
+      init.body = bodyJson
+    }
+
     try {
-      return await fetchViaOpen(url, init)
+      if (useStream) {
+        return await fetchViaOpen(url, init)
+      }
+      try {
+        return await kettu.call('network.fetch', url, init)
+      } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : String(err || '')
+        if (/larger than|network\.open|256\s*kb/i.test(rawMsg)) {
+          useStream = true
+          return await fetchViaOpen(url, init)
+        }
+        throw err
+      }
     } catch (err) {
+      const remainingAfter = totalTimeoutMs - (Date.now() - startedAt)
+      if (
+        attempt === 0 &&
+        canRetry &&
+        remainingAfter >= MIN_RETRY_TIMEOUT_MS &&
+        isTransientDisconnectError(err)
+      ) {
+        continue
+      }
       throw toHindsightError(err, cfg.apiKey)
     }
   }
-  try {
-    return await kettu.call('network.fetch', url, init)
-  } catch (err) {
-    const rawMsg = err instanceof Error ? err.message : String(err || '')
-    if (/larger than|network\.open|256\s*kb/i.test(rawMsg)) {
-      try {
-        return await fetchViaOpen(url, init)
-      } catch (streamErr) {
-        throw toHindsightError(streamErr, cfg.apiKey)
-      }
-    }
-    throw toHindsightError(err, cfg.apiKey)
-  }
+  throw new HindsightError('failed', 'Hindsight request exhausted retries.')
 }
 
 /**
@@ -2168,7 +2222,7 @@ async function handleUpdate(req) {
         body: {
           text,
           context: 'kettu:' + scope.layer,
-          reason: 'Updated via Kettu',
+          reason: 'Updated via Yuyu Code',
         },
       },
     )
@@ -2222,7 +2276,7 @@ async function handleDelete(req) {
       {
         body: {
           state: 'invalidated',
-          reason: 'Deleted via Kettu',
+          reason: 'Deleted via Yuyu Code',
         },
       },
     )
@@ -2492,7 +2546,7 @@ async function renderStatusView(hintLocale) {
     ? [
         '### 作用域映射与能力',
         '',
-        '| Kettu 记忆层 | 单 Bank + 标签策略 | 分 Bank 策略 |',
+        '| 鱼鱼 Code 记忆层 | 单 Bank + 标签策略 | 分 Bank 策略 |',
         '| --- | --- | --- |',
         '| 全局 (`global`) | `bankId`（原生无 tag，跨 Agent 通用） | `bankId` |',
         '| 项目 (`project`) | `project:<projectKey>` + `project:<projectName>`（`any_strict` 双向互通） | 按模板派生项目 Bank |',
@@ -2505,7 +2559,7 @@ async function renderStatusView(hintLocale) {
     : [
         '### Scope mapping & capabilities',
         '',
-        '| Kettu layer | Single bank + tags | Per-scope bank |',
+        '| Yuyu Code layer | Single bank + tags | Per-scope bank |',
         '| --- | --- | --- |',
         '| Global (`global`) | `bankId` (native untagged, cross-agent compatible) | `bankId` |',
         '| Project (`project`) | `project:<projectKey>` + `project:<projectName>` (`any_strict`) | Derived via template |',
@@ -2543,7 +2597,7 @@ async function renderStatusView(hintLocale) {
 /**
  * Renders the declarative `overview` fallback page (for clients without custom views).
  * @param {string} [hintLocale]
- * @returns {Promise<PageViewData>}
+ * @returns {Promise<PageViewData & { title: string }>}
  */
 async function renderOverviewFallback(hintLocale) {
   const zh = await isChineseLocale(hintLocale)
@@ -3048,7 +3102,21 @@ kettu.on('action.run', async ({ action, locale }) => {
 
 kettu.on('ui.message', (evt) => handleCustomViewMessage(evt))
 
-kettu.on('settings.changed', () => {
+kettu.on('settings.changed', async ({ key }) => {
+  if (key === 'apiKey') {
+    if (await kettu.call('settings.secret', key)) {
+      const raw = String((await kettu.call('settings.get', 'endpoint')) || '').trim()
+      let origin = ''
+      try {
+        origin = parseEndpointUrl(raw).origin
+      } catch {
+        // Keep any existing binding until a valid endpoint is available.
+      }
+      if (origin) await kettu.call('storage.set', 'keyOrigin', origin)
+    } else {
+      await kettu.call('storage.delete', 'keyOrigin')
+    }
+  }
   lastCheckResult = null
   kettu.call('views.refresh', { view: 'status' }).catch(() => {})
 })

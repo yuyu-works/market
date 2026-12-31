@@ -1,4 +1,6 @@
-Work with the issues of Jira from Kettu, on Jira Cloud or on a server of your own.
+Work with the issues of Jira from Yuyu Code, on Jira Cloud or on a server of your own.
+
+Yuyu Code reads the current Git branch to find issues. Agents can search and edit issues. Set the server before entering a token. Enter a new token if the scheme, host or port changes.
 
 What you get
 - A panel beside the session. At the top is the issue your branch is named after, such as fix/SHOP-12-total. Below are the issues assigned to you by how far they are, the current sprint, the open issues of the project, a search that takes words, a key or JQL, and your projects.
@@ -7,14 +9,14 @@ What you get
 - New issues, with a type and a description in Markdown.
 - Mention one: type @ in the message box and pick it. The agent reads its fields, text and comments.
 - References: an atlassian.net address of an issue in a reply is drawn as a link with its title and status.
-- Tools for agents: search, read, create, change and move issues, and add a comment. Kettu asks you before an agent uses them, as it does for any tool.
+- Tools for agents: search, read, create, change and move issues, and add a comment. Yuyu Code asks you before an agent uses them, as it does for any tool.
 - Markdown on both sides: what agents write becomes Jira's own markup, with code, tables and lists, and what they read is Markdown.
 
 Set it up
 1. Enter the address of your Jira on the plugin's page in the Marketplace, such as https://your-team.atlassian.net or that of your own server. An address in your own network works.
 2. Jira Cloud: enter the email address of your account, and an API token without scopes from id.atlassian.com under Security.
 3. Your own server, version 8.14 or later: enter a personal access token from your profile, and leave the email address empty. On an older one, enter your user name and your password in their place.
-4. Open Jira in the sidebar or beside a session, and pick a project under Projects. It is remembered for the project you have open in Kettu.
+4. Open Jira in the sidebar or beside a session, and pick a project under Projects. It is remembered for the project you have open in Yuyu Code.
 
 What it may do
 It talks to the one Jira you entered, and your token goes nowhere else. It reads the branch of the project in front to find its issue, and the folder of the project to start a session there. It starts a session only when you press the button, and adds to a message only what you mention. It cannot run commands or change your files.

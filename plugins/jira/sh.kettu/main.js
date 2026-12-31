@@ -50,7 +50,7 @@ const TEXT = {
     searchLabel: 'Words, an issue key or JQL', find: 'Search', tooLong: 'That is too long. Use up to 200 characters.', most: 'The first {count} are shown.',
     toDo: 'To do', doing: 'In progress', done: 'Done', type: 'Type', priority: 'Priority', assignee: 'Assigned to', reporter: 'Reporter', nobody: 'Nobody', labels: 'Labels', components: 'Components', versions: 'Fix versions', due: 'Due', updated: 'Updated', resolution: 'Resolution', project: 'Project',
     move: 'Move to', assignMe: 'Assign to me', assigned: '{key} is yours now', moved: '{key} is now {status}', noText: 'No description.', related: 'Related issues', parent: 'Parent', subtask: 'Subtask', comments: 'Comments ({count})', lastComments: 'Last {shown} of {count} comments', comment: 'Comment', commentHint: 'Markdown works', send: 'Send', sent: 'Your comment is on {key}',
-    title: 'Title', description: 'Description', create: 'Create', created: 'Created {key}', toMe: 'Assign it to me', failed: 'Jira could not be read', noProject: 'Pick a project first', noFolder: 'Open a project in Kettu first, so that the session has a folder to work in.',
+    title: 'Title', description: 'Description', create: 'Create', created: 'Created {key}', toMe: 'Assign it to me', failed: 'Jira could not be read', noProject: 'Pick a project first', noFolder: 'Open a project in Yuyu Code first, so that the session has a folder to work in.',
   },
   'zh-CN': {
     setUp: '连接你的 Jira', setUpText: '在插件设置里填写 Jira 的地址。Jira Cloud 使用 API 令牌，自建服务器使用个人访问令牌。',
@@ -59,7 +59,7 @@ const TEXT = {
     searchLabel: '关键词、事项编号或 JQL', find: '搜索', tooLong: '内容过长，最多 200 个字符。', most: '只显示前 {count} 条。',
     toDo: '待办', doing: '进行中', done: '已完成', type: '类型', priority: '优先级', assignee: '经办人', reporter: '报告人', nobody: '未分配', labels: '标签', components: '模块', versions: '修复版本', due: '截止日期', updated: '更新于', resolution: '解决结果', project: '项目',
     move: '流转到', assignMe: '指派给我', assigned: '{key} 已指派给你', moved: '{key} 已变为「{status}」', noText: '没有描述。', related: '相关事项', parent: '父事项', subtask: '子任务', comments: '评论（{count}）', lastComments: '最近 {shown} 条评论，共 {count} 条', comment: '评论', commentHint: '支持 Markdown', send: '发送', sent: '评论已发表到 {key}',
-    title: '标题', description: '描述', create: '创建', created: '已创建 {key}', toMe: '指派给我', failed: '无法读取 Jira', noProject: '请先选择项目', noFolder: '请先在 Kettu 里打开一个项目，这样会话才有工作目录。',
+    title: '标题', description: '描述', create: '创建', created: '已创建 {key}', toMe: '指派给我', failed: '无法读取 Jira', noProject: '请先选择项目', noFolder: '请先在鱼鱼 Code 里打开一个项目，这样会话才有工作目录。',
   },
 }
 /** @typedef {keyof typeof TEXT.en} Word */
@@ -73,6 +73,7 @@ const words =
 const NEEDS_SERVER = 'The address of Jira is missing. The user can enter it in the settings of the Jira plugin.'
 const NEEDS_TOKEN = 'Jira needs a token for this. The user can add it in the settings of the Jira plugin.'
 const NEEDS_EMAIL = 'Jira Cloud needs the email address of the account with the API token. The user can enter it in the settings of the Jira plugin.'
+const MOVED = 'The server changed. Enter a new token in the plugin settings.'
 const BAD_TOKEN = 'Jira does not accept the token. It may have expired, or the email address in the settings is not that of its account.'
 const NOTHING = 'Jira found nothing there, or the account may not see it.'
 const REFUSED = 'Jira refused. The account may not be allowed to do this.'
@@ -83,6 +84,7 @@ const TO_USER = {
   [NEEDS_SERVER]: ['Enter the address of your Jira in the settings of this plugin.', '还没有填写 Jira 的地址，请在插件设置里填写。'],
   [NEEDS_TOKEN]: ['This needs a token. Add it in the settings of this plugin.', '这个操作需要 Jira 令牌，请在插件设置里填写。'],
   [NEEDS_EMAIL]: ['Jira Cloud needs the email address of your account with the API token. Enter it in the settings of this plugin.', 'Jira Cloud 需要同时填写账号邮箱和 API 令牌，请在插件设置里补上邮箱。'],
+  [MOVED]: [MOVED, '服务器已更换，请在插件设置里重新填写令牌。'],
   [BAD_TOKEN]: ['Jira does not accept your token. It may have expired, or the email address in the settings is not that of its account.', 'Jira 不接受这个令牌。它可能已经过期，或者设置里的邮箱不是它所属的账号。'],
   [NOTHING]: ['Jira found nothing there, or your account may not see it.', '在 Jira 上没有找到，或者账号没有查看权限。'],
   [REFUSED]: ['Jira refused. Your account may not be allowed to do this.', 'Jira 拒绝了请求，账号可能没有这个权限。'],
@@ -410,6 +412,36 @@ function toWiki(markdown) {
 const setting = async (/** @type {string} */ key) => String((await kettu.call('settings.get', key)) ?? '').trim()
 const readToken = async () => ((await kettu.call('settings.secret', 'token')) ?? '').trim()
 const CLOUD = /^https:\/\/[^/]+\.atlassian\.net$/
+/** An address's origin, written one way, or null when its host is not plain to read. @param {string} url */
+function originOf(url) {
+  const match = /^(https?):\/\/([a-z0-9._-]+|\[[0-9a-f:.]+\])(:\d+)?(?:[/?#]|$)/i.exec(url)
+  if (!match) return null
+  const scheme = match[1].toLowerCase()
+  const port = match[3] === undefined || match[3] === (scheme === 'https' ? ':443' : ':80') ? '' : match[3]
+  return `${scheme}://${match[2].toLowerCase()}${port}`
+}
+
+const TOKEN_ORIGIN = 'tokenOrigin'
+kettu.on('settings.changed', async ({ key }) => {
+  if (key !== 'token') return
+  if (!(await readToken())) return void (await kettu.call('storage.delete', TOKEN_ORIGIN))
+  const server = await site().catch(() => '')
+  const origin = originOf(server)
+  if (origin) await kettu.call('storage.set', TOKEN_ORIGIN, origin)
+})
+
+/** Use the same server string for the check and the outgoing request. @param {string} server @param {string} account */
+async function tokenFor(server, account) {
+  const known = await kettu.call('storage.get', TOKEN_ORIGIN)
+  const token = await readToken()
+  if (!token) return ''
+  const origin = originOf(server)
+  if (!origin || (known && origin !== known)) throw new Error(MOVED)
+  if (!account && CLOUD.test(server)) throw new Error(NEEDS_EMAIL)
+  if (!known) await kettu.call('storage.set', TOKEN_ORIGIN, origin)
+  return token
+}
+
 /** Where Jira is, without a slash at the end. */
 async function site() {
   const [, scheme = '', host = '', path = ''] = /^(https?):\/\/([^/?#]+)([^?#]*)/i.exec(await setting('server')) ?? []
@@ -437,9 +469,9 @@ async function readAll(handle) {
 
 /** @param {string} path @param {{ method?: string, body?: Record<string, unknown>, timeoutMs?: number }} [options] @returns {Promise<any>} */
 async function jira(path, { method = 'GET', body, timeoutMs } = {}) {
-  const [server, token, account] = await Promise.all([site(), readToken(), setting('account')])
+  const [server, account] = await Promise.all([site(), setting('account')])
+  const token = await tokenFor(server, account)
   if (method !== 'GET' && !token) throw new Error(NEEDS_TOKEN)
-  if (token && !account && CLOUD.test(server)) throw new Error(NEEDS_EMAIL)
   const answer = await kettu.call('network.open', `${server}/rest/api/2${path}`, {
     method,
     headers: {

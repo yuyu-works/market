@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "gitlab",
-  "version": "1.0.0",
-  "description": "GitLab merge requests, issues and pipelines",
+  "version": "1.0.2",
+  "description": "Review GitLab changes, issues and pipeline logs. Yuyu Code reads the Git remote and branch to find your project. Agents can open merge requests and edit issues. Set the server before entering a token. Enter a new token if the scheme, host or port changes.",
   "author": {
     "name": "Kettu"
   },
@@ -26,8 +26,8 @@
         "zh-CN": "GitLab"
       },
       "description": {
-        "en": "GitLab merge requests, issues and pipelines",
-        "zh-CN": "查看 GitLab 合并请求、议题、流水线和失败日志"
+        "en": "Review GitLab changes, issues and pipeline logs.",
+        "zh-CN": "查看 GitLab 合并请求、议题、流水线和任务日志。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
@@ -42,18 +42,6 @@
       ],
       "settings": [
         {
-          "key": "token",
-          "type": "secret",
-          "title": {
-            "en": "Personal access token",
-            "zh-CN": "个人访问令牌"
-          },
-          "description": {
-            "en": "From GitLab, Preferences > Access tokens, with the scope api, or read_api to read only. Public projects can be read without one.",
-            "zh-CN": "在 GitLab「偏好设置 › 访问令牌」中创建，勾选 api；只需要查看时勾选 read_api。只看公开项目可以不填。"
-          }
-        },
-        {
           "key": "server",
           "type": "url",
           "title": {
@@ -63,6 +51,18 @@
           "description": {
             "en": "Its address, such as https://gitlab.example.com. Leave it empty for gitlab.com.",
             "zh-CN": "服务器地址，例如 https://gitlab.example.com。使用 gitlab.com 时留空。"
+          }
+        },
+        {
+          "key": "token",
+          "type": "secret",
+          "title": {
+            "en": "Personal access token",
+            "zh-CN": "个人访问令牌"
+          },
+          "description": {
+            "en": "From GitLab, Preferences > Access tokens, with the scope api, or read_api to read only. Public projects can be read without one.",
+            "zh-CN": "在 GitLab「偏好设置 › 访问令牌」中创建，勾选 api；只需要查看时勾选 read_api。只看公开项目可以不填。"
           }
         },
         {

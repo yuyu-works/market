@@ -1,5 +1,5 @@
 // Builds the editor into ../sh.kettu/ui, as a page with everything in it: a plugin's page may load
-// nothing, start no worker and make no frame. Run `npm ci && npm run build` in this folder.
+// nothing, start no worker and make no frame. Run `npm ci --ignore-scripts --legacy-peer-deps && npm run build` in this folder.
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -95,12 +95,15 @@ const folders = new Set(
     .map((file) => /^(?:.*node_modules\/)(?:@[^/]+\/)?[^/]+/.exec(file)?.[0])
     .filter(Boolean),
 )
+const notice = async (file) => (await fs.readFile(path.join(here, 'licenses', file), 'utf8')).trim()
 const parts = []
 for (const folder of [...folders].sort()) {
   const { name, version, license, homepage } = JSON.parse(await fs.readFile(path.join(here, folder, 'package.json'), 'utf8'))
   const file = (await fs.readdir(path.join(here, folder))).find((entry) => /^licen[cs]e/i.test(entry))
-  const text = file ? (await fs.readFile(path.join(here, folder, file), 'utf8')).trim() : `${license}${homepage ? `, see ${homepage}` : ''}`
-  parts.push(`## ${name} ${version}\n\n${text}`)
+  const text = name === '@excalidraw/excalidraw' ? await notice('excalidraw.txt')
+    : name.startsWith('@radix-ui/') ? await notice('radix-ui.txt')
+    : file ? (await fs.readFile(path.join(here, folder, file), 'utf8')).trim() : `${license}${homepage ? `, see ${homepage}` : ''}`
+  parts.push(`## ${name} ${version}\n\n${text.replace(/\r\n/g, '\n')}`)
 }
 const fonts = `## Fonts
 
@@ -108,11 +111,19 @@ const fonts = `## Fonts
 - Assistant: Copyright The Assistant Project Authors, SIL Open Font License 1.1
 - Cascadia Code: Copyright Microsoft Corporation, SIL Open Font License 1.1
 - Comic Shanns: Copyright Shannon Miwa, MIT
-- Liberation Sans: Copyright Google and Red Hat, SIL Open Font License 1.1
 - Lilita One: Copyright Juan Montoreano, SIL Open Font License 1.1
 - Nunito: Copyright The Nunito Project Authors, SIL Open Font License 1.1
 
-The SIL Open Font License 1.1 is at https://openfontlicense.org.`
+The SIL Open Font License 1.1 is at https://openfontlicense.org.
+
+## Liberation Sans 1.05
+
+Digitized data © 2007 Ascender Corporation. GPL-2.0-only with the Liberation Font Exception.
+The editor embeds LiberationSans-Regular.woff2 from @excalidraw/excalidraw 0.18.1.
+
+${await notice('liberation-font-exception.LICENSE')}
+
+${await notice('GPL-2.0-only.txt')}`
 await fs.writeFile(path.join(here, '../THIRD-PARTY-NOTICES.md'), `# Third-party notices\n\nThe page of this plugin holds the following software.\n\n${[...parts, fonts].join('\n\n')}\n`)
 
 for (const file of ['app.js', 'app.css']) console.log(file, (await fs.stat(path.join(out, file))).size)

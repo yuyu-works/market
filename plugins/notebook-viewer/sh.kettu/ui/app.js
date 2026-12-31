@@ -12,15 +12,15 @@ const TEXT = {
     loading: 'Reading the notebook…', outline: 'Outline', hideCode: 'Hide code', cells: '{count} cells', cell: '1 cell', errors: '{count} errors', error: '1 error', nextError: 'Go to the next error',
     copy: 'Copy', copied: 'Copied', close: 'Close', all: 'Show all {count} lines', less: 'Show less', cut: 'The first {count} characters are shown.', code: 'Code', output: 'Output', hidden: '{what}, hidden in the notebook',
     live: 'This result is interactive. It can only be used in Jupyter.', unknown: 'This result is of a kind that cannot be shown here: {kinds}', web: 'Picture on the web: {address}', missing: 'Picture not found: {address}', picture: 'Picture {count}', zoom: 'Click to see it in its own size',
-    empty: 'This notebook is empty', emptyText: 'Its cells will show here once it has some.', broken: 'This file is not a complete notebook', brokenText: 'It could not be read: {detail}. Choose Kettu in the menu above to look at its text.',
-    other: 'This file is not a Jupyter notebook', otherText: 'It has no cells. Choose Kettu in the menu above to look at its text.', failed: 'The notebook could not be read',
+    empty: 'This notebook is empty', emptyText: 'Its cells will show here once it has some.', broken: 'This file is not a complete notebook', brokenText: 'It could not be read: {detail}. Choose Yuyu Code in the menu above to look at its text.',
+    other: 'This file is not a Jupyter notebook', otherText: 'It has no cells. Choose Yuyu Code in the menu above to look at its text.', failed: 'The notebook could not be read',
   },
   'zh-CN': {
     loading: '正在读取 Notebook…', outline: '目录', hideCode: '隐藏代码', cells: '{count} 个单元格', cell: '1 个单元格', errors: '{count} 个报错', error: '1 个报错', nextError: '跳到下一个报错',
     copy: '复制', copied: '已复制', close: '关闭', all: '显示全部 {count} 行', less: '收起', cut: '只显示前 {count} 个字符。', code: '代码', output: '输出', hidden: '{what}（在 Notebook 里已隐藏）',
     live: '这是可交互的结果，只能在 Jupyter 里操作。', unknown: '这种结果没法在这里显示：{kinds}', web: '网络图片：{address}', missing: '找不到图片：{address}', picture: '图 {count}', zoom: '点击查看原始大小',
-    empty: '这个 Notebook 还是空的', emptyText: '有内容之后会显示在这里。', broken: '这个文件不是完整的 Notebook', brokenText: '无法读取：{detail}。可以在上方菜单里选择 Kettu 查看它的文本。',
-    other: '这个文件不是 Jupyter Notebook', otherText: '里面没有单元格。可以在上方菜单里选择 Kettu 查看它的文本。', failed: '无法读取这个 Notebook',
+    empty: '这个 Notebook 还是空的', emptyText: '有内容之后会显示在这里。', broken: '这个文件不是完整的 Notebook', brokenText: '无法读取：{detail}。可以在上方菜单里选择鱼鱼 Code 查看它的文本。',
+    other: '这个文件不是 Jupyter Notebook', otherText: '里面没有单元格。可以在上方菜单里选择鱼鱼 Code 查看它的文本。', failed: '无法读取这个 Notebook',
   },
 }
 /** Lines of an output shown before the reader asks for more. */
@@ -44,7 +44,7 @@ function make(tag, properties = {}, ...children) {
 }
 
 let notebook = null
-/** Where the reader was and what they chose, which the script keeps while Kettu runs. */
+/** Where the reader was and what they chose, which the script keeps while Yuyu Code runs. */
 let place = { cell: 0, code: true, outline: null }
 let drawing = 0
 

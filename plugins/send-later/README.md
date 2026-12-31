@@ -1,4 +1,6 @@
-Write a message now and have Kettu send it to the session later: at a time you pick, once a limit of your plan resets, or when another session has finished.
+Write a message now and have Yuyu Code send it to the session later: at a time you pick, once a limit of your plan resets, or when another session has finished.
+
+Agents can queue 3 reminders per session and resume up to 3 times in a row. The count resets when a separate chat turn ends. A message in the same turn as a reminder keeps the count unchanged. Stop a session to cancel its agent reminders. These limits do not apply to messages you schedule.
 
 What you get
 - A clock beside the message box. It takes along what you have typed, keeps it safe, and asks when to send it. Until you pick a time it waits as a draft.
@@ -12,11 +14,11 @@ How it sends
 - A message goes to the session as you wrote it, also one that starts with a command such as /compact. The thread shows that it came from this plugin.
 - When the session is in the middle of a turn, or waits for your approval, the message goes out right after that turn.
 - When the weekly or 5-hour limit of the account is used up at that time, it waits for the reset.
-- Kettu has to be running. If it was closed or the computer slept at that time, the message goes out once Kettu is back.
+- Yuyu Code has to be running. If it was closed or the computer slept at that time, the message goes out once Yuyu Code is back.
 - A message that could not be sent stays in the panel with the reason, and is never sent twice.
 
 What it may do
-It sends messages to your sessions, and only the ones you or an agent set in it. Kettu shows this permission as high risk, since a message makes an agent work. It sees the titles and the state of your sessions, not what was said in them, and how much of your limits is left. Everything stays on your computer: it reaches no website and changes no files.
+It sends messages to your sessions, and only the ones you or an agent set in it. Yuyu Code shows this permission as high risk, since a message makes an agent work. It sees the titles and the state of your sessions, not what was said in them, and how much of your limits is left. Everything stays on your computer: it reaches no website and changes no files.
 
 Keep in mind
 - Only text goes along. Pictures and files stay in the message box.
