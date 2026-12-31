@@ -269,6 +269,7 @@ impl InputOwner {
 
 /// Coordinates all concurrent viewer sessions over a single authenticated Stream Bus connection.
 pub struct SessionManager {
+    audio: Option<crate::audio::Capture>,
     backend: Arc<dyn PlatformBackend>,
     bus: StreamBusHandle,
     stream_roles: HashMap<u32, StreamRole>,
@@ -284,6 +285,7 @@ impl SessionManager {
         Self {
             backend,
             bus,
+            audio: None,
             stream_roles: HashMap::new(),
             pending: HashMap::new(),
             running: HashMap::new(),
@@ -374,6 +376,11 @@ impl SessionManager {
 
     /// Immediately stops all viewer capture streams and closes active Stream Bus streams.
     pub async fn disconnect_all(&mut self) {
+        if let Some(audio) = self.audio.take() {
+            let id = audio.id;
+            drop(audio);
+            let _ = self.bus.end_stream(id).await;
+        }
         let running: Vec<(String, RunningViewer)> = self.running.drain().collect();
         for (_, viewer) in &running {
             viewer.stop();
@@ -409,6 +416,36 @@ impl SessionManager {
         };
 
         match payload.channel.as_str() {
+            "rd/audio" => {
+                if !crate::audio::available()
+                    || payload
+                        .meta
+                        .as_ref()
+                        .and_then(|m| m.get("v"))
+                        .and_then(|v| v.as_u64())
+                        != Some(1)
+                {
+                    let _ = self
+                        .bus
+                        .reject_stream(stream_id, "audio_unsupported", "Unsupported audio")
+                        .await;
+                    return;
+                }
+                if self
+                    .bus
+                    .accept_stream(stream_id, peer_window, CONTROL_RECV_WINDOW)
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+                if let Some(old) = self.audio.take() {
+                    let id = old.id;
+                    drop(old);
+                    let _ = self.bus.end_stream(id).await;
+                }
+                self.audio = Some(crate::audio::Capture::start(stream_id, self.bus.clone()));
+            }
             "rd/control" => {
                 if self
                     .bus
@@ -987,6 +1024,10 @@ impl SessionManager {
 
     async fn handle_stream_closed(&mut self, stream_id: u32) {
         self.bus.mark_closed(stream_id);
+        if self.audio.as_ref().is_some_and(|audio| audio.id == stream_id) {
+            self.audio = None;
+            return;
+        }
         let Some(role) = self.stream_roles.remove(&stream_id) else {
             return;
         };

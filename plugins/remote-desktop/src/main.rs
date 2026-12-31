@@ -5,6 +5,7 @@
 //!    `rd.requestPermission`, `rd.cover`, `rd.localInput`, `rd.disconnectAll`, `quit`)
 //! 2. Local `0600` Stream Bus binary socket (`KS` v1) carrying `rd/control` and `rd/video` channels.
 
+mod audio;
 mod capture_feed;
 #[cfg(test)]
 mod cover_tests;
@@ -295,7 +296,13 @@ async fn run_host(
                         let mut ready = PluginStdioMessage::RdReady {
                             version: PLUGIN_VERSION.to_string(),
                             protocol_version,
-                            capabilities: rd_protocol::stdio::ready_capabilities(cover_supported),
+                            capabilities: {
+                                let mut caps = rd_protocol::stdio::ready_capabilities(cover_supported);
+                                if audio::available() {
+                                    caps.push("audio.capture".into());
+                                }
+                                caps
+                            },
                             platform: backend.platform_name().to_string(),
                             hardware_encoder: backend.hardware_encoder_available(),
                             permissions: last_permissions,

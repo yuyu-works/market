@@ -582,6 +582,8 @@ test('remote-desktop binary E2E: stdio handshake, 0600 Stream Bus, H.264 avcC+ID
     if (process.platform === 'win32' && Number(release().split('.')[2]) >= 19041) {
       expectedCapabilities.push('screen.cover')
     }
+    if (process.platform === 'darwin' || process.platform === 'win32')
+      expectedCapabilities.push('audio.capture')
     assert.deepEqual(ready.capabilities, expectedCapabilities)
     assert.equal(ready.permissions.screenRecording, true)
     assert.equal(ready.permissions.accessibility, true)
