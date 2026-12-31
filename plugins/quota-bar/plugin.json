@@ -1,11 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "quota-bar",
-  "version": "1.0.0",
-  "description": "Keep 5-hour and weekly limits in sight as you chat",
+  "version": "1.0.1",
+  "description": "See five-hour and weekly usage limits below the composer. The bar uses the most recent subscription limits Yuyu Code has read for the active agent. It makes no requests to your provider and shows when a window resets.",
   "author": { "name": "Kettu" },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/quota-bar",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["quota", "limits", "usage", "status bar", "subscription"],
   "extensions": {
@@ -15,8 +13,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "Quota bar", "zh-CN": "额度状态栏" },
       "description": {
-        "en": "Keep 5-hour and weekly limits in sight as you chat",
-        "zh-CN": "在输入框下方常驻显示当前智能体的 5 小时和每周额度"
+        "en": "See five-hour and weekly usage limits below the composer.",
+        "zh-CN": "在输入框下方查看当前智能体的 5 小时和每周额度。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

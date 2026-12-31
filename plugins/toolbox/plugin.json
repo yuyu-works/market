@@ -1,13 +1,11 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "toolbox",
-  "version": "1.0.0",
-  "description": "Format, decode, convert and compare on your computer",
+  "version": "1.0.1",
+  "description": "Format, decode, convert and compare text locally. Open Toolbox in Yuyu Code and paste values directly into the tool you need. It works without network access, external commands or access to your project files.",
   "author": {
     "name": "Kettu"
   },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/toolbox",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": [
     "json",
@@ -29,8 +27,8 @@
         "zh-CN": "工具箱"
       },
       "description": {
-        "en": "Format, decode, convert and compare on your computer",
-        "zh-CN": "在本机完成格式化、解码、换算和对比"
+        "en": "Format, decode, convert and compare text locally.",
+        "zh-CN": "在本机格式化文本、解码、换算和对比差异。"
       },
       "script": "./sh.kettu/ui/main.js",
       "api": 1,

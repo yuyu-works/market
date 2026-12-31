@@ -17,5 +17,5 @@ What it may do
 It runs the speech program of your system: say on macOS, System.Speech on Windows, espeak-ng or spd-say on Linux. It reads the replies it reads aloud. Nothing leaves your computer, and no account is needed.
 
 Keep in mind
-- The sound comes from the computer Kettu runs on. When you use Kettu from a phone or a browser, you hear it at that computer, not on your device.
-- With new replies turned on, it reads them whether or not Kettu is in front.
+- The sound comes from the computer Yuyu Code runs on. When you use Yuyu Code from a phone or a browser, you hear it at that computer, not on your device.
+- With new replies turned on, it reads them whether or not Yuyu Code is in front.

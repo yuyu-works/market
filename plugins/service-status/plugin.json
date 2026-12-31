@@ -1,13 +1,11 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "service-status",
-  "version": "1.0.0",
-  "description": "Tells you when Claude, OpenAI, GitHub and more are down",
+  "version": "1.0.1",
+  "description": "Follow service incidents and get notified when a service recovers. Choose from 18 services in Yuyu Code. The plugin checks public status pages in the background and lets agents look up incidents before troubleshooting.",
   "author": {
     "name": "Kettu"
   },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/service-status",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["status", "outage", "incident", "uptime", "claude", "openai", "github"],
   "extensions": {
@@ -16,7 +14,7 @@
       "category": "development",
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "Service status", "zh-CN": "服务状态" },
-      "description": { "en": "Tells you when Claude, OpenAI, GitHub and more are down", "zh-CN": "Claude、OpenAI、GitHub 等服务出故障时提醒你" },
+      "description": { "en": "Get incident and recovery alerts for 18 services.", "zh-CN": "关注 18 个服务的故障和恢复通知。" },
       "script": "./sh.kettu/main.js",
       "api": 1,
       "permissions": [

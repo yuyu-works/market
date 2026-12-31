@@ -91,7 +91,7 @@ const NO_CARD = 'There is no such card any more'
 const NO_TITLE = 'A card needs a title'
 const FULL = `The board holds ${LIMITS.cards} cards at most. Delete some that are done.`
 const AT_WORK = 'An agent works on this card already'
-const PROJECT_GONE = 'The project of this card is no longer in Kettu. Choose another one for it, or none.'
+const PROJECT_GONE = 'The project of this card is no longer in Yuyu Code. Choose another one for it, or none.'
 
 /** What the board says of an error in Chinese; agents read the English. @type {Record<string, string>} */
 const IN_CHINESE = {
@@ -99,7 +99,7 @@ const IN_CHINESE = {
   [NO_TITLE]: '卡片需要一个标题',
   [FULL]: `看板最多放 ${LIMITS.cards} 张卡片，请先删除一些已完成的。`,
   [AT_WORK]: '已经有智能体在做这张卡片',
-  [PROJECT_GONE]: '这张卡片的项目已不在 Kettu 里，请换一个项目，或者不选项目。',
+  [PROJECT_GONE]: '这张卡片的项目已不在鱼鱼 Code 里，请换一个项目，或者不选项目。',
 }
 /** @param {any} error @param {string} locale */
 const said = (error, locale) => (locale === 'zh-CN' && IN_CHINESE[message(error)]) || message(error)

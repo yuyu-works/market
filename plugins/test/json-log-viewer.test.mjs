@@ -184,7 +184,7 @@ test('hands over the bytes of a file that is not UTF-8', async () => {
 
 test('says why a file cannot be shown, and shows its text where there is no page', async () => {
   assert.match((await open('a.json', { size: 65 * MB, ...at('a.json') }).ask({ type: 'open' }))[0].text, /larger than 64 MB/)
-  assert.match((await open('a.json', { size: 2 * MB }).ask({ type: 'open' }, 'zh-CN'))[0].text, /0\.1\.103/)
+  assert.match((await open('a.json', { size: 2 * MB }).ask({ type: 'open' }, 'zh-CN'))[0].text, /鱼鱼 Code 0\.2\.17/)
   const code = (answer) => answer.blocks.filter((block) => block.type === 'code').map((block) => block.code)
   assert.deepEqual(code(await open('a.json', { text: '{"a":1}' }).view()), ['{\n  "a": 1\n}'])
   assert.deepEqual(code(await open('a.json', { text: '{"a":12345678901234567890}' }).view()), ['{"a":12345678901234567890}'])

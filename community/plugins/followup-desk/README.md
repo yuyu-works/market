@@ -20,7 +20,7 @@
 
 ## 隐私
 
-只需要“给智能体工具”这一项权限。插件不联网，不读文件和会话。数据保存在本机的 Kettu 插件存储里，**卸载插件时会一起删除**。智能体列出待办时，内容会像它读到的其他内容一样发给它的模型服务商。
+只需要“给智能体工具”这一项权限。插件不联网，不读文件和会话。数据保存在本机的鱼鱼 Code 插件存储里，**卸载插件时会一起删除**。智能体列出待办时，内容会像它读到的其他内容一样发给它的模型服务商。
 
 ---
 
@@ -45,4 +45,4 @@ Agents can only use categories you made. To have a Bot or a Routine keep the des
 
 ### Privacy
 
-The only permission is "Give agents tools". The plugin has no network access and reads no files or conversations. Everything is kept in Kettu's plugin storage on your computer and **is deleted when you uninstall the plugin**. An agent that lists your follow-ups sends them to its model provider, as with anything it reads.
+The only permission is "Give agents tools". The plugin has no network access and reads no files or conversations. Everything is kept in Yuyu Code's plugin storage on your computer and **is deleted when you uninstall the plugin**. An agent that lists your follow-ups sends them to its model provider, as with anything it reads.

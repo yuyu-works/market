@@ -1,11 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "budget",
-  "version": "1.0.0",
-  "description": "Set daily and monthly budgets, with a warning in time",
+  "version": "1.0.1",
+  "description": "Track daily and monthly spending and get a warning before you reach your budget. Yuyu Code checks recorded usage in the background and can send a desktop notification. The budget is a reminder and does not stop running sessions.",
   "author": { "name": "Kettu" },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/budget",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["budget", "cost", "usage", "spending", "alerts"],
   "extensions": {
@@ -15,8 +13,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "Budget", "zh-CN": "预算提醒" },
       "description": {
-        "en": "Set daily and monthly budgets, with a warning in time",
-        "zh-CN": "给智能体设置每日和每月预算，快用完时提醒你"
+        "en": "Get alerts for daily and monthly budgets.",
+        "zh-CN": "按日或按月追踪智能体开销，接近预算时提醒你。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

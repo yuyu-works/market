@@ -84,6 +84,8 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
       say(key, `the client cannot read its listing: ${error.message}`)
       continue
     }
+    // Newer clients return null for a missing share link. A supplied URL must still match.
+    if (!Object.hasOwn(wrote, 'shareUrl') && parsed.shareUrl === null) wrote.shareUrl = null
     // Since 0.2.9 the client gives a language's title as its name too.
     for (const text of Object.values(parsed.locales ?? {})) if (text.name === text.title) delete text.name
     for (const field of new Set([...Object.keys(wrote), ...Object.keys(parsed)])) {
@@ -227,7 +229,9 @@ export async function verifyPackage({ client, appVersion, expected, base, fetch:
   if (signedIn) {
     try {
       await signedIn.countInstall(first.id, first.version, 'install')
-      await signedIn.report(first.id, 'A report from the pack check.')
+      // The API that added reports for unlisted plugins also takes structured listing reports.
+      const message = 'A report from the pack check.'
+      await signedIn.report(first.id, typeof signedIn.reportPlugin === 'function' ? { message } : message)
     } catch (error) {
       say('errors', `counting an install or reporting signed in fails: ${error.message}`)
     }

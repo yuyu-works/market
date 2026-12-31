@@ -2,8 +2,8 @@
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "followup-desk",
   "displayName": "待办跟进台",
-  "version": "0.4.0",
-  "description": "智能体和 Bot 写入待办，按日期和优先级跟进。",
+  "version": "0.4.1",
+  "description": "Track follow-ups from agents and Bots by due date and priority. Use the sidebar in Yuyu Code to edit and filter tasks. Agents can list, save and complete follow-ups. Records stay on this computer until removed, and anything an agent reads goes to its model.",
   "author": {
     "name": "junyi"
   },
@@ -14,11 +14,11 @@
       "category": "productivity",
       "title": {
         "zh-CN": "待办跟进台",
-        "en": "待办跟进台"
+        "en": "Follow-up desk"
       },
       "description": {
-        "zh-CN": "智能体和 Bot 写入待办，按日期和优先级跟进。",
-        "en": "Follow-ups from your agents and Bots, by date and priority"
+        "zh-CN": "按日期、优先级和类别整理智能体和 Bot 记下的待办。",
+        "en": "Track follow-ups from agents and Bots by due date and priority. Use the sidebar in Yuyu Code to edit and filter tasks. Agents can list, save and complete follow-ups. Records stay on this computer until removed, and anything an agent reads goes to its model."
       },
       "script": "./sh.kettu/main.js",
       "api": 1,

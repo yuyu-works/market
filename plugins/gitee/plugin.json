@@ -1,11 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "gitee",
-  "version": "1.0.0",
-  "description": "Mention, read and open Gitee issues and pull requests",
+  "version": "1.0.1",
+  "description": "Browse Gitee issues and pull requests beside a session. Yuyu Code reads the Git remote and branch to find the repository. Agents can open issues and pull requests or add comments. An optional token goes only to gitee.com.",
   "author": { "name": "Kettu" },
-  "homepage": "https://github.com/KettuAI/plugins/tree/main/gitee",
-  "repository": "https://github.com/KettuAI/plugins",
   "license": "MIT",
   "keywords": ["gitee", "issues", "pull requests", "git", "code review"],
   "extensions": {
@@ -15,8 +13,8 @@
       "kettu": ">=0.1.98 || 0.0.0",
       "title": { "en": "Gitee", "zh-CN": "Gitee" },
       "description": {
-        "en": "Mention, read and open Gitee issues and pull requests",
-        "zh-CN": "引用、查看和创建 Gitee 的 Issue 与 Pull Request"
+        "en": "Browse Gitee issues and pull requests beside a session.",
+        "zh-CN": "查看和引用 Gitee 议题与合并请求，交给智能体处理。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
