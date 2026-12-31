@@ -58,6 +58,7 @@ pub(crate) struct Desk {
     pub(crate) capture_status: std::sync::atomic::AtomicU64,
     permitted: AtomicBool,
     displays_on: AtomicBool,
+    layout: Mutex<Option<Vec<DisplayInfo>>>,
     encode_time: Duration,
 }
 
@@ -118,6 +119,7 @@ impl Desk {
             capture_status: Default::default(),
             permitted: AtomicBool::new(true),
             displays_on: AtomicBool::new(true),
+            layout: Mutex::default(),
             encode_time,
         })
     }
@@ -231,6 +233,9 @@ impl PlatformBackend for Desk {
     fn list_displays(&self) -> Vec<DisplayInfo> {
         if !self.displays_on.load(Ordering::SeqCst) {
             return Vec::new();
+        }
+        if let Some(layout) = self.layout.lock().unwrap().as_ref() {
+            return layout.clone();
         }
         // Of one size, so that the encoder stays the same one after a switch.
         [FIRST, SECOND]
@@ -348,11 +353,11 @@ impl PlatformBackend for Desk {
 enum Seen {
     Ready,
     Paused(String),
-    Resumed(u32, bool),
+    Resumed(u32, bool, u8, u32),
     /// `displays.changed`, with the display that is active now.
     Switched(u8),
     Notice(NoticeCode),
-    Config,
+    Config(u8),
     /// The display index the packet names, whether it is a keyframe, and the picture's timestamp.
     Picture(u8, bool, u64),
 }
@@ -364,6 +369,7 @@ struct Viewer {
     video: VideoPacketDecoder,
     seen: Vec<Seen>,
     media: Vec<u32>,
+    polls: mpsc::Sender<Vec<DisplayInfo>>,
 }
 
 impl Viewer {
@@ -372,15 +378,24 @@ impl Viewer {
     }
 
     async fn open_in_mode(desk: Arc<Desk>, mode: SessionMode) -> Self {
+        Self::open_at(desk, mode, 0).await
+    }
+
+    async fn open_at(desk: Arc<Desk>, mode: SessionMode, display_index: u8) -> Self {
+        let (polls, mut lists) = mpsc::channel::<Vec<DisplayInfo>>(1);
         let (client_io, io) = tokio::io::duplex(1 << 20);
         let mut client = StreamBusClient::from_async_stream(client_io);
         let mut sessions = SessionManager::new(desk, client.handle.clone());
         tokio::spawn(async move {
-            while let Some(event) = client.events.recv().await {
-                let done = matches!(event, BusEvent::Disconnected { .. });
-                sessions.handle_bus_event(event).await;
-                if done {
-                    break;
+            loop {
+                tokio::select! {
+                    event = client.events.recv() => {
+                        let Some(event) = event else { break };
+                        let done = matches!(event, BusEvent::Disconnected { .. });
+                        sessions.handle_bus_event(event).await;
+                        if done { break; }
+                    }
+                    Some(list) = lists.recv() => sessions.notify_displays_changed(&list).await,
                 }
             }
         });
@@ -391,6 +406,7 @@ impl Viewer {
             video: VideoPacketDecoder::new(),
             seen: Vec::new(),
             media: Vec::new(),
+            polls,
         };
         for (stream_id, channel) in [(CONTROL, "rd/control"), (VIDEO, "rd/video")] {
             let open = encode_open_payload(&OpenPayload {
@@ -412,7 +428,7 @@ impl Viewer {
                 mode,
                 quality: QualityPreset::Smooth,
                 codec: VideoCodec::H264,
-                display_index: 0,
+                display_index,
                 map_primary_modifier: true,
                 local_cursor: true,
                 cursor_images: false,
@@ -478,7 +494,7 @@ impl Viewer {
                     for packet in self.video.push(&frame.payload).unwrap() {
                         let h = packet.header;
                         self.seen.push(match h.frame_kind {
-                            FrameKind::H264Config => Seen::Config,
+                            FrameKind::H264Config => Seen::Config(h.display_index),
                             kind => {
                                 acks.push(h.seq);
                                 self.media.push(h.seq);
@@ -495,9 +511,17 @@ impl Viewer {
                         PluginControlMessage::CapturePaused { reason } => {
                             self.seen.push(Seen::Paused(reason))
                         }
-                        PluginControlMessage::CaptureResumed { seq, locked } => {
-                            self.seen.push(Seen::Resumed(seq, locked))
-                        }
+                        PluginControlMessage::CaptureResumed {
+                            seq,
+                            locked,
+                            display_index,
+                            display_id,
+                        } => self.seen.push(Seen::Resumed(
+                            seq,
+                            locked,
+                            display_index.expect("resume index"),
+                            display_id.expect("resume display"),
+                        )),
                         PluginControlMessage::DisplaysChanged {
                             active_display_index,
                             ..
@@ -556,9 +580,9 @@ fn is_picture_of(display_id: u32) -> impl Fn(&Seen) -> bool {
 fn assert_starts_with(seen: &[Seen], index: u8, display_id: u32) {
     let video: Vec<&Seen> = seen
         .iter()
-        .filter(|s| matches!(s, Seen::Config | Seen::Picture(..)))
+        .filter(|s| matches!(s, Seen::Config(_) | Seen::Picture(..)))
         .collect();
-    assert_eq!(video.first(), Some(&&Seen::Config), "{seen:?}");
+    assert_eq!(video.first(), Some(&&Seen::Config(index)), "{seen:?}");
     assert!(matches!(video[1], Seen::Picture(_, true, _)), "{seen:?}");
     for s in video {
         if let Seen::Picture(shown_as, _, ts) = s {
@@ -899,7 +923,7 @@ async fn legacy_host_keeps_v1_video_across_lock_sleep_and_unlock() {
         viewer
             .until(
                 "a restart",
-                |s| matches!(s, Seen::Resumed(_, l) if *l == locked),
+                |s| matches!(s, Seen::Resumed(_, l, ..) if *l == locked),
             )
             .await;
         if !viewer.seen.iter().any(is_picture_of(FIRST)) {
@@ -908,9 +932,12 @@ async fn legacy_host_keeps_v1_video_across_lock_sleep_and_unlock() {
                 .await;
         }
         assert_starts_with(&viewer.seen, 0, FIRST);
-        assert!(viewer
-            .seen
-            .contains(&Seen::Resumed(*viewer.media.last().unwrap(), locked)));
+        assert!(viewer.seen.contains(&Seen::Resumed(
+            *viewer.media.last().unwrap(),
+            locked,
+            0,
+            FIRST,
+        )));
         assert!(viewer
             .seen
             .contains(&Seen::Picture(0, true, stamp(FIRST, n, 0))));
@@ -918,4 +945,147 @@ async fn legacy_host_keeps_v1_video_across_lock_sleep_and_unlock() {
     }
     assert_eq!(desk.captures_of(FIRST), 4);
     assert!(viewer.media.windows(2).all(|pair| pair[1] > pair[0]));
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Change {
+    Renumber,
+    Select,
+    Replace,
+}
+
+// The capture worker sees the physical layout independently of the host's periodic poll.
+async fn checked_display_change(change: Change, poll_first: bool) {
+    let desk = Desk::new(Duration::from_millis(10));
+    desk.capture_status.store(256, Ordering::SeqCst);
+    let old_index = u8::from(change == Change::Renumber);
+    let old_id = if old_index == 1 { SECOND } else { FIRST };
+    let index = u8::from(change == Change::Select);
+    let mut viewer = Viewer::open_at(desk.clone(), SessionMode::Control, old_index).await;
+    viewer
+        .until("initial resume", |s| matches!(s, Seen::Resumed(..)))
+        .await;
+    assert_starts_with(&viewer.seen, old_index, old_id);
+    let previous = desk.capture(old_id, 1).await;
+    let mut layout = desk.list_displays();
+    if change == Change::Select {
+        // The host polls a new name for the other display without moving it.
+        layout[1].name = "Second".into();
+    } else {
+        layout.remove(0);
+        layout[0].index = 0;
+        layout[0].primary = true;
+    }
+    *desk.layout.lock().unwrap() = Some(layout.clone());
+    viewer.seen.clear();
+    viewer.media.clear();
+    if poll_first {
+        viewer.polls.send(layout.clone()).await.unwrap();
+        viewer
+            .until("the new display list", |s| *s == Seen::Switched(0))
+            .await;
+    }
+    match change {
+        Change::Renumber if !poll_first => {
+            // The monitor requests a new stream before the next global list.
+            desk.capture_status.store(512, Ordering::SeqCst);
+        }
+        Change::Select => viewer.select(1).await,
+        Change::Replace if !poll_first => {
+            // A selection from the previous list names the replacement by its former index.
+            viewer.select(1).await;
+        }
+        _ => {}
+    }
+    if !viewer.seen.iter().any(|s| matches!(s, Seen::Resumed(..))) {
+        viewer
+            .until("the first resumed picture", |s| matches!(s, Seen::Resumed(..)))
+            .await;
+    }
+    let paused = viewer
+        .seen
+        .iter()
+        .position(|s| matches!(s, Seen::Paused(_)))
+        .expect("a pause before the new picture");
+    let first = &viewer.seen[paused..];
+    assert_starts_with(first, index, SECOND);
+    assert!(first.contains(&Seen::Picture(index, true, stamp(SECOND, 1, 0))));
+    let earlier = viewer.seen[..paused]
+        .iter()
+        .filter(|s| matches!(s, Seen::Picture(..)))
+        .count();
+    assert!(first.contains(&Seen::Resumed(viewer.media[earlier], false, index, SECOND)));
+
+    if !poll_first {
+        let before_poll = stamp(SECOND, 1, 1);
+        desk.late_picture(SECOND, 1);
+        viewer
+            .until("a picture before the poll", |s| {
+                matches!(s, Seen::Picture(_, _, ts) if *ts == before_poll)
+            })
+            .await;
+        viewer.polls.send(layout).await.unwrap();
+        viewer
+            .until("the matching poll", |s| *s == Seen::Switched(index))
+            .await;
+    }
+
+    assert!(previous.is_closed());
+    assert!(previous
+        .try_send(picture(old_id, stamp(old_id, 0, 9)))
+        .is_err());
+    let next = stamp(SECOND, 1, 2);
+    desk.late_picture(SECOND, 2);
+    viewer
+        .until("a picture after the poll", |s| {
+            matches!(s, Seen::Picture(_, _, ts) if *ts == next)
+        })
+        .await;
+    viewer.rest(100).await;
+    let after = &viewer.seen[paused..];
+    assert_starts_with(after, index, SECOND);
+    assert!(after.iter().all(|s| match s {
+        Seen::Config(i) => *i == index,
+        Seen::Picture(_, _, ts) => *ts >= stamp(SECOND, 1, 0),
+        _ => true,
+    }));
+    assert_eq!(
+        after.iter().filter(|s| matches!(s, Seen::Paused(_))).count(),
+        1
+    );
+    assert_eq!(
+        after.iter().filter(|s| matches!(s, Seen::Resumed(..))).count(),
+        1
+    );
+    assert_eq!(desk.captures.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn same_display_new_index_poll_first() {
+    checked_display_change(Change::Renumber, true).await;
+}
+
+#[tokio::test]
+async fn same_display_new_index_capture_first() {
+    checked_display_change(Change::Renumber, false).await;
+}
+
+#[tokio::test]
+async fn selected_display_poll_first() {
+    checked_display_change(Change::Select, true).await;
+}
+
+#[tokio::test]
+async fn selected_display_capture_first() {
+    checked_display_change(Change::Select, false).await;
+}
+
+#[tokio::test]
+async fn same_index_new_display_poll_first() {
+    checked_display_change(Change::Replace, true).await;
+}
+
+#[tokio::test]
+async fn same_index_new_display_capture_first() {
+    checked_display_change(Change::Replace, false).await;
 }

@@ -54,12 +54,14 @@ impl Recovery {
 
 // Only an explicit permission denial is forwarded as an error. A cancelled
 // sender represents a failed attempt and uses the same budget as an early stop.
-type Opened = Result<mpsc::Receiver<CaptureEvent>, String>;
+type Opened = Result<(u8, mpsc::Receiver<CaptureEvent>), String>;
 
 pub(super) struct Checked {
     backend: Arc<dyn PlatformBackend>,
     target: CaptureTarget,
     pub(super) state: u64,
+    // A concurrent poll's expected index while opening, then the stream's own index.
+    pub(super) index: Option<u8>,
     pub(super) interrupted: Arc<Semaphore>,
     pub(super) overdue: bool,
     pause: Option<&'static str>,
@@ -81,6 +83,7 @@ impl Checked {
             backend,
             target,
             state,
+            index: None,
             interrupted: Arc::new(Semaphore::new(0)),
             overdue: false,
             pause: None,
@@ -112,6 +115,9 @@ impl Checked {
 
     pub(super) fn set_target(&mut self, target: CaptureTarget) {
         let previous = self.target;
+        if previous == target {
+            return;
+        }
         self.target = target;
         if previous.display_id != target.display_id {
             self.reset(self.current_state(), Instant::now());
@@ -119,6 +125,29 @@ impl Checked {
             if tx.send(target).is_err() {
                 self.interrupted.close();
             }
+        }
+    }
+
+    // A poll may lead a native restart or confirm the index that restart already found.
+    pub(super) fn renumber(&mut self, index: u8) {
+        if self.changes.is_none() || self.index == Some(index) {
+            return;
+        }
+        if self.opening.is_some() {
+            self.index = Some(index);
+        } else {
+            self.retire_index();
+        }
+    }
+
+    fn retire_index(&mut self) {
+        let now = Instant::now();
+        if let Some(wait) = &mut self.recovery {
+            // Still waiting for a first picture. Keep the existing pause and recovery budget.
+            wait.due = now;
+            self.stop();
+        } else {
+            self.reset(self.current_state(), now);
         }
     }
 
@@ -130,6 +159,7 @@ impl Checked {
 
     fn stop(&mut self) {
         self.interrupted.close();
+        self.index = None;
         self.events = None;
         self.opening = None;
         self.changes = None;
@@ -184,6 +214,19 @@ impl Checked {
                 {
                     return;
                 }
+                // Resolve the physical display on the worker, independently of the host poll.
+                let Some(display) = backend
+                    .list_displays()
+                    .into_iter()
+                    .find(|d| d.id == target.display_id)
+                else {
+                    return;
+                };
+                if interrupted.is_closed()
+                    || backend.capture_state(target.display_id) != Some(state)
+                {
+                    return;
+                }
                 let (mut stream, events) =
                     match backend.start_checked_capture(target, state, interrupted.clone()) {
                         Ok(pair) => pair,
@@ -194,7 +237,7 @@ impl Checked {
                             return;
                         }
                     };
-                if result.send(Ok(events)).is_err() {
+                if result.send(Ok((display.index, events))).is_err() {
                     return;
                 }
                 while runtime.block_on(rx.changed()).is_ok() {
@@ -281,7 +324,12 @@ impl Checked {
                         continue;
                     }
                     match result {
-                        Ok(Ok(events)) => {
+                        Ok(Ok((index, events))) => {
+                            if self.index.is_some_and(|expected| expected != index) {
+                                self.retire_index();
+                                continue;
+                            }
+                            self.index = Some(index);
                             self.events = Some(events);
                             if let Some(wait) = &mut self.recovery {
                                 wait.started(Instant::now());

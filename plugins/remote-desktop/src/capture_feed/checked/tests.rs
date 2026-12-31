@@ -4,7 +4,7 @@ use crate::platform::InputResult;
 use rd_protocol::{
     CursorShape, DisplayInfo, PermissionKind, PermissionsState, RemoteDesktopInputEvent,
 };
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 
 const DISPLAY: u32 = 42;
 const TARGET: CaptureTarget = CaptureTarget {
@@ -51,6 +51,7 @@ struct Attempt {
 
 struct Desk {
     state: AtomicU64,
+    index: AtomicU8,
     permitted: AtomicBool,
     attempts: mpsc::UnboundedSender<Attempt>,
 }
@@ -80,7 +81,15 @@ impl PlatformBackend for Desk {
         panic!("permission requests are not part of capture")
     }
     fn list_displays(&self) -> Vec<DisplayInfo> {
-        Vec::new()
+        vec![DisplayInfo {
+            id: DISPLAY,
+            index: self.index.load(Ordering::SeqCst),
+            name: "Display".into(),
+            width: TARGET.width,
+            height: TARGET.height,
+            scale_factor: 1.0,
+            primary: true,
+        }]
     }
     fn cursor_state(&self, _: u32) -> Option<(f64, f64, bool, CursorShape)> {
         None
@@ -134,6 +143,7 @@ fn open(state: u64) -> (Arc<Desk>, CaptureFeed, mpsc::UnboundedReceiver<Attempt>
     let (attempts, rx) = mpsc::unbounded_channel();
     let desk = Arc::new(Desk {
         state: AtomicU64::new(state),
+        index: AtomicU8::new(0),
         permitted: AtomicBool::new(true),
         attempts,
     });
@@ -330,4 +340,31 @@ async fn an_interrupted_start_is_backed_off_even_after_a_duplicate_retry() {
     assert!(capture.changes.is_some());
     let fresh = setup(&mut feed, &mut attempts).await;
     first_frame(&mut feed, &fresh, 1).await;
+}
+
+#[tokio::test]
+async fn a_matching_poll_during_setup_uses_the_same_start() {
+    let (_, mut feed, mut attempts) = open(0);
+    pause(&mut feed, "unlocked").await;
+    let pending = setup(&mut feed, &mut attempts).await;
+    feed.renumber(0);
+    assert!(!pending.interrupted.is_closed());
+    first_frame(&mut feed, &pending, 1).await;
+    assert_eq!(feed.picture_index(1), 0);
+    assert!(attempts.is_empty());
+}
+
+#[tokio::test]
+async fn a_new_index_during_setup_retires_the_pending_result_under_one_pause() {
+    let (desk, mut feed, mut attempts) = open(0);
+    pause(&mut feed, "unlocked").await;
+    let pending = setup(&mut feed, &mut attempts).await;
+    desk.index.store(1, Ordering::SeqCst);
+    feed.renumber(1);
+    pending.frames.try_send(picture(DISPLAY, 1)).unwrap();
+    pending.finish.send(()).unwrap();
+    let fresh = setup(&mut feed, &mut attempts).await;
+    assert!(pending.interrupted.is_closed());
+    first_frame(&mut feed, &fresh, 2).await;
+    assert_eq!(feed.picture_index(0), 1);
 }

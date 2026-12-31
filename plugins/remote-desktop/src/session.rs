@@ -1606,7 +1606,7 @@ impl ViewerPipeline {
         let meta = FrameEncodeMeta {
             width: self.target_w,
             height: self.target_h,
-            display_index: self.active_display_index,
+            display_index: self.feed.picture_index(self.active_display_index),
             timestamp_us: frame.timestamp_us,
             cursor_included: frame.cursor_included,
             emit_config,
@@ -1784,7 +1784,7 @@ impl ViewerPipeline {
 
         // The next frame is a keyframe after a switch, so leaving these out breaks no picture.
         let of_shown_display = out.meta.captured_at >= self.shown_since
-            && out.meta.display_index == self.active_display_index;
+            && out.meta.display_index == self.feed.picture_index(self.active_display_index);
         if !of_shown_display {
             if self.pending_frame.is_some() {
                 self.flush_pending_frame();
@@ -1887,6 +1887,8 @@ impl ViewerPipeline {
                         .capture_notice(PluginControlMessage::CaptureResumed {
                             seq: frame_seq,
                             locked,
+                            display_id: Some(self.active_display().id),
+                            display_index: Some(out.meta.display_index),
                         })
                         .await
                     {
@@ -2214,6 +2216,9 @@ async fn run_viewer_loop(
                         let target = next.map(|d| d.id);
                         let switched = prev.map(|d| d.id) != target;
                         let reconfigure = prev != next;
+                        if !switched && target.is_some() && index != pipeline.active_display_index {
+                            pipeline.feed.renumber(index);
+                        }
                         pipeline.displays = new_displays;
                         pipeline.active_display_index = index;
                         if reconfigure {

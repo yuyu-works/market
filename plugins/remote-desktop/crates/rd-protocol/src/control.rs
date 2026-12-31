@@ -358,8 +358,15 @@ pub enum HostControlMessage {
 pub enum PluginControlMessage {
     #[serde(rename = "capture.paused")]
     CapturePaused { reason: String },
-    #[serde(rename = "capture.resumed")]
-    CaptureResumed { seq: u32, locked: bool },
+    #[serde(rename = "capture.resumed", rename_all = "camelCase")]
+    CaptureResumed {
+        seq: u32,
+        locked: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        display_id: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        display_index: Option<u8>,
+    },
     #[serde(rename = "session.ready", rename_all = "camelCase")]
     SessionReady {
         viewer_id: String,
@@ -967,6 +974,9 @@ fn capture_notices_share_the_control_fifo_with_legacy_messages() {
     for body in [
         serde_json::json!({"type":"capture.paused","reason":"sleep"}),
         serde_json::json!({"type":"capture.resumed","seq":42,"locked":true}),
+        serde_json::json!({
+            "type":"capture.resumed","seq":44,"locked":false,"displayId":22,"displayIndex":0
+        }),
     ] {
         let wire = encode_control_message(&body).unwrap();
         assert!(decoder

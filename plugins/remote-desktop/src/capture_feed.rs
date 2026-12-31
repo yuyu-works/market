@@ -138,6 +138,16 @@ impl CaptureFeed {
             .is_none_or(checked::Checked::is_current)
     }
 
+    pub fn picture_index(&self, polled: u8) -> u8 {
+        self.checked.as_ref().and_then(|c| c.index).unwrap_or(polled)
+    }
+
+    pub fn renumber(&mut self, index: u8) {
+        if let Some(capture) = &mut self.checked {
+            capture.renumber(index);
+        }
+    }
+
     pub fn retry(&mut self) {
         if let Some(capture) = &mut self.checked {
             capture.retry();
