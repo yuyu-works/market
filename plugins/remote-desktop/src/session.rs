@@ -414,11 +414,26 @@ impl SessionManager {
 
         match payload.channel.as_str() {
             "rd/audio" => {
-                if !crate::audio::available() || payload.meta.as_ref().and_then(|m| m.get("v")).and_then(|v| v.as_u64()) != Some(1) {
-                    let _ = self.bus.reject_stream(stream_id, "audio_unsupported", "Unsupported audio").await;
+                if !crate::audio::available()
+                    || payload
+                        .meta
+                        .as_ref()
+                        .and_then(|m| m.get("v"))
+                        .and_then(|v| v.as_u64())
+                        != Some(1)
+                {
+                    let _ = self
+                        .bus
+                        .reject_stream(stream_id, "audio_unsupported", "Unsupported audio")
+                        .await;
                     return;
                 }
-                if self.bus.accept_stream(stream_id, peer_window, CONTROL_RECV_WINDOW).await.is_err() {
+                if self
+                    .bus
+                    .accept_stream(stream_id, peer_window, CONTROL_RECV_WINDOW)
+                    .await
+                    .is_err()
+                {
                     return;
                 }
                 if let Some(old) = self.audio.take() {

@@ -28,11 +28,18 @@ impl Drop for Encoder {
 impl Encoder {
     fn new() -> Result<Self> {
         let mut error = 0;
-        let state = unsafe { opus::opus_encoder_create(48000, 2, opus::OPUS_APPLICATION_AUDIO, &mut error) };
+        let state = unsafe {
+            opus::opus_encoder_create(48000, 2, opus::OPUS_APPLICATION_AUDIO, &mut error)
+        };
         if state.is_null() {
             return Err(FAILED);
         }
-        let encoder = Self { state, seq: 0, silent: 0, gap: false };
+        let encoder = Self {
+            state,
+            seq: 0,
+            silent: 0,
+            gap: false,
+        };
         for (key, value) in [
             (opus::OPUS_SET_BITRATE_REQUEST, 96000i32),
             (opus::OPUS_SET_INBAND_FEC_REQUEST, 1),
@@ -48,16 +55,26 @@ impl Encoder {
     fn encode(&mut self, pcm: &[f32; SAMPLES], timestamp: u64) -> Result<Option<Bytes>> {
         self.silent = if pcm.iter().all(|v| *v == 0.) {
             self.silent.saturating_add(1)
-        } else { 0 };
+        } else {
+            0
+        };
         if self.silent >= 10 {
             self.gap = true;
             return Ok(None);
         }
         let mut packet = vec![0; 16 + MAX_PACKET];
         let size = unsafe {
-            opus::opus_encode_float(self.state, pcm.as_ptr(), FRAME as i32, packet[16..].as_mut_ptr(), MAX_PACKET as i32)
+            opus::opus_encode_float(
+                self.state,
+                pcm.as_ptr(),
+                FRAME as i32,
+                packet[16..].as_mut_ptr(),
+                MAX_PACKET as i32,
+            )
         };
-        if size <= 0 { return Err(FAILED); }
+        if size <= 0 {
+            return Err(FAILED);
+        }
         packet.truncate(16 + size as usize);
         packet[0] = 1;
         packet[1] = std::mem::take(&mut self.gap) as u8;
@@ -81,7 +98,12 @@ struct Input {
 impl Input {
     fn new(tx: mpsc::Sender<Bytes>) -> Result<Self> {
         Ok(Self {
-            encoder: Encoder::new()?, pcm: [0.; SAMPLES], used: 0, timestamp: 0, tx, failed: false,
+            encoder: Encoder::new()?,
+            pcm: [0.; SAMPLES],
+            used: 0,
+            timestamp: 0,
+            tx,
+            failed: false,
         })
     }
 
@@ -95,8 +117,8 @@ impl Input {
             if self.used == 0 {
                 self.timestamp = start + pos as u64 * 1_000_000 / 96000;
             }
-            let count = (SAMPLES-self.used).min(samples.len()-pos);
-            self.pcm[self.used..self.used + count].copy_from_slice(&samples[pos..pos+count]);
+            let count = (SAMPLES - self.used).min(samples.len() - pos);
+            self.pcm[self.used..self.used + count].copy_from_slice(&samples[pos..pos + count]);
             self.used += count;
             pos += count;
             if self.used == SAMPLES {
@@ -126,7 +148,12 @@ mod native {
     }
 
     // The native side serializes all callbacks and detaches the context before returning.
-    unsafe extern "C" fn samples(context: *mut c_void, data: *const f32, frames: u32, time: u64) -> i32 {
+    unsafe extern "C" fn samples(
+        context: *mut c_void,
+        data: *const f32,
+        frames: u32,
+        time: u64,
+    ) -> i32 {
         let input = &mut *context.cast::<Input>();
         if input.alive() && !data.is_null() {
             let pcm = std::slice::from_raw_parts(data, frames as usize * 2);
@@ -139,7 +166,9 @@ mod native {
 
     pub fn run(tx: mpsc::Sender<Bytes>) -> Result<()> {
         let mut input = Input::new(tx)?;
-        if !input.alive() { return Ok(()); }
+        if !input.alive() {
+            return Ok(());
+        }
         let code = unsafe { rd_audio_run((&mut input as *mut Input).cast(), samples) };
         match code {
             0 if !input.failed => Ok(()),
@@ -153,8 +182,12 @@ mod native {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod native {
     use super::*;
-    pub fn available() -> bool { false }
-    pub fn run(_: mpsc::Sender<Bytes>) -> Result<()> { Err(UNSUPPORTED) }
+    pub fn available() -> bool {
+        false
+    }
+    pub fn run(_: mpsc::Sender<Bytes>) -> Result<()> {
+        Err(UNSUPPORTED)
+    }
 }
 
 pub use native::available;
@@ -183,14 +216,23 @@ impl Capture {
                     bytes[1] |= 1;
                     packet = Bytes::from(bytes);
                 }
-                match bus.send_frame_bytes(id, packet, Duration::from_millis(20)).await {
+                match bus
+                    .send_frame_bytes(id, packet, Duration::from_millis(20))
+                    .await
+                {
                     Ok(()) => gap = false,
                     Err(StreamSendError::CreditTimeout) => gap = true,
                     Err(_) => return,
                 }
             }
-            let code = worker.await.ok().and_then(|result| result.err()).unwrap_or(FAILED);
-            let _ = bus.cancel_stream(id, Some(PortError::new(code, code))).await;
+            let code = worker
+                .await
+                .ok()
+                .and_then(|result| result.err())
+                .unwrap_or(FAILED);
+            let _ = bus
+                .cancel_stream(id, Some(PortError::new(code, code)))
+                .await;
         });
         Self { id, sender }
     }

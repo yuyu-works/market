@@ -2,7 +2,9 @@ use super::*;
 use std::f32::consts::TAU;
 
 fn tone() -> Vec<f32> {
-    (0..FRAME).flat_map(|i| [(i as f32 * TAU / 48.).sin() * 0.5; 2]).collect()
+    (0..FRAME)
+        .flat_map(|i| [(i as f32 * TAU / 48.).sin() * 0.5; 2])
+        .collect()
 }
 
 #[test]
@@ -11,9 +13,15 @@ fn packets_resume_after_ten_zero_frames_and_wrap() {
     let zeros = [0.; SAMPLES];
     let data = tone();
     encoder.seq = u32::MAX;
-    let packet = encoder.encode(data.as_slice().try_into().unwrap(), 123).unwrap().unwrap();
+    let packet = encoder
+        .encode(data.as_slice().try_into().unwrap(), 123)
+        .unwrap()
+        .unwrap();
     assert_eq!(&packet[0..2], &[1, 0]);
-    assert_eq!(u16::from_be_bytes([packet[2],packet[3]]) as usize, packet.len()-16);
+    assert_eq!(
+        u16::from_be_bytes([packet[2], packet[3]]) as usize,
+        packet.len() - 16
+    );
     assert_eq!(&packet[4..8], &u32::MAX.to_be_bytes());
     assert_eq!(&packet[8..16], &123u64.to_be_bytes());
     for i in 0..9 {
@@ -23,8 +31,20 @@ fn packets_resume_after_ten_zero_frames_and_wrap() {
     for _ in 0..300 {
         assert!(encoder.encode(&zeros, 0).unwrap().is_none());
     }
-    assert_eq!(encoder.encode(data.as_slice().try_into().unwrap(), 0).unwrap().unwrap()[1], 1);
-    assert_eq!(encoder.encode(data.as_slice().try_into().unwrap(), 0).unwrap().unwrap()[1], 0);
+    assert_eq!(
+        encoder
+            .encode(data.as_slice().try_into().unwrap(), 0)
+            .unwrap()
+            .unwrap()[1],
+        1
+    );
+    assert_eq!(
+        encoder
+            .encode(data.as_slice().try_into().unwrap(), 0)
+            .unwrap()
+            .unwrap()[1],
+        0
+    );
 }
 
 #[test]
@@ -59,7 +79,14 @@ fn decode_tone(packet: &[u8]) -> bool {
     unsafe {
         let decoder = opus::opus_decoder_create(48000, 2, &mut error);
         assert!(!decoder.is_null());
-        let samples = opus::opus_decode_float(decoder, packet[16..].as_ptr(), (packet.len()-16) as i32, pcm.as_mut_ptr(), FRAME as i32, 0);
+        let samples = opus::opus_decode_float(
+            decoder,
+            packet[16..].as_ptr(),
+            (packet.len() - 16) as i32,
+            pcm.as_mut_ptr(),
+            FRAME as i32,
+            0,
+        );
         opus::opus_decoder_destroy(decoder);
         assert_eq!(samples, FRAME as i32);
     }
@@ -69,6 +96,9 @@ fn decode_tone(packet: &[u8]) -> bool {
 #[test]
 fn opus_round_trip_has_960_stereo_frames() {
     let mut encoder = Encoder::new().unwrap();
-    let packet = encoder.encode(tone().as_slice().try_into().unwrap(), 0).unwrap().unwrap();
+    let packet = encoder
+        .encode(tone().as_slice().try_into().unwrap(), 0)
+        .unwrap()
+        .unwrap();
     assert!(decode_tone(&packet));
 }
