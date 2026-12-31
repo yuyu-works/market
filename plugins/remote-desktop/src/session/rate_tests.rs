@@ -31,6 +31,7 @@ fn pipeline_with_backend(
         cursor_images: false,
     };
     let pipeline = ViewerPipeline {
+        capture: Default::default(),
         display_stage: DisplayStage::AwaitingPicture,
         bus: StreamBusClient::from_async_stream(client).handle,
         video_stream_id: 4,
@@ -653,4 +654,60 @@ async fn a_static_first_sample_can_start_video_even_without_dirty_rects() {
         panic!("missing first frame");
     };
     assert!(options.force_keyframe && meta.emit_config);
+}
+
+#[tokio::test]
+async fn capture_pause_retires_encoding_replay_and_credit_on_the_same_display() {
+    let (mut p, mut queue, _) = pipeline();
+    p.on_captured_frame(picture(1), false);
+    let EncoderWorkerCmd::Encode { meta, .. } = queue.try_recv().unwrap() else {
+        panic!("expected an encode");
+    };
+    let seq = p.abr.alloc_seq();
+    let now = Instant::now();
+    p.abr.on_media_frame_sent(seq, 1000, true, true, now);
+    p.pending_frame = Some(picture(2));
+    p.last_sent_avcc = Some(vec![1, 2]);
+    p.tail_timer_deadline = Some(now);
+    p.static_refine_deadline = Some(now);
+    p.display_stage = DisplayStage::Streaming;
+    p.invalidate_picture();
+    assert!(p.pending_frame.is_none() && p.last_frame.is_none());
+    assert!(p.last_sent_avcc.is_none() && p.static_refine_deadline.is_none());
+    assert!(p.tail_timer_deadline.is_none());
+    assert_eq!(p.abr.in_flight_count(), 0);
+    assert!(p.abr.alloc_seq() > seq);
+    p.request_keyframe();
+    p.trigger_static_refinement_at(now + Duration::from_secs(5));
+    let input = Mutex::new(InputRoutingState::new(
+        SessionMode::Control,
+        p.displays.clone(),
+        0,
+        false,
+    ));
+    let late = AsyncEncodedOutput {
+        meta,
+        encoded_at: Instant::now(),
+        frame: Some(EncodedFrame {
+            avcc_config: Some(vec![1, 2]),
+            payload: vec![3],
+            is_keyframe: true,
+            hardware_encoded: true,
+        }),
+    };
+    assert!(p.handle_encoded_output(late, &input).await);
+    assert!(queue.try_recv().is_err());
+    assert!(input.lock().unwrap().route().is_none());
+    p.on_captured_frame(picture(3), false);
+    let EncoderWorkerCmd::Encode {
+        frame,
+        options,
+        meta,
+        ..
+    } = queue.try_recv().unwrap()
+    else {
+        panic!("expected a new encode");
+    };
+    assert!(options.force_keyframe && meta.emit_config);
+    assert_eq!(frame.timestamp_us, 3);
 }

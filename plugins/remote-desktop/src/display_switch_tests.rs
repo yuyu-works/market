@@ -55,6 +55,7 @@ pub(crate) struct Desk {
     capture_started: tokio::sync::Notify,
     running: Arc<AtomicUsize>,
     pub(crate) capture_updates: Arc<Mutex<Vec<u32>>>,
+    pub(crate) capture_status: std::sync::atomic::AtomicU64,
     permitted: AtomicBool,
     displays_on: AtomicBool,
     encode_time: Duration,
@@ -114,6 +115,7 @@ impl Desk {
             capture_started: tokio::sync::Notify::new(),
             running: Arc::default(),
             capture_updates: Arc::default(),
+            capture_status: Default::default(),
             permitted: AtomicBool::new(true),
             displays_on: AtomicBool::new(true),
             encode_time,
@@ -245,6 +247,10 @@ impl PlatformBackend for Desk {
             })
             .collect()
     }
+    fn capture_state(&self, _: u32) -> Option<u64> {
+        let state = self.capture_status.load(Ordering::SeqCst);
+        (state != 0).then_some(state)
+    }
     fn start_capture(
         &self,
         display_id: u32,
@@ -341,6 +347,8 @@ impl PlatformBackend for Desk {
 #[derive(Debug, Clone, PartialEq)]
 enum Seen {
     Ready,
+    Paused(String),
+    Resumed(u32, bool),
     /// `displays.changed`, with the display that is active now.
     Switched(u8),
     Notice(NoticeCode),
@@ -355,6 +363,7 @@ struct Viewer {
     control: ControlMessageDecoder,
     video: VideoPacketDecoder,
     seen: Vec<Seen>,
+    media: Vec<u32>,
 }
 
 impl Viewer {
@@ -381,6 +390,7 @@ impl Viewer {
             control: ControlMessageDecoder::new(),
             video: VideoPacketDecoder::new(),
             seen: Vec::new(),
+            media: Vec::new(),
         };
         for (stream_id, channel) in [(CONTROL, "rd/control"), (VIDEO, "rd/video")] {
             let open = encode_open_payload(&OpenPayload {
@@ -471,6 +481,7 @@ impl Viewer {
                             FrameKind::H264Config => Seen::Config,
                             kind => {
                                 acks.push(h.seq);
+                                self.media.push(h.seq);
                                 let key = kind == FrameKind::H264Key;
                                 Seen::Picture(h.display_index, key, h.timestamp_us)
                             }
@@ -481,6 +492,12 @@ impl Viewer {
                 for message in self.control.push(&frame.payload).unwrap() {
                     match message {
                         PluginControlMessage::SessionReady { .. } => self.seen.push(Seen::Ready),
+                        PluginControlMessage::CapturePaused { reason } => {
+                            self.seen.push(Seen::Paused(reason))
+                        }
+                        PluginControlMessage::CaptureResumed { seq, locked } => {
+                            self.seen.push(Seen::Resumed(seq, locked))
+                        }
                         PluginControlMessage::DisplaysChanged {
                             active_display_index,
                             ..
@@ -850,4 +867,55 @@ async fn app_rate_changes_leave_capture_at_the_preset_fps() {
         .await;
     // Only the two presets, cursor change and display selection update capture.
     assert_eq!(*desk.capture_updates.lock().unwrap(), [60, 60, 30, 30]);
+}
+
+#[tokio::test]
+async fn legacy_host_keeps_v1_video_across_lock_sleep_and_unlock() {
+    let desk = Desk::new(Duration::from_millis(20));
+    desk.capture_status.store(256, Ordering::SeqCst);
+    let mut viewer = Viewer::open_in_mode(desk.clone(), SessionMode::Control).await;
+    for (n, locked) in [false, true, true, false].into_iter().enumerate() {
+        if n > 0 {
+            let (pending, reason) = [(0, ""), (2, "locked"), (4, "sleep"), (3, "unlocked")][n];
+            let base = (n as u64 + 1) * 256;
+            desk.capture_status.store(base + pending, Ordering::SeqCst);
+            viewer
+                .until("a pause", |s| matches!(s, Seen::Paused(r) if r == reason))
+                .await;
+            viewer.seen.clear();
+            desk.late_picture(FIRST, 9);
+            viewer.send(HostControlMessage::VideoRequestKeyframe).await;
+            viewer
+                .send(HostControlMessage::Input {
+                    event: RemoteDesktopInputEvent::Text { text: "x".into() },
+                })
+                .await;
+            viewer.rest(100).await;
+            assert!(desk.inputs.lock().unwrap().is_empty());
+            assert!(!viewer.seen.iter().any(is_picture_of(FIRST)));
+            desk.capture_status
+                .store(base + u64::from(locked), Ordering::SeqCst);
+        }
+        viewer
+            .until(
+                "a restart",
+                |s| matches!(s, Seen::Resumed(_, l) if *l == locked),
+            )
+            .await;
+        if !viewer.seen.iter().any(is_picture_of(FIRST)) {
+            viewer
+                .until("the first picture", is_picture_of(FIRST))
+                .await;
+        }
+        assert_starts_with(&viewer.seen, 0, FIRST);
+        assert!(viewer
+            .seen
+            .contains(&Seen::Resumed(*viewer.media.last().unwrap(), locked)));
+        assert!(viewer
+            .seen
+            .contains(&Seen::Picture(0, true, stamp(FIRST, n, 0))));
+        viewer.seen.clear();
+    }
+    assert_eq!(desk.captures_of(FIRST), 4);
+    assert!(viewer.media.windows(2).all(|pair| pair[1] > pair[0]));
 }

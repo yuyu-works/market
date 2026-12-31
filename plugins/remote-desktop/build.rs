@@ -9,6 +9,7 @@ const SWIFT_SOURCES: &[&str] = &[
     "native/macos/CoverFilters.swift",
     "native/macos/CoverPanel.swift",
     "native/macos/ScreenCover.swift",
+    "native/macos/CaptureState.swift",
 ];
 
 fn main() {

@@ -292,10 +292,14 @@ async fn run_host(
 
                         last_permissions = backend.probe_permissions();
                         last_displays = backend.list_displays();
+                        let mut capabilities = rd_protocol::stdio::ready_capabilities(cover_supported);
+                        if backend.platform_name() == "darwin" && !should_use_synthetic_source() {
+                            capabilities.push("capture.pause".into());
+                        }
                         let ready = PluginStdioMessage::RdReady {
                             version: PLUGIN_VERSION.to_string(),
                             protocol_version,
-                            capabilities: rd_protocol::stdio::ready_capabilities(cover_supported),
+                            capabilities,
                             platform: backend.platform_name().to_string(),
                             hardware_encoder: backend.hardware_encoder_available(),
                             permissions: last_permissions,

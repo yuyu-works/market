@@ -356,6 +356,10 @@ pub enum HostControlMessage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum PluginControlMessage {
+    #[serde(rename = "capture.paused")]
+    CapturePaused { reason: String },
+    #[serde(rename = "capture.resumed")]
+    CaptureResumed { seq: u32, locked: bool },
     #[serde(rename = "session.ready", rename_all = "camelCase")]
     SessionReady {
         viewer_id: String,
@@ -954,5 +958,26 @@ mod tests {
         // Omitting `transportHint` omits the JSON key when serialized with `None`.
         let no_hint_json = serde_json::to_value(&legacy_start).unwrap();
         assert!(no_hint_json.get("transportHint").is_none());
+    }
+}
+
+#[test]
+fn capture_notices_share_the_control_fifo_with_legacy_messages() {
+    let mut decoder = ControlMessageDecoder::new();
+    for body in [
+        serde_json::json!({"type":"capture.paused","reason":"sleep"}),
+        serde_json::json!({"type":"capture.resumed","seq":42,"locked":true}),
+    ] {
+        let wire = encode_control_message(&body).unwrap();
+        assert!(decoder
+            .push::<PluginControlMessage>(&wire[..3])
+            .unwrap()
+            .is_empty());
+        let notice = decoder
+            .push::<PluginControlMessage>(&wire[3..])
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(serde_json::to_value(notice).unwrap(), body);
     }
 }
