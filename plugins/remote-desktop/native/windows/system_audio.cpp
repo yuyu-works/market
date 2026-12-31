@@ -9,7 +9,7 @@
 #include <vector>
 
 using namespace Microsoft::WRL;
-using Callback = int (*)(void*, const float*, UINT32, UINT64);
+using OutputCallback = int (*)(void*, const float*, UINT32, UINT64);
 
 namespace {
 DWORD parentPid() {
@@ -47,7 +47,7 @@ public:
     }
 };
 
-HRESULT excludingApp(ComPtr<IAudioClient>& client, void* ctx, Callback send) {
+HRESULT excludingApp(ComPtr<IAudioClient>& client, void* ctx, OutputCallback send) {
     AUDIOCLIENT_ACTIVATION_PARAMS params{};
     params.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
     params.ProcessLoopbackParams.ProcessLoopbackMode = PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE;
@@ -77,7 +77,7 @@ int failure(HRESULT hr) {
     return hr == E_ACCESSDENIED ? 2 : 3;
 }
 
-int run(void* ctx, Callback send) {
+int run(void* ctx, OutputCallback send) {
     ComPtr<IMMDeviceEnumerator> devices;
     auto hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
                                IID_PPV_ARGS(&devices));
@@ -136,7 +136,7 @@ int run(void* ctx, Callback send) {
 
 extern "C" int rd_audio_available() { return 1; }
 
-extern "C" int rd_audio_run(void* ctx, Callback send) {
+extern "C" int rd_audio_run(void* ctx, OutputCallback send) {
     auto hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (FAILED(hr)) return failure(hr);
     auto result = run(ctx, send);
