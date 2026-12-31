@@ -1090,6 +1090,77 @@ test('sync-s3: a file that this computer cannot see for a while is not gone', as
   assert.equal((await b.hook('sync.deleteItem', removal('theme', '"older"'))).ok, false)
 })
 
+for (const [domain, expected] of [
+  ['settings', 'error'],
+  ['themes', 'blob_pending'],
+  ['skills', 'blob_pending'],
+  ['mcp', 'blob_pending'],
+  ['workflows', 'blob_pending'],
+  ['commands-roles', 'blob_pending'],
+  ['plugins', 'blob_pending'],
+  ['optional', 'blob_pending'],
+  ['memory', 'blob_pending'],
+  ['secrets', 'blob_pending'],
+  ['hosts-network', 'blob_pending'],
+  ['tasks-board', 'error'],
+  ['client-prefs', 'error'],
+]) {
+  test(`sync-s3: missing ${domain} content with supportsBlobPending: ${expected}`, async () => {
+    const { a, b, stored } = twoDevices('checks')
+    const item = { ...upload('example', 'cloud content'), domain }
+    await a.hook('sync.putItem', item)
+    const [file] = contents(stored)
+    const data = stored.get(file)
+    assert.ok(data)
+    stored.delete(file)
+    const get = () => b.hook('sync.getItem', { domain, itemId: item.itemId, supportsBlobPending: true })
+    if (expected === 'error') {
+      await assert.rejects(get(), {
+        message:
+          `The S3 storage does not show the content of ${domain}/example to this computer yet. ` +
+          'Sync goes on by itself in a while. ' +
+          'If you use a gateway such as Alist, connect all your computers to the same one.',
+      })
+    } else {
+      assert.equal(await get(), expected)
+    }
+    stored.set(file, data)
+    assert.equal((await get()).ciphertextBase64, item.ciphertextBase64)
+  })
+}
+
+test('sync-s3: only a caller that can retry one memory gets blob_pending', async () => {
+  const { a, b, stored, onItemReads } = twoDevices('checks')
+  const domain = 'memory'
+  const get = (itemId) => b.hook('sync.getItem', { domain, itemId, supportsBlobPending: true })
+  const first = { ...upload('note', 'x'.repeat(150_000)), domain }
+  await a.hook('sync.putItem', first)
+  const chunk = contents(stored).find((name) => name.includes('chunk'))
+  const data = stored.get(chunk)
+  assert.ok(data)
+  stored.delete(chunk)
+  const second = { ...upload('other', 'available'), domain }
+  await a.hook('sync.putItem', second)
+  assert.equal(await get('note'), 'blob_pending')
+  assert.equal((await get('other')).ciphertextBase64, second.ciphertextBase64)
+  const absent = { domain, itemId: 'absent', supportsBlobPending: true }
+  assert.deepEqual(await b.emit('sync.getItem', absent), [null])
+  await assert.rejects(b.hook('sync.getItem', { domain, itemId: 'note' }), /content of memory\/note to this computer yet/)
+  stored.set(chunk, data)
+  assert.equal((await get('note')).ciphertextBase64, first.ciphertextBase64)
+
+  onItemReads(() => {
+    throw new Error('connection failed')
+  })
+  await assert.rejects(get('note'), /connection failed/)
+  onItemReads(null)
+  const file = contents(stored).find((name) => !name.includes('chunk'))
+  const item = stored.get(file)
+  const envelope = JSON.parse(item.body)
+  stored.set(file, { ...item, body: JSON.stringify({ ...envelope, etag: 'wrong' }) })
+  await assert.rejects(get(envelope.itemId), /ETag mismatch/)
+})
+
 test('sync-s3: a sync stops for content that this computer cannot see yet, and a later one gets it', async () => {
   const { a, b, stored } = twoDevices('ignores')
   await a.hook('sync.putItem', upload('theme', 'v1'))

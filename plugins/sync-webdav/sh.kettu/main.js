@@ -48,6 +48,9 @@ const SETTLE_MS = 60 * 1000
  * its list of a folder for half an hour, so a computer that has one of its own sees new files late.
  */
 const MAX_UNSEEN_MS = 60 * 60 * 1000
+// On first sync, skipping settings or preferences can make local values look like new edits
+// that overwrite newer cloud values. Skipping an ungrouped project can leave it stuck in conflict.
+const NON_DEFERRABLE_DOMAINS = new Set(['settings', 'client-prefs', 'tasks-board'])
 /** A copy of the manifest that was read longer ago than this is read again before it is changed. */
 const MAX_COPY_AGE_MS = 5 * 1000
 /** How long a sync may look for lost items before it begins. */
@@ -1551,7 +1554,7 @@ async function handleListItems(req) {
 
 /**
  * @param {SyncBackendGetRequest} req
- * @returns {Promise<SyncBackendItem | null>}
+ * @returns {Promise<SyncBackendItem | 'blob_pending' | null>}
  */
 async function handleGetItem(req) {
   const cfg = await readConfig()
@@ -1584,6 +1587,9 @@ async function handleGetItem(req) {
       continue
     }
     if (!stored && !isSettled(meta.updatedAt, MAX_UNSEEN_MS)) {
+      if (req.supportsBlobPending === true && !NON_DEFERRABLE_DOMAINS.has(req.domain)) {
+        return 'blob_pending'
+      }
       throw new Error(
         'The WebDAV server does not show the content of ' +
           req.domain +

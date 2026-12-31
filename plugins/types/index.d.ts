@@ -493,6 +493,8 @@ export interface SyncBackendListResult {
 export interface SyncBackendGetRequest {
   domain: string
   itemId: string
+  /** Only callers with this flag accept 'blob_pending' for content not yet visible. */
+  supportsBlobPending?: true
 }
 
 /** 单个密文对象完整响应（`sync.getItem` 返回值，不存在返回 `null`）。 */
@@ -3017,7 +3019,7 @@ export interface KettuHookResults {
   'botChannel.test': BotChannelTestResult | void
   'sync.getStatus': SyncBackendStatus
   'sync.listItems': SyncBackendListResult
-  'sync.getItem': SyncBackendItem | null
+  'sync.getItem': SyncBackendItem | 'blob_pending' | null
   'sync.putItem': SyncBackendPutResult
   'sync.deleteItem': SyncBackendDeleteResult
   'sync.resetVault': SyncBackendResetResult
