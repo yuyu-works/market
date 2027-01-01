@@ -693,23 +693,26 @@ fn every_stereo_save_and_write_boundary_recovers_after_power_loss() {
                 at_boot.volume[0] += 1;
             }
             recovered.output.devices.insert("a".into(), at_boot.clone());
-            let waiting = file.as_ref().is_some_and(|bytes| {
+            let (waiting, arrived) = file.as_ref().map_or((false, false), |bytes| {
                 let disk: Records = serde_json::from_slice(bytes).unwrap();
                 let e = &disk["a"];
-                e.applied.mute == actual.mute
-                    && e.pending.as_ref().is_some_and(|p| {
-                        p.mute
-                            .iter()
-                            .zip(&e.applied.mute)
-                            .any(|(new, old)| new.1 && !old.1)
-                    })
+                let forward = e.pending.as_ref().filter(|p| {
+                    p.mute
+                        .iter()
+                        .zip(&e.applied.mute)
+                        .any(|(new, old)| new.1 && !old.1)
+                });
+                (
+                    forward.is_some() && e.applied.mute == actual.mute,
+                    forward.is_some_and(|p| p.mute == actual.mute),
+                )
             });
             let mut recovered = restart(recovered);
             if waiting {
                 assert!(recovered.path.exists(), "at {cut}");
                 advance(&mut recovered, 30_000, false);
             }
-            if local && !waiting {
+            if local && !waiting && !arrived {
                 assert!(recovered.output.writes.is_empty(), "at {cut}");
                 assert_eq!(recovered.output.devices["a"], at_boot);
             } else {
@@ -760,16 +763,21 @@ fn volume_change_at_ack_stops_before_the_second_channel() {
 
 // Drop the controller and every observation. The device and its accepted write
 // live independently, including when the process disappears mid-notification.
-fn reboot(c: Controller<Fake>) -> Controller<Fake> {
-    let output = Fake {
+fn after_exit(c: Controller<Fake>) -> Fake {
+    Fake {
         default: c.output.default,
         devices: c.output.devices,
         pending: c.output.pending,
-        path: c.path.clone(),
+        path: c.path,
         now: c.output.now,
         ..Default::default()
-    };
-    Controller::new(output, c.path, false).unwrap()
+    }
+}
+
+fn reboot(c: Controller<Fake>) -> Controller<Fake> {
+    let device = after_exit(c);
+    let path = device.path.clone();
+    Controller::new(device, path, false).unwrap()
 }
 
 #[test]
@@ -782,7 +790,13 @@ fn accepted_mute_survives_exit_before_ack_timeout_and_volume_change() {
         (stereo(), 2),
         (partly_muted, 1),
     ] {
-        for timing in ["exit", "timeout-restart", "volume", "restart-volume"] {
+        for timing in [
+            "exit",
+            "timeout-restart",
+            "volume",
+            "restart-volume",
+            "offline-volume",
+        ] {
             let mut c = setup();
             let queue = c.output.pending.clone();
             c.output.devices.insert("a".into(), original.clone());
@@ -800,7 +814,7 @@ fn accepted_mute_survives_exit_before_ack_timeout_and_volume_change() {
                 start(&mut c);
                 assert_eq!(c.output.now - sent, 750_000);
             }
-            if timing != "volume" {
+            if timing != "volume" && timing != "offline-volume" {
                 c = reboot(c);
             } else {
                 c.output.delay = false;
@@ -812,14 +826,30 @@ fn accepted_mute_survives_exit_before_ack_timeout_and_volume_change() {
                 expected.volume[0] += 5;
                 c.output.devices.get_mut("a").unwrap().volume = expected.volume.clone();
             }
-            c.output.now = sent + 4_999_000;
+            c.output.now = sent
+                + if timing == "offline-volume" {
+                    1_750_000
+                } else {
+                    4_999_000
+                };
             c.tick();
             assert!(c.path.exists());
             assert_eq!(c.output.watching.get("a"), Some(&channel));
             assert!(queue.lock().unwrap().is_some());
-            c.output.now += 1_000;
-            c.output.complete();
-            c.tick();
+            if timing == "offline-volume" {
+                let mut device = after_exit(c);
+                device.now = sent + 5_000_000;
+                device.complete();
+                assert!(device.path.exists());
+                assert_ne!(device.devices["a"].mute, original.mute);
+                device.now = sent + 34_000_000;
+                let path = device.path.clone();
+                c = Controller::new(device, path, false).unwrap();
+            } else {
+                c.output.now += 1_000;
+                c.output.complete();
+                c.tick();
+            }
             assert_eq!(c.output.devices["a"], expected);
             assert!(!c.path.exists());
             assert!(c.output.watching.is_empty());

@@ -351,25 +351,24 @@ impl<T: Output> Controller<T> {
             if actual == entry.applied && entry.awaiting_change {
                 continue;
             }
-            if !self.check_loopback && actual.mute == entry.applied.mute {
-                if let Some(channel) = entry.pending_mute() {
-                    let until = self.watch(&id, channel);
-                    if self.output.now_us() < until {
-                        continue;
-                    }
+            if let Some(channel) = entry.pending_mute().filter(|_| !self.check_loopback) {
+                if actual.mute == entry.applied.mute
+                    && self.output.now_us() < self.watch(&id, channel)
+                {
+                    continue;
                 }
-            }
-            if self
-                .records
-                .get_mut(&id)
-                .unwrap()
-                .wait_until
-                .take()
-                .is_some()
-            {
-                self.output.observe(&id, None);
-                // Volume is never ours to restore. While a mute can still arrive,
-                // keep the current volume and compare only the two mute layouts.
+                if self
+                    .records
+                    .get_mut(&id)
+                    .unwrap()
+                    .wait_until
+                    .take()
+                    .is_some()
+                {
+                    self.output.observe(&id, None);
+                }
+                // The write may have landed while we were down. Only a pending
+                // forward mute can match by layout alone, even without a timer.
                 if actual.mute != entry.applied.mute
                     && !entry
                         .pending
