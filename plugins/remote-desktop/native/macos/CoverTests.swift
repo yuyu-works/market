@@ -40,6 +40,11 @@ struct CoverTests {
             print("SKIP live desktop checks (requires an opted-in GitHub-hosted Mac)")
             return
         }
+        let display = CGMainDisplayID()
+        guard display != kCGNullDirectDisplay, CGDisplayIsActive(display) != 0 else {
+            print("SKIP live desktop checks including capture monitor (no active display)")
+            return
+        }
         if focusParent || focusOther {
             if focusOther { alarm(10) }
             try! checkFocusWindow(other: focusOther)
@@ -54,6 +59,7 @@ struct CoverTests {
             } else if focusChild {
                 checkFocusChild()
             } else {
+                checkCaptureMonitor(display)
                 try! checkIdleResize()
                 checkWindows()
                 checkInput()
@@ -63,6 +69,40 @@ struct CoverTests {
             kettu_rd_macos_stop_main_loop()
         }
         kettu_rd_macos_run_main_loop()
+    }
+
+    static func checkCaptureMonitor(_ display: CGDirectDisplayID) {
+        let monitor = CaptureMonitor()
+        // Exercise the real observers without posting lock or sleep events to other consumers.
+        let locks = NotificationCenter()
+        let workspace = NotificationCenter()
+        monitor.install(center: locks, workspace: workspace)
+
+        // Like the Rust reader, wait for word() itself to start the probe. verify() would mask a stall.
+        func expectDesktop(_ reason: String) {
+            let deadline = DispatchTime.now() + .seconds(2)
+            var phase: UInt64 = 5
+            repeat {
+                phase = monitor.word(display) & 0xff
+                if phase == 0 { return }
+                Thread.sleep(forTimeInterval: 0.03)
+            } while DispatchTime.now() < deadline
+            preconditionFailure("CaptureMonitor stuck in phase \(phase) after \(reason)")
+        }
+        func cycle(_ center: NotificationCenter, _ pause: Notification.Name,
+                   _ resume: Notification.Name, phase: UInt64) {
+            center.post(name: pause, object: nil)
+            precondition(monitor.word(display) & 0xff == phase, "missed \(pause.rawValue)")
+            center.post(name: resume, object: nil)
+            expectDesktop(resume.rawValue)
+        }
+        expectDesktop("first read")
+        cycle(locks, Notification.Name("com.apple.screenIsLocked"),
+              Notification.Name("com.apple.screenIsUnlocked"), phase: 2)
+        cycle(workspace, NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification, phase: 4)
+        cycle(workspace, NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification, phase: 4)
+        cycle(workspace, NSWorkspace.sessionDidResignActiveNotification,
+              NSWorkspace.sessionDidBecomeActiveNotification, phase: 5)
     }
 
     static func checkCaptureState() {

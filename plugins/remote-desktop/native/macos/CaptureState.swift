@@ -116,17 +116,17 @@ final class CaptureMonitor {
     private let lock = NSLock()
     private var state = CaptureState()
     private var probing = false
-    private var lastRead = DispatchTime(uptimeNanoseconds: 0)
+    // nil requests an immediate probe. A DispatchTime of zero means "now", not the past.
+    private var lastRead: DispatchTime?
 
     // Installed once by the process main loop. No capture or display activity is requested here.
-    func install() {
-        let center = DistributedNotificationCenter.default()
+    func install(center: NotificationCenter = DistributedNotificationCenter.default(),
+                 workspace: NotificationCenter = NSWorkspace.shared.notificationCenter) {
         for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
             _ = center.addObserver(forName: Notification.Name(name), object: nil, queue: nil) { [self] _ in
                 notify(.locked(locked))
             }
         }
-        let workspace = NSWorkspace.shared.notificationCenter
         let changes: [(Notification.Name, CaptureState.Notice)] = [
             (NSWorkspace.willSleepNotification, .systemSleep(true)),
             (NSWorkspace.didWakeNotification, .systemSleep(false)),
@@ -146,7 +146,7 @@ final class CaptureMonitor {
         lock.lock()
         let previous = state.revision
         state.notify(notice)
-        if state.revision != previous { lastRead = DispatchTime(uptimeNanoseconds: 0) }
+        if state.revision != previous { lastRead = nil }
         lock.unlock()
     }
 
@@ -157,10 +157,10 @@ final class CaptureMonitor {
         defer { lock.unlock() }
         if checkFlag { state.checkFlag(flag) }
         let now = DispatchTime.now()
-        if lastRead + .milliseconds(500) < now {
+        if let lastRead, lastRead + .milliseconds(500) < now {
             state.expire()
         }
-        if !probing && lastRead + .milliseconds(50) < now {
+        if !probing, lastRead.map({ $0 + .milliseconds(50) < now }) ?? true {
             probing = true
             let token = state.revision
             DispatchQueue.global(qos: .userInitiated).async { [self] in
