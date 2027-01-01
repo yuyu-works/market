@@ -8,10 +8,10 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
-        mpsc, Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 mod native;
 #[cfg(test)]
@@ -20,24 +20,37 @@ mod tests;
 #[derive(Default)]
 pub struct Signal {
     pub closed: AtomicBool,
-    audible: AtomicU64,
-    last: std::sync::OnceLock<Instant>,
-    recent: AtomicU64,
+    source: Mutex<Source>,
+}
+#[derive(Default)]
+struct Source {
+    endpoint: String,
+    since: u64,
+    level: Level,
+}
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Level {
+    generation: u64,
+    pub(crate) audible: Option<u64>,
 }
 impl Signal {
-    pub fn frame(&self, audible: bool) {
-        if audible {
-            let t = self.last.get_or_init(Instant::now);
-            self.recent
-                .store(t.elapsed().as_millis() as u64, Ordering::Relaxed);
-            self.audible.fetch_add(1, Ordering::Release);
+    #[cfg(any(windows, test))]
+    pub fn route(&self, endpoint: String, since: u64) {
+        let mut s = self.source.lock().unwrap();
+        s.endpoint = endpoint;
+        s.since = since;
+        s.level.generation = s.level.generation.wrapping_add(1);
+        s.level.audible = None;
+    }
+    pub fn frame(&self, first: u64) {
+        let mut s = self.source.lock().unwrap();
+        if first > s.since {
+            s.level.audible = Some(first);
         }
     }
-    fn sounding(&self) -> bool {
-        self.last.get().is_some_and(|t| {
-            (t.elapsed().as_millis() as u64).saturating_sub(self.recent.load(Ordering::Acquire))
-                < 60
-        })
+    pub(crate) fn latest(&self, id: &str) -> Option<Level> {
+        let s = self.source.lock().unwrap();
+        (s.endpoint == id).then_some(s.level)
     }
 }
 
@@ -86,6 +99,9 @@ impl Entry {
 type Records = BTreeMap<String, Entry>;
 
 trait Output {
+    fn now_us(&self) -> u64 {
+        crate::platform::capture_clock_us()
+    }
     fn current(&mut self) -> Option<String>;
     fn read(&mut self, id: &str, watch: bool) -> Option<Snapshot>;
     fn write(&mut self, id: &str, channel: u32, on: bool) -> bool;
@@ -145,7 +161,7 @@ struct Controller<T> {
     stream: Option<Arc<Signal>>,
     state: State,
     check_loopback: bool,
-    verify: Option<(Instant, u64)>,
+    verify: Option<(u64, u64)>,
 }
 impl<T: Output> Controller<T> {
     fn new(output: T, path: PathBuf, check_loopback: bool) -> io::Result<Self> {
@@ -204,7 +220,7 @@ impl<T: Output> Controller<T> {
         actual: &mut Snapshot,
         index: usize,
         on: bool,
-    ) -> Result<(), State> {
+    ) -> Result<u64, State> {
         let mut next = actual.clone();
         next.mute[index].1 = on;
         let mut entry = Entry {
@@ -223,6 +239,7 @@ impl<T: Output> Controller<T> {
             return Err(State::Unsupported);
         }
         let notified = self.output.wait_for_write();
+        let written = self.output.now_us();
         let readback = self.output.read(id, false);
         if !notified || readback.is_none() || readback.as_ref() == Some(&*actual) {
             // A late write may still land. Never discard the intent just because
@@ -236,7 +253,8 @@ impl<T: Output> Controller<T> {
         *actual = next;
         entry.applied = actual.clone();
         entry.pending = None;
-        self.journal(id, Some(entry))
+        self.journal(id, Some(entry))?;
+        Ok(written)
     }
 
     fn recover(&mut self) {
@@ -301,15 +319,16 @@ impl<T: Output> Controller<T> {
         self.stream = stream;
         self.tick();
     }
-    fn apply(&mut self, id: &str, mut snapshot: Snapshot) -> Result<(), State> {
+    fn apply(&mut self, id: &str, mut snapshot: Snapshot) -> Result<u64, State> {
         let before = snapshot.clone();
+        let mut written = 0;
         for i in 0..snapshot.mute.len() {
             if !snapshot.mute[i].1 {
-                self.change(id, &before, &mut snapshot, i, true)?;
+                written = self.change(id, &before, &mut snapshot, i, true)?;
             }
         }
         self.active = Some((id.into(), snapshot));
-        Ok(())
+        Ok(written)
     }
     fn tick(&mut self) {
         let Some(stream) = self.stream.clone() else {
@@ -337,15 +356,17 @@ impl<T: Output> Controller<T> {
             }
             if current.as_ref() == Some(id) && actual.is_some() {
                 if self.state == State::Off {
-                    if stream.sounding() {
-                        self.begin(id.clone(), expected.clone(), &stream);
-                    }
+                    self.begin(id.clone(), expected.clone(), &stream);
                     return;
                 }
-                if let Some((since, count)) = self.verify {
-                    if stream.audible.load(Ordering::Acquire) != count {
+                if let Some((since, generation)) = self.verify {
+                    let level = stream.latest(id).filter(|l| l.generation == generation);
+                    if level.is_none() {
+                        self.release(false);
+                        self.state = State::Off;
+                    } else if level.is_some_and(|l| l.audible.is_some_and(|first| first > since)) {
                         self.verify = None;
-                    } else if since.elapsed() >= Duration::from_millis(240) {
+                    } else if self.output.now_us().saturating_sub(since) >= 300_000 {
                         self.finish(State::Unsupported);
                     }
                 }
@@ -371,27 +392,34 @@ impl<T: Output> Controller<T> {
 
     fn begin(&mut self, id: String, snapshot: Snapshot, stream: &Signal) {
         let change = snapshot.mute.iter().any(|v| !v.1);
-        if self.check_loopback && change && !stream.sounding() {
+        let level = stream.latest(&id).filter(|l| {
+            l.audible
+                .is_some_and(|first| self.output.now_us().saturating_sub(first) < 100_000)
+        });
+        if self.check_loopback && change && level.is_none() {
             // A post-fader tap cannot tell "still quiet" from "muted by us".
             // Arm the request and wait for a baseline before touching the endpoint.
             self.state = State::Off;
             return;
         }
-        if let Err(state) = self.apply(&id, snapshot) {
-            if state == State::Local {
-                self.finish(state);
-            } else {
-                // Stop this operation at the failed boundary. A later recovery
-                // can reconcile the last durable pair with the device.
-                self.output.detach();
-                self.active = None;
-                self.stream = None;
-                self.state = state;
+        let written = match self.apply(&id, snapshot) {
+            Ok(written) => written,
+            Err(state) => {
+                if state == State::Local {
+                    self.finish(state);
+                } else {
+                    // Stop this operation at the failed boundary. A later recovery
+                    // can reconcile the last durable pair with the device.
+                    self.output.detach();
+                    self.active = None;
+                    self.stream = None;
+                    self.state = state;
+                }
+                return;
             }
-            return;
-        }
+        };
         if self.check_loopback && change {
-            self.verify = Some((Instant::now(), stream.audible.load(Ordering::Acquire)));
+            self.verify = Some((written, level.unwrap().generation));
         }
         self.state = State::On;
     }

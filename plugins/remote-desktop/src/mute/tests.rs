@@ -19,6 +19,7 @@ struct Fake {
     trace_enabled: bool,
     saves: usize,
     fail_save: usize,
+    now: u64,
 }
 fn output(muted: bool) -> Snapshot {
     Snapshot {
@@ -47,6 +48,9 @@ impl Fake {
     }
 }
 impl Output for Fake {
+    fn now_us(&self) -> u64 {
+        self.now
+    }
     fn persist(&mut self, path: &Path, records: &Records) -> io::Result<()> {
         self.checkpoint();
         self.saves += 1;
@@ -116,6 +120,7 @@ fn setup() -> Controller<Fake> {
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     let fake = Fake {
+        now: 1_000_000,
         default: "a".into(),
         devices: BTreeMap::from([("a".into(), output(false)), ("b".into(), output(false))]),
         path: path.clone(),
@@ -260,13 +265,16 @@ fn loopback_requires_sound_before_testing_and_rolls_back_if_lost() {
         let signal = start(&mut c);
         c.tick();
         assert!(c.output.writes.is_empty());
-        signal.frame(true);
+        signal.route("a".into(), 0);
+        signal.frame(c.output.now - 20_000);
         c.tick();
         assert_eq!(c.output.devices["a"], output(true));
         for _ in 0..15 {
-            signal.frame(audible);
+            c.output.now += 20_000;
+            if audible {
+                signal.frame(c.output.now - 20_000);
+            }
         }
-        std::thread::sleep(Duration::from_millis(300));
         c.tick();
         assert_eq!(
             c.state,
@@ -279,6 +287,73 @@ fn loopback_requires_sound_before_testing_and_rolls_back_if_lost() {
         assert_eq!(c.output.devices["a"], output(audible));
         c.request(None);
     }
+}
+
+fn loopback() -> (Controller<Fake>, Arc<Signal>) {
+    let mut c = setup();
+    c.check_loopback = true;
+    let s = start(&mut c);
+    s.route("a".into(), 0);
+    (c, s)
+}
+
+#[test]
+fn a_half_frame_from_before_mute_cannot_prove_loopback() {
+    let (mut c, signal) = loopback();
+    let mut feed = crate::audio::test_feeder(signal);
+    feed(&[0.25; 1920], 970_000);
+    feed(&[0.25; 960], 990_000);
+    c.tick();
+    assert_eq!(c.output.devices["a"], output(true));
+    feed(&[0.; 960], 1_000_000);
+    for n in 0..15 {
+        feed(&[0.; 1920], 1_010_000 + n * 20_000);
+    }
+    c.output.now += 300_000;
+    c.tick();
+    assert_eq!(c.output.devices["a"], output(false));
+    c.request(None);
+}
+
+#[test]
+fn old_endpoint_and_reopened_capture_cannot_validate_a_write() {
+    let (mut c, s) = loopback();
+    s.frame(c.output.now - 20_000);
+    c.tick();
+    c.output.default = "b".into();
+    c.tick();
+    assert_eq!(c.output.devices["a"], output(false));
+    c.output.now += 40_000;
+    s.frame(c.output.now - 20_000);
+    c.tick();
+    assert_eq!(c.output.devices["b"], output(false));
+    s.route("b".into(), c.output.now);
+    c.output.now += 40_000;
+    s.frame(c.output.now - 20_000);
+    c.tick();
+    assert_eq!(c.output.devices["b"], output(true));
+    s.route("b".into(), c.output.now);
+    c.output.now += 40_000;
+    s.frame(c.output.now - 20_000);
+    c.tick();
+    assert_eq!(c.output.devices["b"], output(false));
+    c.request(None);
+}
+
+#[test]
+fn complete_new_pcm_from_the_same_capture_validates_the_mute() {
+    let (mut c, s) = loopback();
+    let mut feed = crate::audio::test_feeder(s);
+    feed(&[0.25; 1920], 980_000);
+    c.tick();
+    for n in 1..=16 {
+        feed(&[0.25; 1920], 1_000_000 + n * 20_000);
+        c.output.now += 20_000;
+        c.tick();
+    }
+    assert_eq!(c.state, State::On);
+    assert_eq!(c.output.writes, [("a".into(), 0, true)]);
+    c.request(None);
 }
 
 #[test]

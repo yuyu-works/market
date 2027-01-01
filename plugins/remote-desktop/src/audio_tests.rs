@@ -7,6 +7,34 @@ fn tone() -> Vec<f32> {
         .collect()
 }
 
+// Keep exactly the production PCM assembly and silence test, without a device.
+pub(crate) fn test_feeder(signal: Arc<Signal>) -> impl FnMut(&[f32], u64) {
+    let (tx, mut rx) = mpsc::channel(4);
+    let mut input = Input::new(tx).unwrap();
+    input.signal = signal;
+    move |pcm, first| {
+        input.feed(pcm, first).unwrap();
+        while rx.try_recv().is_ok() {}
+    }
+}
+
+#[test]
+fn source_change_drops_partial_and_backlogged_samples() {
+    let (tx, _rx) = mpsc::channel(4);
+    let mut input = Input::new(tx).unwrap();
+    input.route("a".into(), 0);
+    input.feed(&tone()[..960], 10_000).unwrap();
+    input.route("b".into(), 30_000);
+    input.feed(&tone(), 20_000).unwrap();
+    assert_eq!(input.signal.latest("b").unwrap().audible, None);
+    input.feed(&[0.; SAMPLES], 40_000).unwrap();
+    assert_eq!(input.signal.latest("b").unwrap().audible, None);
+    input.feed_timed(&tone(), 60_000, None).unwrap();
+    assert_eq!(input.signal.latest("b").unwrap().audible, None);
+    input.feed(&tone(), 80_000).unwrap();
+    assert_eq!(input.signal.latest("b").unwrap().audible, Some(80_000));
+}
+
 #[test]
 fn packets_resume_after_ten_zero_frames_and_wrap() {
     let mut encoder = Encoder::new().unwrap();

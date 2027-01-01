@@ -13,6 +13,8 @@ mod desktop {
     use std::ffi::{c_char, CStr, CString};
     extern "C" {
         fn rd_output_id(buf: *mut c_char, len: u32) -> i32;
+        #[cfg(windows)]
+        fn rd_audio_clock_us() -> u64;
         fn rd_output_read(uid: *const c_char, watch: i32, data: *mut u32, len: u32) -> i32;
         fn rd_output_set(uid: *const c_char, channel: u32, on: i32) -> i32;
         #[cfg(target_os = "macos")]
@@ -22,6 +24,10 @@ mod desktop {
         fn rd_output_close();
     }
     impl Output for System {
+        #[cfg(windows)]
+        fn now_us(&self) -> u64 {
+            unsafe { rd_audio_clock_us() }
+        }
         fn current(&mut self) -> Option<String> {
             let mut bytes = [0; 4096];
             if unsafe { rd_output_id(bytes.as_mut_ptr(), bytes.len() as u32) } == 0 {

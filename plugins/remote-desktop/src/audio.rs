@@ -93,6 +93,7 @@ struct Input {
     pcm: [f32; SAMPLES],
     used: usize,
     timestamp: u64,
+    first_sample: Option<u64>,
     next_us: Option<u64>,
     tx: mpsc::Sender<Bytes>,
     failed: bool,
@@ -106,6 +107,7 @@ impl Input {
             pcm: [0.; SAMPLES],
             used: 0,
             timestamp: 0,
+            first_sample: None,
             next_us: None,
             tx,
             failed: false,
@@ -126,9 +128,23 @@ impl Input {
         unsafe { opus::opus_encoder_ctl(self.encoder.state, opus::OPUS_RESET_STATE) };
     }
 
+    #[cfg(any(windows, test))]
+    fn route(&mut self, id: String, since: u64) {
+        self.discontinuity();
+        self.signal.route(id, since);
+    }
+
+    #[cfg(any(target_os = "macos", test))]
     fn feed(&mut self, samples: &[f32], start: u64) -> Result<()> {
+        self.feed_timed(samples, start, Some(start))
+    }
+
+    fn feed_timed(&mut self, samples: &[f32], start: u64, sample_time: Option<u64>) -> Result<()> {
         // Allow clock rounding and small driver jitter, but never join distant samples.
-        if self.next_us.is_some_and(|next| next.abs_diff(start) > 5_000) {
+        if self
+            .next_us
+            .is_some_and(|next| next.abs_diff(start) > 5_000)
+        {
             self.discontinuity();
         }
         self.next_us = Some(start + samples.len() as u64 * 1_000_000 / 96_000);
@@ -136,6 +152,11 @@ impl Input {
         while pos < samples.len() {
             if self.used == 0 {
                 self.timestamp = start + pos as u64 * 1_000_000 / 96000;
+                self.first_sample = sample_time.map(|t| t + pos as u64 * 1_000_000 / 96000);
+            } else {
+                // Keep the oldest sample across callbacks, even if the driver
+                // reports a small backward clock jump within our jitter margin.
+                self.first_sample = self.first_sample.zip(sample_time).map(|(a, b)| a.min(b));
             }
             let count = (SAMPLES - self.used).min(samples.len() - pos);
             self.pcm[self.used..self.used + count].copy_from_slice(&samples[pos..pos + count]);
@@ -144,7 +165,11 @@ impl Input {
             if self.used == SAMPLES {
                 self.used = 0;
                 let packet = self.encoder.encode(&self.pcm, self.timestamp)?;
-                self.signal.frame(self.encoder.silent == 0);
+                if self.encoder.silent == 0 {
+                    if let Some(first) = self.first_sample {
+                        self.signal.frame(first);
+                    }
+                }
                 if let Some(packet) = packet {
                     if self.tx.try_send(packet).is_err() {
                         self.encoder.gap = true;
@@ -159,10 +184,27 @@ impl Input {
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod native {
     use super::*;
+    #[cfg(target_os = "macos")]
     type Callback = unsafe extern "C" fn(*mut c_void, *const f32, u32, u64) -> i32;
+    #[cfg(windows)]
+    type Callback = unsafe extern "C" fn(*mut c_void, *const f32, u32, u64, u64) -> i32;
+    #[cfg(windows)]
+    type Route = unsafe extern "C" fn(*mut c_void, *const u16, u32, u64);
     extern "C" {
         fn rd_audio_available() -> i32;
-        fn rd_audio_run(context: *mut c_void, callback: Callback) -> i32;
+        fn rd_audio_run(
+            context: *mut c_void,
+            callback: Callback,
+            #[cfg(windows)] route: Route,
+        ) -> i32;
+    }
+
+    #[cfg(windows)]
+    unsafe extern "C" fn route(context: *mut c_void, id: *const u16, len: u32, since: u64) {
+        let input = &mut *context.cast::<Input>();
+        let id =
+            String::from_utf16(std::slice::from_raw_parts(id, len as usize)).unwrap_or_default();
+        input.route(id, since);
     }
 
     pub fn available() -> bool {
@@ -175,6 +217,7 @@ mod native {
         data: *const f32,
         frames: u32,
         time: u64,
+        #[cfg(windows)] first: u64,
     ) -> i32 {
         let input = &mut *context.cast::<Input>();
         // A null callback polls cancellation (0) or signals a discontinuity (1).
@@ -182,9 +225,15 @@ mod native {
             input.discontinuity();
         } else if input.alive() && !data.is_null() {
             let pcm = std::slice::from_raw_parts(data, frames as usize * 2);
-            #[cfg(target_os = "windows")]
-            let time = crate::platform::capture_clock_us().saturating_sub(time);
-            input.failed = input.feed(pcm, time).is_err();
+            #[cfg(windows)]
+            let result = input.feed_timed(
+                pcm,
+                crate::platform::capture_clock_us().saturating_sub(time),
+                (first != 0).then_some(first),
+            );
+            #[cfg(target_os = "macos")]
+            let result = input.feed(pcm, time);
+            input.failed = result.is_err();
         }
         input.alive() as i32
     }
@@ -195,7 +244,11 @@ mod native {
         if !input.alive() {
             return Ok(());
         }
-        let code = unsafe { rd_audio_run((&mut input as *mut Input).cast(), samples) };
+        let context = (&mut input as *mut Input).cast();
+        #[cfg(windows)]
+        let code = unsafe { rd_audio_run(context, samples, route) };
+        #[cfg(target_os = "macos")]
+        let code = unsafe { rd_audio_run(context, samples) };
         match code {
             0 if !input.failed => Ok(()),
             1 => Err(UNSUPPORTED),
@@ -292,3 +345,5 @@ impl Capture {
 #[cfg(test)]
 #[path = "audio_tests.rs"]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::test_feeder;
