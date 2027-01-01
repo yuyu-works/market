@@ -217,7 +217,7 @@ impl<T: Output> Controller<T> {
         self.stream = stream;
         self.tick();
     }
-    fn apply(&mut self, id: &str, mut snapshot: Snapshot) -> bool {
+    fn apply(&mut self, id: &str, mut snapshot: Snapshot) -> Result<(), State> {
         let before = snapshot.clone();
         for i in 0..snapshot.mute.len() {
             let (channel, muted) = snapshot.mute[i];
@@ -233,19 +233,25 @@ impl<T: Output> Controller<T> {
                     applied: snapshot.clone(),
                 },
             );
-            if save(&self.path, &self.records).is_err()
-                || self.output.read(id, false).as_ref() != Some(&previous)
-                || self.output.events() & 1 != 0
-                || !self.output.write(id, channel, true)
-            {
-                if self.output.read(id, false).as_ref() == Some(&previous) {
+            let saved = save(&self.path, &self.records).is_ok();
+            let actual = self.output.read(id, false);
+            if self.output.events() & 1 != 0 || actual.as_ref().is_some_and(|v| v != &previous) {
+                // A local key can produce exactly the value we just journaled.
+                // We haven't written it and must not undo it.
+                return Err(State::Local);
+            }
+            if !saved || actual.is_none() || !self.output.write(id, channel, true) {
+                if previous == before {
+                    self.forget(id);
+                } else {
                     self.records.get_mut(id).unwrap().applied = previous;
+                    let _ = save(&self.path, &self.records);
                 }
-                return false;
+                return Err(State::Unsupported);
             }
         }
         self.active = Some((id.into(), snapshot));
-        true
+        Ok(())
     }
     fn tick(&mut self) {
         let Some(stream) = self.stream.clone() else {
@@ -313,8 +319,8 @@ impl<T: Output> Controller<T> {
             self.state = State::Off;
             return;
         }
-        if !self.apply(&id, snapshot) {
-            self.finish(State::Unsupported);
+        if let Err(state) = self.apply(&id, snapshot) {
+            self.finish(state);
             return;
         }
         if self.check_loopback && change {

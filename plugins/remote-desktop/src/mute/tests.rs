@@ -8,6 +8,7 @@ struct Fake {
     writes: Vec<(String, u32, bool)>,
     fail_restore: bool,
     local: bool,
+    press_after_save: bool,
     path: PathBuf,
 }
 fn output(muted: bool) -> Snapshot {
@@ -21,6 +22,10 @@ impl Output for Fake {
         (!self.default.is_empty()).then(|| self.default.clone())
     }
     fn read(&mut self, id: &str, _watch: bool) -> Option<Snapshot> {
+        if self.press_after_save && self.path.exists() {
+            self.press_after_save = false;
+            self.devices.insert(id.into(), output(true));
+        }
         self.devices.get(id).cloned()
     }
     fn write(&mut self, id: &str, channel: u32, on: bool) -> bool {
@@ -239,4 +244,15 @@ fn no_output_refuses_a_new_request() {
     start(&mut c);
     assert_eq!(c.state, State::Unsupported);
     assert!(c.output.writes.is_empty());
+}
+
+#[test]
+fn local_mute_between_save_and_write_is_not_ours() {
+    let mut c = setup();
+    c.output.press_after_save = true;
+    start(&mut c);
+    assert_eq!(c.output.devices["a"], output(true));
+    assert!(c.output.writes.is_empty());
+    assert_eq!(c.state, State::Local);
+    assert!(!c.path.exists());
 }
