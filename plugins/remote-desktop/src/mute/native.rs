@@ -15,6 +15,8 @@ mod desktop {
         fn rd_output_id(buf: *mut c_char, len: u32) -> i32;
         fn rd_output_read(uid: *const c_char, watch: i32, data: *mut u32, len: u32) -> i32;
         fn rd_output_set(uid: *const c_char, channel: u32, on: i32) -> i32;
+        #[cfg(target_os = "macos")]
+        fn rd_output_confirm() -> i32;
         fn rd_output_events() -> u32;
         fn rd_output_detach();
         fn rd_output_close();
@@ -62,6 +64,10 @@ mod desktop {
                 return false;
             };
             unsafe { rd_output_set(name.as_ptr(), channel, on.into()) != 0 }
+        }
+        #[cfg(target_os = "macos")]
+        fn wait_for_write(&mut self) -> bool {
+            unsafe { rd_output_confirm() != 0 }
         }
         fn events(&mut self) -> u32 {
             unsafe { rd_output_events() }

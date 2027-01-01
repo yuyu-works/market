@@ -61,6 +61,7 @@ private final class OutputWatch {
     var generation = 0
     var device: AudioDeviceID?
     var own = [UInt32: UInt32]()
+    var confirmation: (() -> Bool)?
     var events: UInt32 = 0
     var listeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
 
@@ -83,7 +84,10 @@ private final class OutputWatch {
             if object == systemObject { self.events |= 2; return }
             guard let value = word(object, property) else { return }
             if property.mSelector == kAudioDevicePropertyMute,
-               self.own.removeValue(forKey: property.mElement) == value { return }
+               let expected = self.own[property.mElement] {
+                if expected == value { self.own.removeValue(forKey: property.mElement) }
+                return
+            }
             self.events |= 1
         }
         var key = property
@@ -142,14 +146,40 @@ public func outputSet(_ name: UnsafePointer<CChar>, _ element: UInt32, _ on: Int
     guard let device = resolve(String(cString: name)) else { return 0 }
     let w = OutputWatch.shared
     return w.queue.sync {
-        var key = address(kAudioDevicePropertyMute, element)
+        let property = address(kAudioDevicePropertyMute, element)
+        var key = property
         var value = UInt32(on)
-        if w.device == device {
-            guard w.events & 1 == 0 else { return 0 }
-            w.own[element] = value
+        guard w.confirmation == nil, w.device != device || w.events & 1 == 0 else { return 0 }
+        // Restores can target an unplugged device that returned while another
+        // output is being watched. Give this write its own short-lived listener.
+        let signal = DispatchSemaphore(value: 0)
+        let block: AudioObjectPropertyListenerBlock = { _, _ in
+            if word(device, property) == UInt32(on) { signal.signal() }
         }
-        return AudioObjectSetPropertyData(device, &key, 0, nil, 4, &value) == noErr ? 1 : 0
+        guard AudioObjectAddPropertyListenerBlock(device, &key, w.queue, block) == noErr
+            else { return 0 }
+        if w.device == device { w.own[element] = value }
+        guard AudioObjectSetPropertyData(device, &key, 0, nil, 4, &value) == noErr else {
+            if w.device == device { w.own.removeValue(forKey: element) }
+            AudioObjectRemovePropertyListenerBlock(device, &key, w.queue, block)
+            return 0
+        }
+        w.confirmation = {
+            let result = signal.wait(timeout: .now() + .milliseconds(750))
+            var key = property
+            AudioObjectRemovePropertyListenerBlock(device, &key, w.queue, block)
+            return result == .success
+        }
+        return 1
     }
+}
+
+@_cdecl("rd_output_confirm")
+public func outputConfirm() -> Int32 {
+    let w = OutputWatch.shared
+    let wait = w.queue.sync { defer { w.confirmation = nil }; return w.confirmation }
+    // Only the Rust worker waits. HAL must be able to run on w.queue throughout.
+    return wait?() == true ? 1 : 0
 }
 
 @_cdecl("rd_output_events")

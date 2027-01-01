@@ -10,6 +10,15 @@ struct Fake {
     local: bool,
     press_after_save: bool,
     path: PathBuf,
+    delay: bool,
+    timeout: bool,
+    pending: Option<(String, u32, bool)>,
+    switch_on_confirm: bool,
+    volume_on_confirm: bool,
+    trace: Vec<(Option<Vec<u8>>, Snapshot)>,
+    trace_enabled: bool,
+    saves: usize,
+    fail_save: usize,
 }
 fn output(muted: bool) -> Snapshot {
     Snapshot {
@@ -17,7 +26,37 @@ fn output(muted: bool) -> Snapshot {
         volume: vec![42],
     }
 }
+impl Fake {
+    fn checkpoint(&mut self) {
+        if self.trace_enabled {
+            self.trace
+                .push((fs::read(&self.path).ok(), self.devices["a"].clone()));
+        }
+    }
+    fn complete(&mut self) {
+        let (id, channel, on) = self.pending.take().unwrap();
+        self.devices
+            .get_mut(&id)
+            .unwrap()
+            .mute
+            .iter_mut()
+            .find(|v| v.0 == channel)
+            .unwrap()
+            .1 = on;
+        self.checkpoint();
+    }
+}
 impl Output for Fake {
+    fn persist(&mut self, path: &Path, records: &Records) -> io::Result<()> {
+        self.checkpoint();
+        self.saves += 1;
+        if self.saves == self.fail_save {
+            return Err(io::Error::other("disk full"));
+        }
+        save(path, records)?;
+        self.checkpoint();
+        Ok(())
+    }
     fn current(&mut self) -> Option<String> {
         (!self.default.is_empty()).then(|| self.default.clone())
     }
@@ -30,19 +69,38 @@ impl Output for Fake {
     }
     fn write(&mut self, id: &str, channel: u32, on: bool) -> bool {
         let saved: Records = serde_json::from_slice(&std::fs::read(&self.path).unwrap()).unwrap();
-        assert!(saved[id].applied.mute.contains(&(channel, true)));
+        assert_eq!(saved[id].applied, self.devices[id]);
+        assert!(saved[id]
+            .pending
+            .as_ref()
+            .unwrap()
+            .mute
+            .contains(&(channel, on)));
+        self.checkpoint();
         self.writes.push((id.into(), channel, on));
         if !on && self.fail_restore {
             return false;
         }
-        self.devices
-            .get_mut(id)
-            .unwrap()
-            .mute
-            .iter_mut()
-            .find(|v| v.0 == channel)
-            .unwrap()
-            .1 = on;
+        assert!(self.pending.is_none(), "overlapping device writes");
+        self.pending = Some((id.into(), channel, on));
+        if !self.delay {
+            self.complete();
+        }
+        true
+    }
+    fn wait_for_write(&mut self) -> bool {
+        if self.timeout {
+            return false;
+        }
+        if self.delay {
+            self.complete();
+        }
+        if std::mem::take(&mut self.switch_on_confirm) {
+            self.default = "b".into();
+        }
+        if std::mem::take(&mut self.volume_on_confirm) {
+            self.devices.get_mut("a").unwrap().volume[0] += 1;
+        }
         true
     }
     fn events(&mut self) -> u32 {
@@ -255,4 +313,148 @@ fn local_mute_between_save_and_write_is_not_ours() {
     assert!(c.output.writes.is_empty());
     assert_eq!(c.state, State::Local);
     assert!(!c.path.exists());
+}
+
+fn stereo() -> Snapshot {
+    Snapshot {
+        mute: vec![(1, false), (2, false)],
+        volume: vec![42, 42],
+    }
+}
+
+#[test]
+fn delayed_hal_finishes_each_write_before_next_channel_off_or_switch() {
+    for action in ["second", "off", "switch"] {
+        let mut c = setup();
+        c.output.delay = true;
+        c.output.switch_on_confirm = action == "switch";
+        let before = if action == "second" {
+            stereo()
+        } else {
+            output(false)
+        };
+        c.output.devices.insert("a".into(), before.clone());
+        start(&mut c);
+        assert!(c.output.pending.is_none());
+        assert_eq!(c.state, State::On);
+        assert!(c.output.devices["a"].mute.iter().all(|v| v.1));
+        if action == "switch" {
+            c.tick();
+            assert_eq!(c.output.devices["a"], before);
+            assert_eq!(c.output.devices["b"], output(true));
+            assert_eq!(
+                &c.output.writes[1..],
+                [("a".into(), 0, false), ("b".into(), 0, true)]
+            );
+        }
+        c.request(None);
+        assert_eq!(c.output.devices["a"], before);
+        assert_eq!(c.output.devices["b"], output(false));
+        assert!(!c.path.exists());
+    }
+}
+
+#[test]
+fn late_notification_never_loses_the_journal_or_claims_local() {
+    let mut c = setup();
+    c.output.delay = true;
+    c.output.timeout = true;
+    start(&mut c);
+    assert_eq!(c.state, State::Unsupported);
+    c.request(None);
+    c.tick();
+    assert!(c.path.exists());
+    c.output.complete();
+    c.output.timeout = false;
+    c.tick();
+    assert_eq!(c.output.devices["a"], output(false));
+    assert!(!c.path.exists());
+}
+
+#[test]
+fn absent_notification_or_failed_confirmation_save_keeps_both_images() {
+    for timeout in [false, true] {
+        let mut c = setup();
+        c.output.devices.insert("a".into(), stereo());
+        c.output.timeout = timeout;
+        if !timeout {
+            c.output.fail_save = 2;
+        }
+        start(&mut c);
+        assert_eq!(c.state, State::Unsupported);
+        assert_eq!(c.output.writes.len(), 1);
+        assert!(c.path.exists());
+        c.output.timeout = false;
+        let restarted = restart(c);
+        assert_eq!(restarted.output.devices["a"], stereo());
+        assert!(!restarted.path.exists());
+    }
+}
+
+#[test]
+fn every_stereo_save_and_write_boundary_recovers_after_power_loss() {
+    let mut c = setup();
+    c.output.devices.insert("a".into(), stereo());
+    c.output.trace_enabled = true;
+    start(&mut c);
+    c.request(None);
+    assert_eq!(c.output.writes.len(), 4);
+    assert_eq!(c.output.trace.len(), 2 * (4 + 8 + 1));
+    for (cut, (file, actual)) in c.output.trace.into_iter().enumerate() {
+        for local in [false, true] {
+            let mut recovered = setup();
+            if let Some(bytes) = &file {
+                fs::write(&recovered.path, bytes).unwrap();
+            }
+            let mut at_boot = actual.clone();
+            if local {
+                at_boot.volume[0] += 1;
+            }
+            recovered.output.devices.insert("a".into(), at_boot.clone());
+            let recovered = restart(recovered);
+            if local {
+                assert!(recovered.output.writes.is_empty(), "at {cut}");
+                assert_eq!(recovered.output.devices["a"], at_boot);
+            } else {
+                assert_eq!(recovered.output.devices["a"], stereo(), "at {cut}");
+            }
+            assert!(!recovered.path.exists(), "at {cut}");
+        }
+    }
+}
+
+#[test]
+fn restore_stops_on_either_failed_save_and_preserves_remaining_channels() {
+    for step in 1..=4 {
+        let mut c = setup();
+        c.output.devices.insert("a".into(), stereo());
+        start(&mut c);
+        c.output.fail_save = c.output.saves + step;
+        c.request(None);
+        assert_eq!(c.output.writes.len(), 2 + step / 2);
+        assert!(c.path.exists());
+        let recovered = restart(c);
+        assert_eq!(recovered.output.devices["a"], stereo());
+        assert!(!recovered.path.exists());
+    }
+}
+
+#[test]
+fn volume_change_at_ack_stops_before_the_second_channel() {
+    for restoring in [false, true] {
+        let mut c = setup();
+        c.output.devices.insert("a".into(), stereo());
+        c.output.delay = true;
+        c.output.volume_on_confirm = !restoring;
+        start(&mut c);
+        if restoring {
+            c.output.volume_on_confirm = true;
+            c.request(None);
+        } else {
+            assert_eq!(c.state, State::Local);
+        }
+        c.tick();
+        assert_eq!(c.output.writes.len(), if restoring { 3 } else { 1 });
+        assert!(!c.path.exists());
+    }
 }

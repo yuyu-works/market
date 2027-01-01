@@ -50,19 +50,37 @@ struct Snapshot {
 #[derive(Clone, Serialize, Deserialize)]
 struct Entry {
     before: Snapshot,
+    // Old journals contain only the original and the last applied value.
     applied: Snapshot,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending: Option<Snapshot>,
+    #[serde(skip)]
+    awaiting_change: bool,
 }
 impl Entry {
     fn valid(&self) -> bool {
-        self.before.volume == self.applied.volume
-            && !self.before.mute.is_empty()
-            && self.before.mute.len() == self.applied.mute.len()
-            && self
-                .before
-                .mute
-                .iter()
-                .zip(&self.applied.mute)
-                .all(|((a, was), (b, now))| a == b && (!was || *now))
+        let matches = |s: &Snapshot| {
+            self.before.volume == s.volume
+                && !self.before.mute.is_empty()
+                && self.before.mute.len() == s.mute.len()
+                && self
+                    .before
+                    .mute
+                    .iter()
+                    .zip(&s.mute)
+                    .all(|((a, was), (b, now))| a == b && (!was || *now))
+        };
+        matches(&self.applied)
+            && self.pending.as_ref().is_none_or(|next| {
+                matches(next)
+                    && next
+                        .mute
+                        .iter()
+                        .zip(&self.applied.mute)
+                        .filter(|(a, b)| a != b)
+                        .count()
+                        == 1
+            })
     }
 }
 type Records = BTreeMap<String, Entry>;
@@ -71,6 +89,12 @@ trait Output {
     fn current(&mut self) -> Option<String>;
     fn read(&mut self, id: &str, watch: bool) -> Option<Snapshot>;
     fn write(&mut self, id: &str, channel: u32, on: bool) -> bool;
+    fn wait_for_write(&mut self) -> bool {
+        true
+    }
+    fn persist(&mut self, path: &Path, records: &Records) -> io::Result<()> {
+        save(path, records)
+    }
     fn events(&mut self) -> u32;
     fn detach(&mut self);
 }
@@ -150,9 +174,69 @@ impl<T: Output> Controller<T> {
         Ok(c)
     }
 
+    fn journal(&mut self, id: &str, entry: Option<Entry>) -> Result<(), State> {
+        let previous = match entry {
+            Some(value) => self.records.insert(id.into(), value),
+            None => self.records.remove(id),
+        };
+        if self.output.persist(&self.path, &self.records).is_err() {
+            self.records.remove(id);
+            if let Some(old) = previous {
+                self.records.insert(id.into(), old);
+            }
+            return Err(State::Unsupported);
+        }
+        Ok(())
+    }
+
     fn forget(&mut self, id: &str) {
-        self.records.remove(id);
-        let _ = save(&self.path, &self.records);
+        if self.records.contains_key(id) {
+            let _ = self.journal(id, None);
+        }
+    }
+
+    // Journal the two possible crash images on both the forward and reverse paths.
+    // Nothing else can start a write while this worker is waiting for HAL.
+    fn change(
+        &mut self,
+        id: &str,
+        before: &Snapshot,
+        actual: &mut Snapshot,
+        index: usize,
+        on: bool,
+    ) -> Result<(), State> {
+        let mut next = actual.clone();
+        next.mute[index].1 = on;
+        let mut entry = Entry {
+            before: before.clone(),
+            applied: actual.clone(),
+            pending: Some(next.clone()),
+            awaiting_change: false,
+        };
+        self.journal(id, Some(entry.clone()))?;
+        let current = self.output.read(id, false).ok_or(State::Unsupported)?;
+        if current != *actual || (on && self.output.events() & 1 != 0) {
+            // A local key may have produced the exact value we intended to set.
+            return Err(State::Local);
+        }
+        if !self.output.write(id, next.mute[index].0, on) {
+            return Err(State::Unsupported);
+        }
+        let notified = self.output.wait_for_write();
+        let readback = self.output.read(id, false);
+        if !notified || readback.is_none() || readback.as_ref() == Some(&*actual) {
+            // A late write may still land. Never discard the intent just because
+            // a queued close or idle retry still sees the old value.
+            self.records.get_mut(id).unwrap().awaiting_change = true;
+            return Err(State::Unsupported);
+        }
+        if readback.as_ref() != Some(&next) || (on && self.output.events() & 1 != 0) {
+            return Err(State::Local);
+        }
+        *actual = next;
+        entry.applied = actual.clone();
+        entry.pending = None;
+        self.journal(id, Some(entry))
     }
 
     fn recover(&mut self) {
@@ -164,27 +248,27 @@ impl<T: Output> Controller<T> {
                 continue;
             };
             let entry = self.records[&id].clone();
-            if actual != entry.applied {
+            if actual == entry.applied && entry.awaiting_change {
+                continue;
+            }
+            if actual != entry.applied && entry.pending.as_ref() != Some(&actual) {
                 self.forget(&id);
                 continue;
             }
-            for (i, &(channel, was)) in entry.before.mute.iter().enumerate() {
+            let mut complete = true;
+            for (i, &(_, was)) in entry.before.mute.iter().enumerate() {
                 if actual.mute[i].1 == was {
                     continue;
                 }
-                if self.output.read(&id, false).as_ref() != Some(&actual)
-                    || !self.output.write(&id, channel, was)
-                {
+                if let Err(state) = self.change(&id, &entry.before, &mut actual, i, was) {
+                    if state == State::Local {
+                        self.forget(&id);
+                    }
+                    complete = false;
                     break;
                 }
-                actual.mute[i].1 = was;
-                if self.output.read(&id, false).as_ref() != Some(&actual) {
-                    break;
-                }
-                self.records.get_mut(&id).unwrap().applied = actual.clone();
-                let _ = save(&self.path, &self.records);
             }
-            if self.output.read(&id, false).as_ref() == Some(&entry.before) {
+            if complete {
                 self.forget(&id);
             }
         }
@@ -220,34 +304,8 @@ impl<T: Output> Controller<T> {
     fn apply(&mut self, id: &str, mut snapshot: Snapshot) -> Result<(), State> {
         let before = snapshot.clone();
         for i in 0..snapshot.mute.len() {
-            let (channel, muted) = snapshot.mute[i];
-            if muted {
-                continue;
-            }
-            let previous = snapshot.clone();
-            snapshot.mute[i].1 = true;
-            self.records.insert(
-                id.into(),
-                Entry {
-                    before: before.clone(),
-                    applied: snapshot.clone(),
-                },
-            );
-            let saved = save(&self.path, &self.records).is_ok();
-            let actual = self.output.read(id, false);
-            if self.output.events() & 1 != 0 || actual.as_ref().is_some_and(|v| v != &previous) {
-                // A local key can produce exactly the value we just journaled.
-                // We haven't written it and must not undo it.
-                return Err(State::Local);
-            }
-            if !saved || actual.is_none() || !self.output.write(id, channel, true) {
-                if previous == before {
-                    self.forget(id);
-                } else {
-                    self.records.get_mut(id).unwrap().applied = previous;
-                    let _ = save(&self.path, &self.records);
-                }
-                return Err(State::Unsupported);
+            if !snapshot.mute[i].1 {
+                self.change(id, &before, &mut snapshot, i, true)?;
             }
         }
         self.active = Some((id.into(), snapshot));
@@ -320,7 +378,16 @@ impl<T: Output> Controller<T> {
             return;
         }
         if let Err(state) = self.apply(&id, snapshot) {
-            self.finish(state);
+            if state == State::Local {
+                self.finish(state);
+            } else {
+                // Stop this operation at the failed boundary. A later recovery
+                // can reconcile the last durable pair with the device.
+                self.output.detach();
+                self.active = None;
+                self.stream = None;
+                self.state = state;
+            }
             return;
         }
         if self.check_loopback && change {
