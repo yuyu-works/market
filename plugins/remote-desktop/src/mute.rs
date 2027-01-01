@@ -188,6 +188,8 @@ struct Controller<T> {
     state: State,
     check_loopback: bool,
     verify: Option<Probe>,
+    // The evidence belongs to the active endpoint and this capture generation.
+    verified_generation: Option<u64>,
 }
 const SETTLE_US: u64 = 30_000_000;
 
@@ -213,6 +215,7 @@ impl<T: Output> Controller<T> {
             state: State::Off,
             check_loopback,
             verify: None,
+            verified_generation: None,
         };
         c.recover();
         Ok(c)
@@ -389,6 +392,7 @@ impl<T: Output> Controller<T> {
 
     fn release(&mut self, local: bool) {
         self.verify = None;
+        self.verified_generation = None;
         if let Some((id, _)) = self.active.take() {
             if local || self.output.events() & 1 != 0 {
                 self.forget(&id);
@@ -454,6 +458,16 @@ impl<T: Output> Controller<T> {
                 self.finish(State::Local);
                 return;
             }
+            if self.verified_generation.is_some_and(|generation| {
+                current.as_ref() != Some(id)
+                    || stream
+                        .latest(id)
+                        .is_none_or(|level| level.generation != generation)
+            }) {
+                self.release(false);
+                self.state = State::Off;
+                return;
+            }
             if current.as_ref() == Some(id) && actual.is_some() {
                 if self.state == State::Off {
                     self.probe(id.clone(), expected.clone(), &stream);
@@ -514,6 +528,7 @@ impl<T: Output> Controller<T> {
                 self.begin(id, snapshot, stream, u8::from(heard));
             }
         } else if heard {
+            self.verified_generation = Some(probe.generation);
             self.state = State::On;
         } else {
             let before = self.records[&id].before.clone();

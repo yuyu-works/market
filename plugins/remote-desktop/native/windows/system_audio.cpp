@@ -235,6 +235,8 @@ int followOutput(Source& source, bool process) {
         if (hr == E_ABORT) return 0;
         if (hr != AUDCLNT_E_DEVICE_INVALIDATED && hr != AUDCLNT_E_RESOURCES_INVALIDATED)
             return failure(hr);
+        // Expire the old proof even if reopening the same endpoint takes time.
+        source.route(L"");
         if (!retryUntil) retryUntil = now + 1000;
         if (now >= retryUntil) return 3;
         active.clear();

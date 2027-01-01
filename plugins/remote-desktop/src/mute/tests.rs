@@ -382,6 +382,87 @@ fn advance(c: &mut Controller<Fake>, ms: u64, sound: bool) {
 }
 
 #[test]
+fn verified_loopback_expires_on_reopen_or_route_change_but_not_a_pause() {
+    for route in ["same", "round-trip", "switch", "invalidated"] {
+        let (mut c, s) = loopback();
+        let mut feed = crate::audio::test_feeder(s.clone());
+        for _ in 0..2 {
+            feed(&[0.25; 1920], c.output.now + 10_000);
+            advance(&mut c, 30, false);
+        }
+        assert_eq!(c.state, State::On);
+        for _ in 0..30 {
+            feed(&[0.; 1920], c.output.now);
+            advance(&mut c, 20, false);
+        }
+        assert_eq!(c.state, State::On);
+        assert_eq!(c.output.writes.len(), 1);
+
+        if route == "round-trip" {
+            s.route("b".into(), c.output.now);
+        }
+        if route == "switch" {
+            c.output.default = "b".into();
+        }
+        let target = c.output.default.clone();
+        s.route(
+            if route == "invalidated" {
+                String::new()
+            } else {
+                target.clone()
+            },
+            c.output.now,
+        );
+        for _ in 0..30 {
+            feed(&[0.; 1920], c.output.now);
+            advance(&mut c, 20, false);
+            assert_eq!(c.state, State::Off, "{route}");
+            assert_eq!(c.output.devices["a"], output(false));
+            assert_eq!(c.output.devices["b"], output(false));
+            assert!(!c.path.exists());
+            assert!(c
+                .stream
+                .as_ref()
+                .is_some_and(|current| Arc::ptr_eq(current, &s)));
+        }
+        if route == "invalidated" {
+            s.route(target.clone(), c.output.now);
+        }
+        advance(&mut c, 40, true);
+        assert_eq!(c.state, State::Off);
+        assert_eq!(c.output.devices[&target], output(true));
+        advance(&mut c, 40, true);
+        assert_eq!(c.state, State::On);
+        c.request(None);
+        assert_eq!(c.output.devices[&target], output(false));
+    }
+}
+
+#[test]
+fn a_new_endpoint_with_fresh_sound_cannot_skip_release_after_on() {
+    let (mut c, s) = loopback();
+    advance(&mut c, 40, true);
+    advance(&mut c, 40, true);
+    assert_eq!(c.state, State::On);
+    c.output.default = "b".into();
+    s.route("b".into(), c.output.now);
+    advance(&mut c, 40, true);
+    assert_eq!(c.state, State::Off);
+    assert_eq!(
+        c.output.writes,
+        [("a".into(), 0, true), ("a".into(), 0, false)]
+    );
+    assert!(!c.path.exists());
+    assert!(c.stream.is_some());
+    advance(&mut c, 40, true);
+    assert_eq!(c.state, State::Off);
+    assert_eq!(c.output.devices["b"], output(true));
+    advance(&mut c, 40, true);
+    assert_eq!(c.state, State::On);
+    c.request(None);
+}
+
+#[test]
 fn half_second_speech_pause_stays_off_until_proven_audible() {
     let (mut c, _s) = loopback();
     advance(&mut c, 40, true);

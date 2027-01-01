@@ -44,7 +44,7 @@ extern "C" int rd_audio_test_routing() {
     if (followOutput(f, false) != 0 || f.active || f.overlap) return 1;
     const std::vector<std::wstring> expected{L"speaker", L"phones", L"phones", L"usb", L"usb"};
     if (f.heard != expected || f.opens != 4 || f.gaps != 3) return 2;
-    if (f.routes != std::vector<std::wstring>{L"speaker", L"phones", L"usb", L"usb"}) return 5;
+    if (f.routes != std::vector<std::wstring>{L"speaker", L"phones", L"usb", L"", L"usb"}) return 5;
     FakeOutput missing;
     missing.defaults = {L"A", L"", L"", L"", L"", L"", L"", L""};
     if (followOutput(missing, false) != 1 || missing.active || missing.heard.size() != 1) return 3;
