@@ -47,6 +47,14 @@ const THIRD_PARTY_NOTICES: &str = include_str!("../THIRD_PARTY_NOTICES.md");
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(200);
 
 fn main() {
+    // Recovery also runs with Remote Desktop disabled. Do not start a screen
+    // backend, probe permissions or accept commands in this mode.
+    if std::env::var("YUYU_RD_RESTORE_ONLY").as_deref() == Ok("1") {
+        if let Some(worker) = mute::Worker::start(StdioWriter::new()) {
+            worker.stop();
+        }
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("--licenses") {
         use std::io::Write;
         // A reader that stops early, as `head`, is no error.

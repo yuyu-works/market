@@ -941,3 +941,24 @@ test('malformed cover requests do not interrupt stdio probes', (t) => {
   assert.deepEqual(replies.map((m) => m.type), ['rd.ready', 'rd.probe.result'])
   assert.equal(replies[1].id, 3)
 })
+
+test('output recovery ignores capture commands and removes a broken journal', (t) => {
+  const bin = resolveCompiledBinary()
+  if (!bin) return t.skip('remote-desktop binary not built')
+  const dir = mkdtempSync(path.join(tmpdir(), 'rd-output-'))
+  try {
+    const journal = path.join(dir, 'audio-mute.json')
+    writeFileSync(journal, '{')
+    const result = spawnSync(bin, ['--synthetic-test-source'], {
+      env: { ...process.env, YUYU_RD_DATA_DIR: dir, YUYU_RD_RESTORE_ONLY: '1' },
+      input: '{"type":"rd.probe","id":1}\n{"type":"quit"}\n',
+      encoding: 'utf8',
+      timeout: 5000,
+    })
+    assert.equal(result.status, 0)
+    assert.equal(result.stdout, '')
+    assert.equal(existsSync(journal), false)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
