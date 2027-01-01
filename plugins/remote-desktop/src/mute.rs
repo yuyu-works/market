@@ -153,6 +153,20 @@ fn save(path: &Path, records: &Records) -> io::Result<()> {
     result
 }
 
+#[derive(Clone, Copy)]
+struct Probe {
+    generation: u64,
+    since: u64,
+    restored: bool,
+    strikes: u8,
+}
+impl Probe {
+    fn deadline(self) -> u64 {
+        self.since
+            .saturating_add(if self.restored { 200_000 } else { 300_000 })
+    }
+}
+
 struct Controller<T> {
     output: T,
     path: PathBuf,
@@ -161,7 +175,7 @@ struct Controller<T> {
     stream: Option<Arc<Signal>>,
     state: State,
     check_loopback: bool,
-    verify: Option<(u64, u64)>,
+    verify: Option<Probe>,
 }
 impl<T: Output> Controller<T> {
     fn new(output: T, path: PathBuf, check_loopback: bool) -> io::Result<Self> {
@@ -257,6 +271,22 @@ impl<T: Output> Controller<T> {
         Ok(written)
     }
 
+    fn restore(
+        &mut self,
+        id: &str,
+        before: &Snapshot,
+        actual: &mut Snapshot,
+    ) -> Result<u64, State> {
+        let mut written = 0;
+        for (i, &(_, was)) in before.mute.iter().enumerate() {
+            if actual.mute[i].1 != was {
+                written = self.change(id, before, actual, i, was)?;
+            }
+        }
+        self.journal(id, None)?;
+        Ok(written)
+    }
+
     fn recover(&mut self) {
         for id in self.records.keys().cloned().collect::<Vec<_>>() {
             if self.active.as_ref().is_some_and(|a| a.0 == id) {
@@ -273,20 +303,7 @@ impl<T: Output> Controller<T> {
                 self.forget(&id);
                 continue;
             }
-            let mut complete = true;
-            for (i, &(_, was)) in entry.before.mute.iter().enumerate() {
-                if actual.mute[i].1 == was {
-                    continue;
-                }
-                if let Err(state) = self.change(&id, &entry.before, &mut actual, i, was) {
-                    if state == State::Local {
-                        self.forget(&id);
-                    }
-                    complete = false;
-                    break;
-                }
-            }
-            if complete {
+            if let Err(State::Local) = self.restore(&id, &entry.before, &mut actual) {
                 self.forget(&id);
             }
         }
@@ -311,6 +328,11 @@ impl<T: Output> Controller<T> {
         if stream.is_none() {
             self.finish(State::Off);
             return;
+        }
+        if let (Some(old), Some(new)) = (&self.stream, &stream) {
+            if !Arc::ptr_eq(old, new) {
+                self.finish(State::Off);
+            }
         }
         if self.stream.is_none() && self.output.current().is_none() {
             self.finish(State::Unsupported);
@@ -356,19 +378,7 @@ impl<T: Output> Controller<T> {
             }
             if current.as_ref() == Some(id) && actual.is_some() {
                 if self.state == State::Off {
-                    self.begin(id.clone(), expected.clone(), &stream);
-                    return;
-                }
-                if let Some((since, generation)) = self.verify {
-                    let level = stream.latest(id).filter(|l| l.generation == generation);
-                    if level.is_none() {
-                        self.release(false);
-                        self.state = State::Off;
-                    } else if level.is_some_and(|l| l.audible.is_some_and(|first| first > since)) {
-                        self.verify = None;
-                    } else if self.output.now_us().saturating_sub(since) >= 300_000 {
-                        self.finish(State::Unsupported);
-                    }
+                    self.probe(id.clone(), expected.clone(), &stream);
                 }
                 return;
             }
@@ -387,10 +397,69 @@ impl<T: Output> Controller<T> {
             return;
         };
         self.active = Some((id.clone(), snapshot.clone()));
-        self.begin(id, snapshot, &stream);
+        self.begin(id, snapshot, &stream, 0);
     }
 
-    fn begin(&mut self, id: String, snapshot: Snapshot, stream: &Signal) {
+    // Stay externally off throughout the trial. A quiet interval alone never
+    // establishes that the endpoint also muted the listening side.
+    fn probe(&mut self, id: String, mut snapshot: Snapshot, stream: &Signal) {
+        let Some(probe) = self.verify else {
+            return self.begin(id, snapshot, stream, 0);
+        };
+        let Some(level) = stream
+            .latest(&id)
+            .filter(|l| l.generation == probe.generation)
+        else {
+            self.release(false);
+            return;
+        };
+        let heard = level
+            .audible
+            .is_some_and(|first| first > probe.since && first < probe.deadline());
+        if !heard && self.output.now_us() < probe.deadline() {
+            return;
+        }
+        self.verify = None;
+        if probe.restored {
+            if heard && probe.strikes == 1 {
+                self.finish(State::Unsupported);
+            } else {
+                // If the source itself stopped, arm again without a strike.
+                self.begin(id, snapshot, stream, u8::from(heard));
+            }
+        } else if heard {
+            self.state = State::On;
+        } else {
+            let before = self.records[&id].before.clone();
+            match self.restore(&id, &before, &mut snapshot) {
+                Ok(since) => {
+                    self.active = Some((id, snapshot));
+                    self.verify = Some(Probe {
+                        since,
+                        restored: true,
+                        ..probe
+                    });
+                }
+                Err(state) => self.failed(state),
+            }
+        }
+    }
+
+    fn failed(&mut self, state: State) {
+        self.verify = None;
+        if state == State::Local {
+            self.finish(state);
+        } else {
+            // Stop at the failed boundary. Later recovery reconciles the last
+            // durable pair with the device before attempting another write.
+            self.output.detach();
+            self.active = None;
+            self.stream = None;
+            self.state = state;
+        }
+    }
+
+    fn begin(&mut self, id: String, snapshot: Snapshot, stream: &Signal, strikes: u8) {
         let change = snapshot.mute.iter().any(|v| !v.1);
         let level = stream.latest(&id).filter(|l| {
             l.audible
@@ -404,24 +473,19 @@ impl<T: Output> Controller<T> {
         }
         let written = match self.apply(&id, snapshot) {
             Ok(written) => written,
-            Err(state) => {
-                if state == State::Local {
-                    self.finish(state);
-                } else {
-                    // Stop this operation at the failed boundary. A later recovery
-                    // can reconcile the last durable pair with the device.
-                    self.output.detach();
-                    self.active = None;
-                    self.stream = None;
-                    self.state = state;
-                }
-                return;
-            }
+            Err(state) => return self.failed(state),
         };
         if self.check_loopback && change {
-            self.verify = Some((written, level.unwrap().generation));
+            self.verify = Some(Probe {
+                generation: level.unwrap().generation,
+                since: written,
+                restored: false,
+                strikes,
+            });
+            self.state = State::Off;
+        } else {
+            self.state = State::On;
         }
-        self.state = State::On;
     }
 }
 
@@ -443,7 +507,14 @@ impl Worker {
             };
             loop {
                 let old = c.state;
-                let wait = if c.verify.is_some() || (c.stream.is_some() && c.state == State::Off) {
+                let wait = if let Some(probe) = c.verify {
+                    Duration::from_micros(
+                        probe
+                            .deadline()
+                            .saturating_sub(c.output.now_us())
+                            .min(20_000),
+                    )
+                } else if c.stream.is_some() && c.state == State::Off {
                     Duration::from_millis(20)
                 } else if c.stream.is_some() {
                     Duration::from_millis(120)

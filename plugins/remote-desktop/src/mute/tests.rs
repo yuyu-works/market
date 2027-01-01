@@ -276,14 +276,7 @@ fn loopback_requires_sound_before_testing_and_rolls_back_if_lost() {
             }
         }
         c.tick();
-        assert_eq!(
-            c.state,
-            if audible {
-                State::On
-            } else {
-                State::Unsupported
-            }
-        );
+        assert_eq!(c.state, if audible { State::On } else { State::Off });
         assert_eq!(c.output.devices["a"], output(audible));
         c.request(None);
     }
@@ -354,6 +347,117 @@ fn complete_new_pcm_from_the_same_capture_validates_the_mute() {
     assert_eq!(c.state, State::On);
     assert_eq!(c.output.writes, [("a".into(), 0, true)]);
     c.request(None);
+}
+
+fn advance(c: &mut Controller<Fake>, ms: u64, sound: bool) {
+    c.output.now += ms * 1000;
+    if sound {
+        if let Some(s) = &c.stream {
+            s.frame(c.output.now - 20_000);
+        }
+    }
+    c.tick();
+}
+
+#[test]
+fn half_second_speech_pause_stays_off_until_proven_audible() {
+    let (mut c, _s) = loopback();
+    advance(&mut c, 40, true);
+    for t in (20..=500).step_by(20) {
+        advance(&mut c, 20, false);
+        assert_eq!(c.output.devices["a"], output(t < 300));
+        assert_eq!(c.state, State::Off);
+        assert!(c.stream.is_some());
+    }
+    advance(&mut c, 20, true);
+    assert_eq!(c.state, State::Off);
+    advance(&mut c, 40, true);
+    assert_eq!(c.state, State::On);
+    assert_eq!(c.output.writes.len(), 3);
+    c.request(None);
+}
+
+#[test]
+fn only_two_consecutive_cutoffs_report_unsupported_once() {
+    let (mut c, _s) = loopback();
+    advance(&mut c, 40, true);
+    let mut changes = Vec::new();
+    let mut previous = State::Off;
+    for (ms, sound) in [
+        (300, false),
+        (40, true),
+        (300, false),
+        (40, true),
+        (300, true),
+    ] {
+        advance(&mut c, ms, sound);
+        if previous != c.state {
+            changes.push(c.state);
+            previous = c.state;
+        }
+        if c.output.writes.len() < 4 {
+            assert_eq!(c.state, State::Off);
+        }
+    }
+    assert_eq!(changes, [State::Unsupported]);
+    assert_eq!(
+        c.output.writes.iter().map(|w| w.2).collect::<Vec<_>>(),
+        [true, false, true, false]
+    );
+    assert!(c.stream.is_none());
+    assert_eq!(c.output.devices["a"], output(false));
+    assert!(!c.path.exists());
+}
+
+#[test]
+fn silence_never_cycles_the_speaker_and_breaks_the_cutoff_streak() {
+    let (mut c, _s) = loopback();
+    for _ in 0..30 {
+        advance(&mut c, 100, false);
+    }
+    assert!(c.output.writes.is_empty());
+    advance(&mut c, 40, true);
+    advance(&mut c, 300, false);
+    advance(&mut c, 40, true);
+    advance(&mut c, 300, false);
+    for _ in 0..30 {
+        advance(&mut c, 100, false);
+    }
+    assert_eq!(c.output.writes.len(), 4);
+    assert_eq!(c.state, State::Off);
+    assert!(c.stream.is_some());
+    advance(&mut c, 40, true);
+    advance(&mut c, 300, false);
+    advance(&mut c, 40, true);
+    assert_eq!(c.state, State::Off);
+    advance(&mut c, 40, true);
+    assert_eq!(c.state, State::On);
+    c.request(None);
+}
+
+#[test]
+fn close_or_cancel_stops_both_probe_phases_immediately() {
+    for restored in [false, true] {
+        for closed in [false, true] {
+            let (mut c, s) = loopback();
+            advance(&mut c, 40, true);
+            if restored {
+                advance(&mut c, 300, false);
+            }
+            if closed {
+                s.closed.store(true, Ordering::Release);
+                c.tick();
+            } else {
+                c.request(None);
+            }
+            assert_eq!(c.output.devices["a"], output(false));
+            assert_eq!(c.state, State::Off);
+            assert!(c.stream.is_none());
+            s.frame(c.output.now + 20_000);
+            advance(&mut c, 40, false);
+            assert_eq!(c.output.writes.len(), 2);
+        }
+    }
 }
 
 #[test]
