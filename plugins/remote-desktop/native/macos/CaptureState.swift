@@ -120,14 +120,13 @@ final class CaptureMonitor {
     private var lastRead: DispatchTime?
 
     // Installed once by the process main loop. No capture or display activity is requested here.
-    func install() {
-        let center = DistributedNotificationCenter.default()
+    func install(center: NotificationCenter = DistributedNotificationCenter.default(),
+                 workspace: NotificationCenter = NSWorkspace.shared.notificationCenter) {
         for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
             _ = center.addObserver(forName: Notification.Name(name), object: nil, queue: nil) { [self] _ in
                 notify(.locked(locked))
             }
         }
-        let workspace = NSWorkspace.shared.notificationCenter
         let changes: [(Notification.Name, CaptureState.Notice)] = [
             (NSWorkspace.willSleepNotification, .systemSleep(true)),
             (NSWorkspace.didWakeNotification, .systemSleep(false)),
