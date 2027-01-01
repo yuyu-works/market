@@ -329,6 +329,20 @@ impl<T: Output> Controller<T> {
             })
     }
 
+    // Startup already tried once. Give a refused restore one final read, and
+    // follow any pending mute that only became visible on that read.
+    fn restore_only(&mut self, mut wait: impl FnMut(&mut T, Duration)) {
+        let mut retried = false;
+        while !self.records.is_empty() {
+            match self.pending_wait() {
+                Some(delay) => wait(&mut self.output, delay),
+                None if !retried => retried = true,
+                None => break,
+            }
+            self.recover();
+        }
+    }
+
     fn recover(&mut self) {
         for id in self.records.keys().cloned().collect::<Vec<_>>() {
             if self.active.as_ref().is_some_and(|a| a.0 == id) {
@@ -611,10 +625,9 @@ impl Worker {
         let Ok(mut c) = Controller::new(native::System::new(tx), path, cfg!(windows)) else {
             return;
         };
-        while let Some(wait) = c.pending_wait() {
+        c.restore_only(|_, wait| {
             let _ = rx.recv_timeout(wait);
-            c.recover();
-        }
+        });
     }
 
     pub fn start(writer: rd_ipc::StdioWriter) -> Option<Self> {

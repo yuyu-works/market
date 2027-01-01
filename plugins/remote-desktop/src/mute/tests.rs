@@ -7,6 +7,9 @@ struct Fake {
     devices: BTreeMap<String, Snapshot>,
     writes: Vec<(String, u32, bool)>,
     fail_restore: bool,
+    reject_restore_once: bool,
+    miss_first_read: bool,
+    reads: usize,
     local: bool,
     press_after_save: bool,
     path: PathBuf,
@@ -68,6 +71,10 @@ impl Output for Fake {
         (!self.default.is_empty()).then(|| self.default.clone())
     }
     fn read(&mut self, id: &str, _watch: bool) -> Option<Snapshot> {
+        self.reads += 1;
+        if self.miss_first_read && self.reads == 1 {
+            return None;
+        }
         if self.press_after_save && self.path.exists() {
             self.press_after_save = false;
             self.devices.insert(id.into(), output(true));
@@ -85,7 +92,7 @@ impl Output for Fake {
             .contains(&(channel, on)));
         self.checkpoint();
         self.writes.push((id.into(), channel, on));
-        if !on && self.fail_restore {
+        if !on && (self.fail_restore || std::mem::take(&mut self.reject_restore_once)) {
             return false;
         }
         assert!(
@@ -256,6 +263,65 @@ fn failed_journal_never_mutates_and_failed_restore_survives() {
     assert_eq!(c.output.devices["a"], output(false));
     assert!(!c.path.exists());
 }
+#[test]
+fn restore_only_retries_one_rejected_unmute_and_stops_even_if_offline() {
+    for windows in [false, true] {
+        for failure in ["once", "always", "offline"] {
+            let mut c = setup();
+            start(&mut c);
+            let mut device = after_exit(c);
+            device.reject_restore_once = failure == "once";
+            device.fail_restore = failure == "always";
+            if failure == "offline" {
+                device.devices.remove("a");
+            }
+            let path = device.path.clone();
+            let mut recovery = Controller::new(device, path, windows).unwrap();
+            recovery.restore_only(|_, _| panic!("no forward write to wait for"));
+            if failure == "offline" {
+                assert_eq!(recovery.output.reads, 2);
+                assert!(recovery.output.writes.is_empty());
+            } else {
+                assert_eq!(
+                    recovery.output.writes,
+                    [("a".into(), 0, false), ("a".into(), 0, false)]
+                );
+                assert_eq!(recovery.output.devices["a"], output(failure == "always"));
+            }
+            assert_eq!(recovery.path.exists(), failure != "once");
+            if recovery.path.exists() {
+                let saved: Records =
+                    serde_json::from_slice(&fs::read(&recovery.path).unwrap()).unwrap();
+                assert_eq!(saved["a"].before, output(false));
+                fs::remove_file(&recovery.path).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn restore_only_watches_a_pending_mute_found_on_the_final_read() {
+    let mut c = setup();
+    c.output.defer_channel = Some(0);
+    start(&mut c);
+    let mut device = after_exit(c);
+    device.miss_first_read = true;
+    let path = device.path.clone();
+    let mut recovery = Controller::new(device, path, false).unwrap();
+    let mut waits = 0;
+    recovery.restore_only(|output, wait| {
+        waits += 1;
+        assert_eq!(waits, 1);
+        assert_eq!(wait, Duration::from_secs(1));
+        assert_eq!(output.watching.get("a"), Some(&0));
+        output.now += 1_000_000;
+        output.complete();
+    });
+    assert_eq!(waits, 1);
+    assert_eq!(recovery.output.devices["a"], output(false));
+    assert!(!recovery.path.exists());
+}
+
 #[test]
 fn startup_compares_every_setting_and_discards_corruption() {
     for changed in [false, true] {
