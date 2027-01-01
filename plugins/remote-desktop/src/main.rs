@@ -17,6 +17,7 @@ mod frame_transform;
 mod input_tracker;
 mod keymap;
 mod mac_input;
+mod mute;
 mod platform;
 mod screen_saver;
 mod session;
@@ -186,6 +187,7 @@ async fn run_host(
     lock_budget: Duration,
 ) {
     let writer = StdioWriter::new();
+    let mute = mute::Worker::start(writer.clone());
     #[cfg(target_os = "windows")]
     let cover_supported = platform::windows::cover_supported();
     #[cfg(not(target_os = "windows"))]
@@ -357,6 +359,14 @@ async fn run_host(
                             break;
                         }
                     }
+                    HostStdioMessage::RdAudioMute { on } => {
+                        let stream = sessions.as_ref().and_then(SessionManager::audio_signal);
+                        if (on && stream.is_none()) || !mute.as_ref().is_some_and(|m| m.set(if on { stream } else { None })) {
+                            let _ = writer.send(&PluginStdioMessage::RdAudioMuteState {
+                                state: rd_protocol::stdio::MuteState::Unsupported,
+                            });
+                        }
+                    }
                     HostStdioMessage::RdProbe { id } => {
                         let permissions = backend.probe_permissions();
                         let displays = backend.list_displays();
@@ -473,6 +483,10 @@ async fn run_host(
                 }
             }
         }
+    }
+
+    if let Some(mute) = mute {
+        mute.stop();
     }
 
     // A transport error can also end the loop during an explicit removal.

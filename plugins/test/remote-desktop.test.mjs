@@ -588,11 +588,18 @@ test('remote-desktop binary E2E: stdio handshake, 0600 Stream Bus, H.264 avcC+ID
       expectedCapabilities.push('screen.cover')
     }
     if (process.platform === 'darwin' || process.platform === 'win32')
-      expectedCapabilities.push('audio.capture')
+      expectedCapabilities.push('audio.capture', 'audio.mute')
     assert.deepEqual(ready.capabilities, expectedCapabilities)
     assert.equal(ready.permissions.screenRecording, true)
     assert.equal(ready.permissions.accessibility, true)
     assert.ok(Array.isArray(ready.displays) && ready.displays.length >= 1)
+
+    sendStdio({ type: 'rd.audio.mute', on: true })
+    await waitFor(
+      () => stdioMsgs.some((m) => m.type === 'rd.audio.mute.state' && m.state === 'unsupported'),
+      5000,
+      'refuse to mute without an audio stream',
+    )
 
     // 2. rd.probe and rd.requestPermission
     sendStdio({ type: 'rd.probe', id: 1 })

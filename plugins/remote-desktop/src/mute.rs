@@ -1,0 +1,382 @@
+//! The host aggregates viewer requests. This worker owns the one output lease for
+//! the shared tap, including recovery when neither a viewer nor a tap exists.
+use rd_protocol::{stdio::MuteState as State, PluginStdioMessage};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc, Arc,
+    },
+    time::{Duration, Instant},
+};
+mod native;
+#[cfg(test)]
+mod tests;
+
+#[derive(Default)]
+pub struct Signal {
+    pub closed: AtomicBool,
+    audible: AtomicU64,
+    last: std::sync::OnceLock<Instant>,
+    recent: AtomicU64,
+}
+impl Signal {
+    pub fn frame(&self, audible: bool) {
+        if audible {
+            let t = self.last.get_or_init(Instant::now);
+            self.recent
+                .store(t.elapsed().as_millis() as u64, Ordering::Relaxed);
+            self.audible.fetch_add(1, Ordering::Release);
+        }
+    }
+    fn sounding(&self) -> bool {
+        self.last.get().is_some_and(|t| {
+            (t.elapsed().as_millis() as u64).saturating_sub(self.recent.load(Ordering::Acquire))
+                < 60
+        })
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct Snapshot {
+    mute: Vec<(u32, bool)>,
+    // Exact scalar bits. They are compared, never written.
+    volume: Vec<u32>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct Entry {
+    before: Snapshot,
+    applied: Snapshot,
+}
+impl Entry {
+    fn valid(&self) -> bool {
+        self.before.volume == self.applied.volume
+            && !self.before.mute.is_empty()
+            && self.before.mute.len() == self.applied.mute.len()
+            && self
+                .before
+                .mute
+                .iter()
+                .zip(&self.applied.mute)
+                .all(|((a, was), (b, now))| a == b && (!was || *now))
+    }
+}
+type Records = BTreeMap<String, Entry>;
+
+trait Output {
+    fn current(&mut self) -> Option<String>;
+    fn read(&mut self, id: &str, watch: bool) -> Option<Snapshot>;
+    fn write(&mut self, id: &str, channel: u32, on: bool) -> bool;
+    fn events(&mut self) -> u32;
+    fn detach(&mut self);
+}
+
+fn save(path: &Path, records: &Records) -> io::Result<()> {
+    if records.is_empty() {
+        return match fs::remove_file(path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        };
+    }
+    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.access_mode(0x40000000 | 0x40000); // GENERIC_WRITE | WRITE_DAC
+    }
+    let mut file = options.open(&temp)?;
+    let result = (|| {
+        #[cfg(windows)]
+        native::private(&file)?;
+        file.write_all(&serde_json::to_vec(records)?)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temp, path)?;
+        #[cfg(unix)]
+        fs::File::open(path.parent().unwrap())?.sync_all()?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    result
+}
+
+struct Controller<T> {
+    output: T,
+    path: PathBuf,
+    records: Records,
+    active: Option<(String, Snapshot)>,
+    stream: Option<Arc<Signal>>,
+    state: State,
+    check_loopback: bool,
+    verify: Option<(Instant, u64)>,
+}
+impl<T: Output> Controller<T> {
+    fn new(output: T, path: PathBuf, check_loopback: bool) -> io::Result<Self> {
+        let records = match fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice::<Records>(&bytes) {
+                Ok(r) if r.values().all(Entry::valid) => r,
+                _ => {
+                    fs::remove_file(&path)?;
+                    Records::new()
+                }
+            },
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Records::new(),
+            Err(e) => return Err(e),
+        };
+        let mut c = Self {
+            output,
+            path,
+            records,
+            active: None,
+            stream: None,
+            state: State::Off,
+            check_loopback,
+            verify: None,
+        };
+        c.recover();
+        Ok(c)
+    }
+
+    fn forget(&mut self, id: &str) {
+        self.records.remove(id);
+        let _ = save(&self.path, &self.records);
+    }
+
+    fn recover(&mut self) {
+        for id in self.records.keys().cloned().collect::<Vec<_>>() {
+            if self.active.as_ref().is_some_and(|a| a.0 == id) {
+                continue;
+            }
+            let Some(mut actual) = self.output.read(&id, false) else {
+                continue;
+            };
+            let entry = self.records[&id].clone();
+            if actual != entry.applied {
+                self.forget(&id);
+                continue;
+            }
+            for (i, &(channel, was)) in entry.before.mute.iter().enumerate() {
+                if actual.mute[i].1 == was {
+                    continue;
+                }
+                if self.output.read(&id, false).as_ref() != Some(&actual)
+                    || !self.output.write(&id, channel, was)
+                {
+                    break;
+                }
+                actual.mute[i].1 = was;
+                if self.output.read(&id, false).as_ref() != Some(&actual) {
+                    break;
+                }
+                self.records.get_mut(&id).unwrap().applied = actual.clone();
+                let _ = save(&self.path, &self.records);
+            }
+            if self.output.read(&id, false).as_ref() == Some(&entry.before) {
+                self.forget(&id);
+            }
+        }
+    }
+
+    fn release(&mut self, local: bool) {
+        self.verify = None;
+        if let Some((id, _)) = self.active.take() {
+            if local || self.output.events() & 1 != 0 {
+                self.forget(&id);
+            }
+            self.output.detach();
+        }
+        self.recover();
+    }
+    fn finish(&mut self, state: State) {
+        self.stream = None;
+        self.release(state == State::Local);
+        self.state = state;
+    }
+    fn request(&mut self, stream: Option<Arc<Signal>>) {
+        if stream.is_none() {
+            self.finish(State::Off);
+            return;
+        }
+        if self.stream.is_none() && self.output.current().is_none() {
+            self.finish(State::Unsupported);
+            return;
+        }
+        self.stream = stream;
+        self.tick();
+    }
+    fn apply(&mut self, id: &str, mut snapshot: Snapshot) -> bool {
+        let before = snapshot.clone();
+        for i in 0..snapshot.mute.len() {
+            let (channel, muted) = snapshot.mute[i];
+            if muted {
+                continue;
+            }
+            let previous = snapshot.clone();
+            snapshot.mute[i].1 = true;
+            self.records.insert(
+                id.into(),
+                Entry {
+                    before: before.clone(),
+                    applied: snapshot.clone(),
+                },
+            );
+            if save(&self.path, &self.records).is_err()
+                || self.output.read(id, false).as_ref() != Some(&previous)
+                || self.output.events() & 1 != 0
+                || !self.output.write(id, channel, true)
+            {
+                if self.output.read(id, false).as_ref() == Some(&previous) {
+                    self.records.get_mut(id).unwrap().applied = previous;
+                }
+                return false;
+            }
+        }
+        self.active = Some((id.into(), snapshot));
+        true
+    }
+    fn tick(&mut self) {
+        let Some(stream) = self.stream.clone() else {
+            self.recover();
+            return;
+        };
+        if stream.closed.load(Ordering::Acquire) {
+            self.finish(State::Off);
+            return;
+        }
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|(id, _)| self.records.keys().any(|key| key != id))
+        {
+            self.recover();
+        }
+        let events = self.output.events();
+        let current = self.output.current();
+        if let Some((id, expected)) = &self.active {
+            let actual = self.output.read(id, false);
+            if events & 1 != 0 || actual.as_ref().is_some_and(|v| v != expected) {
+                self.finish(State::Local);
+                return;
+            }
+            if current.as_ref() == Some(id) && actual.is_some() {
+                if self.state == State::Off {
+                    if stream.sounding() {
+                        self.begin(id.clone(), expected.clone(), &stream);
+                    }
+                    return;
+                }
+                if let Some((since, count)) = self.verify {
+                    if stream.audible.load(Ordering::Acquire) != count {
+                        self.verify = None;
+                    } else if since.elapsed() >= Duration::from_millis(240) {
+                        self.finish(State::Unsupported);
+                    }
+                }
+                return;
+            }
+            self.release(false);
+            self.state = State::Off;
+        }
+        self.recover();
+        let Some(id) = current else { return };
+        if self.records.contains_key(&id) {
+            self.finish(State::Unsupported);
+            return;
+        }
+        let Some(snapshot) = self.output.read(&id, true) else {
+            self.output.detach();
+            self.finish(State::Unsupported);
+            return;
+        };
+        self.active = Some((id.clone(), snapshot.clone()));
+        self.begin(id, snapshot, &stream);
+    }
+
+    fn begin(&mut self, id: String, snapshot: Snapshot, stream: &Signal) {
+        let change = snapshot.mute.iter().any(|v| !v.1);
+        if self.check_loopback && change && !stream.sounding() {
+            // A post-fader tap cannot tell "still quiet" from "muted by us".
+            // Arm the request and wait for a baseline before touching the endpoint.
+            self.state = State::Off;
+            return;
+        }
+        if !self.apply(&id, snapshot) {
+            self.finish(State::Unsupported);
+            return;
+        }
+        if self.check_loopback && change {
+            self.verify = Some((Instant::now(), stream.audible.load(Ordering::Acquire)));
+        }
+        self.state = State::On;
+    }
+}
+
+enum Command {
+    Set(Option<Arc<Signal>>),
+    Stop,
+}
+pub struct Worker {
+    tx: mpsc::Sender<Command>,
+    join: std::thread::JoinHandle<()>,
+}
+impl Worker {
+    pub fn start(writer: rd_ipc::StdioWriter) -> Option<Self> {
+        let path = PathBuf::from(std::env::var_os("YUYU_RD_DATA_DIR")?).join("audio-mute.json");
+        let (tx, rx) = mpsc::channel();
+        let join = std::thread::spawn(move || {
+            let Ok(mut c) = Controller::new(native::System::new(), path, cfg!(windows)) else {
+                return;
+            };
+            loop {
+                let old = c.state;
+                let wait = if c.verify.is_some() || (c.stream.is_some() && c.state == State::Off) {
+                    Duration::from_millis(20)
+                } else if c.stream.is_some() {
+                    Duration::from_millis(120)
+                } else {
+                    Duration::from_secs(1)
+                };
+                let reply = match rx.recv_timeout(wait) {
+                    Ok(Command::Set(s)) => {
+                        c.request(s);
+                        true
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        c.tick();
+                        false
+                    }
+                    _ => break,
+                };
+                if (reply || old != c.state)
+                    && writer
+                        .send(&PluginStdioMessage::RdAudioMuteState { state: c.state })
+                        .is_err()
+                {
+                    break;
+                }
+            }
+            c.finish(State::Off);
+        });
+        Some(Self { tx, join })
+    }
+    pub fn set(&self, stream: Option<Arc<Signal>>) -> bool {
+        self.tx.send(Command::Set(stream)).is_ok()
+    }
+    pub fn stop(self) {
+        let _ = self.tx.send(Command::Stop);
+        let _ = self.join.join();
+    }
+}

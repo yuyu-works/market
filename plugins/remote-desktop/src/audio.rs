@@ -1,7 +1,9 @@
 //! One system-output tap per host. The app fans this stream out to listening viewers.
+use crate::mute::Signal;
 use bytes::Bytes;
 use opusic_sys as opus;
 use rd_ipc::{PortError, StreamBusHandle, StreamSendError};
+use std::sync::{atomic::Ordering, Arc};
 use std::{ffi::c_void, time::Duration};
 use tokio::sync::mpsc;
 
@@ -94,6 +96,7 @@ struct Input {
     next_us: Option<u64>,
     tx: mpsc::Sender<Bytes>,
     failed: bool,
+    signal: Arc<Signal>,
 }
 
 impl Input {
@@ -106,6 +109,7 @@ impl Input {
             next_us: None,
             tx,
             failed: false,
+            signal: Arc::default(),
         })
     }
 
@@ -139,7 +143,9 @@ impl Input {
             pos += count;
             if self.used == SAMPLES {
                 self.used = 0;
-                if let Some(packet) = self.encoder.encode(&self.pcm, self.timestamp)? {
+                let packet = self.encoder.encode(&self.pcm, self.timestamp)?;
+                self.signal.frame(self.encoder.silent == 0);
+                if let Some(packet) = packet {
                     if self.tx.try_send(packet).is_err() {
                         self.encoder.gap = true;
                     }
@@ -183,8 +189,9 @@ mod native {
         input.alive() as i32
     }
 
-    pub fn run(tx: mpsc::Sender<Bytes>) -> Result<()> {
+    pub fn run(tx: mpsc::Sender<Bytes>, signal: Arc<Signal>) -> Result<()> {
         let mut input = Input::new(tx)?;
+        input.signal = signal;
         if !input.alive() {
             return Ok(());
         }
@@ -204,7 +211,7 @@ mod native {
     pub fn available() -> bool {
         false
     }
-    pub fn run(_: mpsc::Sender<Bytes>) -> Result<()> {
+    pub fn run(_: mpsc::Sender<Bytes>, _: Arc<Signal>) -> Result<()> {
         Err(UNSUPPORTED)
     }
 }
@@ -213,12 +220,14 @@ pub use native::available;
 
 pub struct Capture {
     pub id: u32,
+    pub signal: Arc<Signal>,
     sender: tokio::task::JoinHandle<()>,
 }
 
 impl Drop for Capture {
     fn drop(&mut self) {
         // Dropping the receiver also stops an idle tap on its next poll.
+        self.signal.closed.store(true, Ordering::Release);
         self.sender.abort();
     }
 }
@@ -238,9 +247,19 @@ async fn start_worker(
 
 impl Capture {
     pub fn start(id: u32, bus: StreamBusHandle) -> Self {
+        struct End(Arc<Signal>);
+        impl Drop for End {
+            fn drop(&mut self) {
+                self.0.closed.store(true, Ordering::Release);
+            }
+        }
+        let signal = Arc::<Signal>::default();
+        let end = End(signal.clone());
         let sender = tokio::spawn(async move {
+            let level = end.0.clone();
+            let _end = end;
             let (tx, mut rx) = mpsc::channel(4);
-            let worker = start_worker(move || native::run(tx)).await;
+            let worker = start_worker(move || native::run(tx, level)).await;
             let mut gap = false;
             while let Some(mut packet) = rx.recv().await {
                 if gap {
@@ -266,7 +285,7 @@ impl Capture {
                 .cancel_stream(id, Some(PortError::new(code, code)))
                 .await;
         });
-        Self { id, sender }
+        Self { id, sender, signal }
     }
 }
 
