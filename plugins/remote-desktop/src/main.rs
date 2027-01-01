@@ -50,9 +50,7 @@ fn main() {
     // Recovery also runs with Remote Desktop disabled. Do not start a screen
     // backend, probe permissions or accept commands in this mode.
     if std::env::var("YUYU_RD_RESTORE_ONLY").as_deref() == Ok("1") {
-        if let Some(worker) = mute::Worker::start(StdioWriter::new()) {
-            worker.stop();
-        }
+        mute::Worker::restore_only();
         return;
     }
     if std::env::args().nth(1).as_deref() == Some("--licenses") {

@@ -64,6 +64,14 @@ private final class OutputWatch {
     var confirmation: (() -> Bool)?
     var events: UInt32 = 0
     var listeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+    // Pending writes can outlive the active listener and target another output.
+    var pending = [String: (AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)]()
+
+    func stopObserving(_ name: String) {
+        guard let (device, property, block) = pending.removeValue(forKey: name) else { return }
+        var key = property
+        AudioObjectRemovePropertyListenerBlock(device, &key, queue, block)
+    }
 
     func detach() {
         generation &+= 1
@@ -188,6 +196,22 @@ public func outputEvents() -> UInt32 {
     return w.queue.sync { defer { w.events = 0 }; return w.events }
 }
 
+@_cdecl("rd_output_observe")
+public func outputObserve(_ name: UnsafePointer<CChar>, _ channel: UInt32,
+                          _ wake: (@convention(c) () -> Void)?) {
+    let id = String(cString: name)
+    let w = OutputWatch.shared
+    w.queue.sync {
+        w.stopObserving(id)
+        guard let wake, let device = resolve(id) else { return }
+        var key = address(kAudioDevicePropertyMute, channel)
+        let block: AudioObjectPropertyListenerBlock = { _, _ in wake() }
+        if AudioObjectAddPropertyListenerBlock(device, &key, w.queue, block) == noErr {
+            w.pending[id] = (device, key, block)
+        }
+    }
+}
+
 @_cdecl("rd_output_detach")
 public func outputDetach() {
     let w = OutputWatch.shared
@@ -195,4 +219,10 @@ public func outputDetach() {
 }
 
 @_cdecl("rd_output_close")
-public func outputClose() { outputDetach() }
+public func outputClose() {
+    let w = OutputWatch.shared
+    w.queue.sync {
+        w.detach()
+        for name in Array(w.pending.keys) { w.stopObserving(name) }
+    }
+}

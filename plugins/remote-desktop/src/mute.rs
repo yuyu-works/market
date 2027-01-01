@@ -68,9 +68,20 @@ struct Entry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pending: Option<Snapshot>,
     #[serde(skip)]
+    wait_until: Option<u64>,
+    #[serde(skip)]
     awaiting_change: bool,
 }
 impl Entry {
+    // Only an unconfirmed forward write can turn a still audible output silent.
+    fn pending_mute(&self) -> Option<u32> {
+        self.pending
+            .as_ref()?
+            .mute
+            .iter()
+            .zip(&self.applied.mute)
+            .find_map(|(&(channel, next), &(_, current))| (next && !current).then_some(channel))
+    }
     fn valid(&self) -> bool {
         let matches = |s: &Snapshot| {
             self.before.volume == s.volume
@@ -108,6 +119,7 @@ trait Output {
     fn wait_for_write(&mut self) -> bool {
         true
     }
+    fn observe(&mut self, _id: &str, _channel: Option<u32>) {}
     fn persist(&mut self, path: &Path, records: &Records) -> io::Result<()> {
         save(path, records)
     }
@@ -177,6 +189,8 @@ struct Controller<T> {
     check_loopback: bool,
     verify: Option<Probe>,
 }
+const SETTLE_US: u64 = 30_000_000;
+
 impl<T: Output> Controller<T> {
     fn new(output: T, path: PathBuf, check_loopback: bool) -> io::Result<Self> {
         let records = match fs::read(&path) {
@@ -241,6 +255,7 @@ impl<T: Output> Controller<T> {
             before: before.clone(),
             applied: actual.clone(),
             pending: Some(next.clone()),
+            wait_until: None,
             awaiting_change: false,
         };
         self.journal(id, Some(entry.clone()))?;
@@ -258,7 +273,11 @@ impl<T: Output> Controller<T> {
         if !notified || readback.is_none() || readback.as_ref() == Some(&*actual) {
             // A late write may still land. Never discard the intent just because
             // a queued close or idle retry still sees the old value.
-            self.records.get_mut(id).unwrap().awaiting_change = true;
+            if !self.check_loopback && on {
+                self.watch(id, next.mute[index].0);
+            } else {
+                self.records.get_mut(id).unwrap().awaiting_change = true;
+            }
             return Err(State::Unsupported);
         }
         if readback.as_ref() != Some(&next) || (on && self.output.events() & 1 != 0) {
@@ -287,19 +306,78 @@ impl<T: Output> Controller<T> {
         Ok(written)
     }
 
+    fn watch(&mut self, id: &str, channel: u32) -> u64 {
+        if let Some(until) = self.records[id].wait_until {
+            return until;
+        }
+        self.output.observe(id, Some(channel));
+        let until = self.output.now_us().saturating_add(SETTLE_US);
+        self.records.get_mut(id).unwrap().wait_until = Some(until);
+        until
+    }
+
+    fn pending_wait(&self) -> Option<Duration> {
+        self.records
+            .values()
+            .filter_map(|entry| entry.wait_until)
+            .min()
+            .map(|until| {
+                Duration::from_micros(until.saturating_sub(self.output.now_us()).min(1_000_000))
+            })
+    }
+
     fn recover(&mut self) {
         for id in self.records.keys().cloned().collect::<Vec<_>>() {
             if self.active.as_ref().is_some_and(|a| a.0 == id) {
                 continue;
             }
             let Some(mut actual) = self.output.read(&id, false) else {
+                if self
+                    .records
+                    .get_mut(&id)
+                    .unwrap()
+                    .wait_until
+                    .take()
+                    .is_some()
+                {
+                    self.output.observe(&id, None);
+                }
                 continue;
             };
-            let entry = self.records[&id].clone();
+            let mut entry = self.records[&id].clone();
             if actual == entry.applied && entry.awaiting_change {
                 continue;
             }
-            if actual != entry.applied && entry.pending.as_ref() != Some(&actual) {
+            if !self.check_loopback && actual.mute == entry.applied.mute {
+                if let Some(channel) = entry.pending_mute() {
+                    let until = self.watch(&id, channel);
+                    if self.output.now_us() < until {
+                        continue;
+                    }
+                }
+            }
+            if self
+                .records
+                .get_mut(&id)
+                .unwrap()
+                .wait_until
+                .take()
+                .is_some()
+            {
+                self.output.observe(&id, None);
+                // Volume is never ours to restore. While a mute can still arrive,
+                // keep the current volume and compare only the two mute layouts.
+                if actual.mute != entry.applied.mute
+                    && !entry
+                        .pending
+                        .as_ref()
+                        .is_some_and(|s| s.mute == actual.mute)
+                {
+                    self.forget(&id);
+                    continue;
+                }
+                entry.before.volume.clone_from(&actual.volume);
+            } else if actual != entry.applied && entry.pending.as_ref() != Some(&actual) {
                 self.forget(&id);
                 continue;
             }
@@ -386,6 +464,14 @@ impl<T: Output> Controller<T> {
             self.state = State::Off;
         }
         self.recover();
+        if self
+            .records
+            .values()
+            .any(|record| record.wait_until.is_some())
+        {
+            self.state = State::Off;
+            return;
+        }
         let Some(id) = current else { return };
         if self.records.contains_key(&id) {
             self.finish(State::Unsupported);
@@ -491,6 +577,8 @@ impl<T: Output> Controller<T> {
 
 enum Command {
     Set(Option<Arc<Signal>>),
+    #[cfg(target_os = "macos")]
+    Recheck,
     Stop,
 }
 pub struct Worker {
@@ -498,11 +586,30 @@ pub struct Worker {
     join: std::thread::JoinHandle<()>,
 }
 impl Worker {
+    // Recovery-only starts have no stream bus and must not start capture. Wait
+    // only for actual pending writes, never for a disconnected device.
+    pub fn restore_only() {
+        let Some(dir) = std::env::var_os("YUYU_RD_DATA_DIR") else {
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        let path = PathBuf::from(dir).join("audio-mute.json");
+        let Ok(mut c) = Controller::new(native::System::new(tx), path, cfg!(windows)) else {
+            return;
+        };
+        while let Some(wait) = c.pending_wait() {
+            let _ = rx.recv_timeout(wait);
+            c.recover();
+        }
+    }
+
     pub fn start(writer: rd_ipc::StdioWriter) -> Option<Self> {
         let path = PathBuf::from(std::env::var_os("YUYU_RD_DATA_DIR")?).join("audio-mute.json");
         let (tx, rx) = mpsc::channel();
+        let events = tx.clone();
         let join = std::thread::spawn(move || {
-            let Ok(mut c) = Controller::new(native::System::new(), path, cfg!(windows)) else {
+            let Ok(mut c) = Controller::new(native::System::new(events), path, cfg!(windows))
+            else {
                 return;
             };
             loop {
@@ -514,6 +621,8 @@ impl Worker {
                             .saturating_sub(c.output.now_us())
                             .min(20_000),
                     )
+                } else if let Some(wait) = c.pending_wait().filter(|_| c.active.is_none()) {
+                    wait
                 } else if c.stream.is_some() && c.state == State::Off {
                     Duration::from_millis(20)
                 } else if c.stream.is_some() {
@@ -525,6 +634,11 @@ impl Worker {
                     Ok(Command::Set(s)) => {
                         c.request(s);
                         true
+                    }
+                    #[cfg(target_os = "macos")]
+                    Ok(Command::Recheck) => {
+                        c.tick();
+                        false
                     }
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         c.tick();

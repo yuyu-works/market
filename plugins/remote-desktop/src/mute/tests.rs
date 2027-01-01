@@ -12,7 +12,10 @@ struct Fake {
     path: PathBuf,
     delay: bool,
     timeout: bool,
-    pending: Option<(String, u32, bool)>,
+    pending: Arc<Mutex<Option<(String, u32, bool)>>>,
+    defer_channel: Option<u32>,
+    interrupt: bool,
+    watching: BTreeMap<String, u32>,
     switch_on_confirm: bool,
     volume_on_confirm: bool,
     trace: Vec<(Option<Vec<u8>>, Snapshot)>,
@@ -35,7 +38,7 @@ impl Fake {
         }
     }
     fn complete(&mut self) {
-        let (id, channel, on) = self.pending.take().unwrap();
+        let (id, channel, on) = self.pending.lock().unwrap().take().unwrap();
         self.devices
             .get_mut(&id)
             .unwrap()
@@ -85,15 +88,27 @@ impl Output for Fake {
         if !on && self.fail_restore {
             return false;
         }
-        assert!(self.pending.is_none(), "overlapping device writes");
-        self.pending = Some((id.into(), channel, on));
+        assert!(
+            self.pending.lock().unwrap().is_none(),
+            "overlapping device writes"
+        );
+        *self.pending.lock().unwrap() = Some((id.into(), channel, on));
+        if on && self.defer_channel == Some(channel) {
+            self.delay = true;
+            self.timeout = true;
+        }
         if !self.delay {
             self.complete();
         }
         true
     }
     fn wait_for_write(&mut self) -> bool {
+        if self.timeout && self.interrupt {
+            self.now += 21_000;
+            std::panic::resume_unwind(Box::new("process exit"));
+        }
         if self.timeout {
+            self.now += 750_000;
             return false;
         }
         if self.delay {
@@ -109,6 +124,13 @@ impl Output for Fake {
     }
     fn events(&mut self) -> u32 {
         std::mem::take(&mut self.local) as u32
+    }
+    fn observe(&mut self, id: &str, channel: Option<u32>) {
+        if let Some(channel) = channel {
+            self.watching.insert(id.into(), channel);
+        } else {
+            self.watching.remove(id);
+        }
     }
     fn detach(&mut self) {}
 }
@@ -514,7 +536,7 @@ fn delayed_hal_finishes_each_write_before_next_channel_off_or_switch() {
         };
         c.output.devices.insert("a".into(), before.clone());
         start(&mut c);
-        assert!(c.output.pending.is_none());
+        assert!(c.output.pending.lock().unwrap().is_none());
         assert_eq!(c.state, State::On);
         assert!(c.output.devices["a"].mute.iter().all(|v| v.1));
         if action == "switch" {
@@ -590,12 +612,29 @@ fn every_stereo_save_and_write_boundary_recovers_after_power_loss() {
                 at_boot.volume[0] += 1;
             }
             recovered.output.devices.insert("a".into(), at_boot.clone());
-            let recovered = restart(recovered);
-            if local {
+            let waiting = file.as_ref().is_some_and(|bytes| {
+                let disk: Records = serde_json::from_slice(bytes).unwrap();
+                let e = &disk["a"];
+                e.applied.mute == actual.mute
+                    && e.pending.as_ref().is_some_and(|p| {
+                        p.mute
+                            .iter()
+                            .zip(&e.applied.mute)
+                            .any(|(new, old)| new.1 && !old.1)
+                    })
+            });
+            let mut recovered = restart(recovered);
+            if waiting {
+                assert!(recovered.path.exists(), "at {cut}");
+                advance(&mut recovered, 30_000, false);
+            }
+            if local && !waiting {
                 assert!(recovered.output.writes.is_empty(), "at {cut}");
                 assert_eq!(recovered.output.devices["a"], at_boot);
             } else {
-                assert_eq!(recovered.output.devices["a"], stereo(), "at {cut}");
+                let mut expected = stereo();
+                expected.volume = at_boot.volume;
+                assert_eq!(recovered.output.devices["a"], expected, "at {cut}");
             }
             assert!(!recovered.path.exists(), "at {cut}");
         }
@@ -634,6 +673,119 @@ fn volume_change_at_ack_stops_before_the_second_channel() {
         }
         c.tick();
         assert_eq!(c.output.writes.len(), if restoring { 3 } else { 1 });
+        assert!(!c.path.exists());
+    }
+}
+
+// Drop the controller and every observation. The device and its accepted write
+// live independently, including when the process disappears mid-notification.
+fn reboot(c: Controller<Fake>) -> Controller<Fake> {
+    let output = Fake {
+        default: c.output.default,
+        devices: c.output.devices,
+        pending: c.output.pending,
+        path: c.path.clone(),
+        now: c.output.now,
+        ..Default::default()
+    };
+    Controller::new(output, c.path, false).unwrap()
+}
+
+#[test]
+fn accepted_mute_survives_exit_before_ack_timeout_and_volume_change() {
+    let mut partly_muted = stereo();
+    partly_muted.mute[1].1 = true;
+    for (original, channel) in [
+        (output(false), 0),
+        (stereo(), 1),
+        (stereo(), 2),
+        (partly_muted, 1),
+    ] {
+        for timing in ["exit", "timeout-restart", "volume", "restart-volume"] {
+            let mut c = setup();
+            let queue = c.output.pending.clone();
+            c.output.devices.insert("a".into(), original.clone());
+            c.output.defer_channel = Some(channel);
+            c.output.interrupt = timing == "exit";
+            let sent = c.output.now;
+            if c.output.interrupt {
+                let exit = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| start(&mut c)));
+                assert_eq!(
+                    *exit.err().unwrap().downcast::<&str>().unwrap(),
+                    "process exit"
+                );
+                assert_eq!(c.output.now - sent, 21_000);
+            } else {
+                start(&mut c);
+                assert_eq!(c.output.now - sent, 750_000);
+            }
+            if timing != "volume" {
+                c = reboot(c);
+            } else {
+                c.output.delay = false;
+                c.output.timeout = false;
+            }
+            assert!(c.path.exists());
+            let mut expected = original.clone();
+            if timing.ends_with("volume") {
+                expected.volume[0] += 5;
+                c.output.devices.get_mut("a").unwrap().volume = expected.volume.clone();
+            }
+            c.output.now = sent + 4_999_000;
+            c.tick();
+            assert!(c.path.exists());
+            assert_eq!(c.output.watching.get("a"), Some(&channel));
+            assert!(queue.lock().unwrap().is_some());
+            c.output.now += 1_000;
+            c.output.complete();
+            c.tick();
+            assert_eq!(c.output.devices["a"], expected);
+            assert!(!c.path.exists());
+            assert!(c.output.watching.is_empty());
+        }
+    }
+}
+
+#[test]
+fn unsent_intent_expires_after_thirty_seconds_and_restart_rearms_it() {
+    let mut c = setup();
+    c.output.defer_channel = Some(0);
+    start(&mut c);
+    c.output.pending.lock().unwrap().take(); // Same disk state as a crash just before submit.
+    c = reboot(c);
+    advance(&mut c, 29_999, false);
+    c.finish(State::Off);
+    assert!(c.path.exists());
+    c = reboot(c);
+    advance(&mut c, 29_999, false);
+    assert!(c.path.exists());
+    advance(&mut c, 1, false);
+    assert!(!c.path.exists());
+    assert_eq!(c.output.devices["a"], output(false));
+    assert!(c.output.writes.is_empty());
+    assert!(c.output.watching.is_empty());
+}
+
+#[test]
+fn a_new_request_waits_for_the_late_write_and_can_be_cancelled() {
+    for cancel in [false, true] {
+        let mut c = setup();
+        c.output.defer_channel = Some(0);
+        start(&mut c);
+        c = reboot(c);
+        start(&mut c);
+        assert_eq!(c.state, State::Off);
+        assert!(c.stream.is_some());
+        assert!(c.output.writes.is_empty());
+        if cancel {
+            c.request(None);
+        }
+        c.output.complete();
+        c.tick();
+        assert_eq!(c.output.writes[0], ("a".into(), 0, false));
+        assert_eq!(c.state, if cancel { State::Off } else { State::On });
+        c.request(None);
+        assert_eq!(c.output.devices["a"], output(false));
         assert!(!c.path.exists());
     }
 }

@@ -1,8 +1,25 @@
-use super::{Output, Snapshot};
+use super::{mpsc, Command, Output, Snapshot};
+
+// The single CoreAudio worker and its callback queue share no device pointers.
+#[cfg(target_os = "macos")]
+static WATCHER: std::sync::Mutex<Option<mpsc::Sender<Command>>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "macos")]
+extern "C" fn recheck() {
+    if let Ok(slot) = WATCHER.lock() {
+        if let Some(tx) = slot.as_ref() {
+            let _ = tx.send(Command::Recheck);
+        }
+    }
+}
 
 pub(super) struct System;
 impl System {
-    pub fn new() -> Self {
+    pub fn new(_tx: mpsc::Sender<Command>) -> Self {
+        #[cfg(target_os = "macos")]
+        {
+            *WATCHER.lock().unwrap() = Some(_tx);
+        }
         Self
     }
 }
@@ -19,6 +36,8 @@ mod desktop {
         fn rd_output_set(uid: *const c_char, channel: u32, on: i32) -> i32;
         #[cfg(target_os = "macos")]
         fn rd_output_confirm() -> i32;
+        #[cfg(target_os = "macos")]
+        fn rd_output_observe(uid: *const c_char, channel: u32, wake: Option<extern "C" fn()>);
         fn rd_output_events() -> u32;
         fn rd_output_detach();
         fn rd_output_close();
@@ -75,6 +94,18 @@ mod desktop {
         fn wait_for_write(&mut self) -> bool {
             unsafe { rd_output_confirm() != 0 }
         }
+        #[cfg(target_os = "macos")]
+        fn observe(&mut self, id: &str, channel: Option<u32>) {
+            if let Ok(name) = CString::new(id) {
+                unsafe {
+                    rd_output_observe(
+                        name.as_ptr(),
+                        channel.unwrap_or_default(),
+                        channel.map(|_| recheck as extern "C" fn()),
+                    );
+                }
+            }
+        }
         fn events(&mut self) -> u32 {
             unsafe { rd_output_events() }
         }
@@ -84,6 +115,8 @@ mod desktop {
     }
     impl Drop for System {
         fn drop(&mut self) {
+            #[cfg(target_os = "macos")]
+            WATCHER.lock().unwrap().take();
             unsafe { rd_output_close() }
         }
     }
