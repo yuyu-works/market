@@ -349,14 +349,10 @@ impl<T: Output> Controller<T> {
                 continue;
             }
             let Some(mut actual) = self.output.read(&id, false) else {
-                if self
-                    .records
-                    .get_mut(&id)
-                    .unwrap()
-                    .wait_until
-                    .take()
-                    .is_some()
-                {
+                let entry = self.records.get_mut(&id).unwrap();
+                // An unplugged output also drops the write we were waiting for.
+                entry.awaiting_change = false;
+                if entry.wait_until.take().is_some() {
                     self.output.observe(&id, None);
                 }
                 continue;

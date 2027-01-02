@@ -720,6 +720,30 @@ fn late_notification_never_loses_the_journal_or_claims_local() {
 }
 
 #[test]
+fn replug_retries_an_unmute_lost_with_the_device() {
+    let mut c = setup();
+    start(&mut c);
+    c.output.delay = true;
+    c.output.timeout = true;
+    c.request(None);
+    c.output.delay = false;
+    c.output.timeout = false;
+    c.tick();
+    // The accepted write may still land, so nothing else is sent yet.
+    assert_eq!(c.output.writes.len(), 2);
+    assert!(c.path.exists());
+    c.output.pending.lock().unwrap().take();
+    c.output.devices.remove("a");
+    c.tick();
+    assert!(c.path.exists());
+    c.output.devices.insert("a".into(), output(true));
+    c.tick();
+    assert_eq!(c.output.writes.len(), 3);
+    assert_eq!(c.output.devices["a"], output(false));
+    assert!(!c.path.exists());
+}
+
+#[test]
 fn absent_notification_or_failed_confirmation_save_keeps_both_images() {
     for timeout in [false, true] {
         let mut c = setup();
