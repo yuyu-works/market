@@ -60,6 +60,18 @@ struct Snapshot {
     // Exact scalar bits. They are compared, never written.
     volume: Vec<u32>,
 }
+impl Snapshot {
+    // Whether `next` differs only by channels that are back at their original mute.
+    fn only_returned(&self, next: &Self, before: &Self) -> bool {
+        self.volume == next.volume
+            && self.mute.len() == next.mute.len()
+            && next
+                .mute
+                .iter()
+                .zip(self.mute.iter().zip(&before.mute))
+                .all(|(now, (old, original))| now == old || now == original)
+    }
+}
 #[derive(Clone, Serialize, Deserialize)]
 struct Entry {
     before: Snapshot,
@@ -263,6 +275,11 @@ impl<T: Output> Controller<T> {
         };
         self.journal(id, Some(entry.clone()))?;
         let current = self.output.read(id, false).ok_or(State::Unsupported)?;
+        if !on && current != *actual && actual.only_returned(&current, before) {
+            // Less is left to restore. The caller continues from this reading.
+            *actual = current;
+            return Ok(self.output.now_us());
+        }
         if current != *actual || (on && self.output.events() & 1 != 0) {
             // A local key may have produced the exact value we intended to set.
             return Err(State::Local);
@@ -300,10 +317,9 @@ impl<T: Output> Controller<T> {
         actual: &mut Snapshot,
     ) -> Result<u64, State> {
         let mut written = 0;
-        for (i, &(_, was)) in before.mute.iter().enumerate() {
-            if actual.mute[i].1 != was {
-                written = self.change(id, before, actual, i, was)?;
-            }
+        // Every pass either writes one channel or finds another already restored.
+        while let Some(i) = (0..before.mute.len()).find(|&i| actual.mute[i] != before.mute[i]) {
+            written = self.change(id, before, actual, i, before.mute[i].1)?;
         }
         self.journal(id, None)?;
         Ok(written)

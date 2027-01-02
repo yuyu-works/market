@@ -25,6 +25,7 @@ struct Fake {
     trace_enabled: bool,
     saves: usize,
     fail_save: usize,
+    on_save: Option<(usize, Snapshot)>,
     now: u64,
 }
 fn output(muted: bool) -> Snapshot {
@@ -65,6 +66,9 @@ impl Output for Fake {
         }
         save(path, records)?;
         self.checkpoint();
+        if let Some((_, next)) = self.on_save.take_if(|(at, _)| *at == self.saves) {
+            self.devices.insert("a".into(), next);
+        }
         Ok(())
     }
     fn current(&mut self) -> Option<String> {
@@ -847,6 +851,42 @@ fn volume_change_at_ack_stops_before_the_second_channel() {
         }
         c.tick();
         assert_eq!(c.output.writes.len(), if restoring { 3 } else { 1 });
+        assert!(!c.path.exists());
+    }
+}
+
+#[test]
+fn restore_continues_when_another_channel_returns_but_yields_to_a_person() {
+    // (restore save after which it happens, both mutes, volume change, later
+    // writes). The first save precedes channel 1, the third precedes channel 2.
+    for (step, mutes, volume, writes) in [
+        (1, [false, true], 0, vec![2]),
+        (1, [true, false], 0, vec![1]),
+        (1, [false, false], 0, vec![]),
+        (3, [false, false], 0, vec![1]),
+        (1, [false, true], 1, vec![]),
+        (3, [true, true], 0, vec![1]),
+    ] {
+        let mut c = setup();
+        c.output.devices.insert("a".into(), stereo());
+        start(&mut c);
+        let mut next = stereo();
+        next.mute[0].1 = mutes[0];
+        next.mute[1].1 = mutes[1];
+        next.volume[0] += volume;
+        c.output.on_save = Some((c.output.saves + step, next.clone()));
+        c.request(None);
+        assert!(c.output.on_save.is_none());
+        let person = volume != 0 || mutes == [true, true];
+        assert_eq!(
+            c.output.devices["a"],
+            if person { next } else { stereo() },
+            "{step} {mutes:?}"
+        );
+        assert_eq!(
+            c.output.writes[2..].iter().map(|w| w.1).collect::<Vec<_>>(),
+            writes
+        );
         assert!(!c.path.exists());
     }
 }
