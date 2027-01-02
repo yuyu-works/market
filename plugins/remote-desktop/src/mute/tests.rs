@@ -724,6 +724,29 @@ fn late_notification_never_loses_the_journal_or_claims_local() {
 }
 
 #[test]
+fn a_late_mute_is_still_restored_after_the_device_was_unreadable() {
+    let (mut c, s) = loopback();
+    s.frame(c.output.now - 20_000);
+    c.output.delay = true;
+    c.output.timeout = true;
+    c.tick();
+    assert_eq!(c.state, State::Unsupported);
+    assert_eq!(c.output.writes, [("a".into(), 0, true)]);
+    c.output.delay = false;
+    c.output.timeout = false;
+    c.output.devices.remove("a");
+    c.tick();
+    c.output.devices.insert("a".into(), output(false));
+    c.tick();
+    // The accepted mute has not landed yet, so its record must stay.
+    assert!(c.path.exists());
+    c.output.complete();
+    c.tick();
+    assert_eq!(c.output.devices["a"], output(false));
+    assert!(!c.path.exists());
+}
+
+#[test]
 fn replug_retries_an_unmute_lost_with_the_device() {
     let mut c = setup();
     start(&mut c);

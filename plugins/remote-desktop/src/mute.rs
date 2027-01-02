@@ -366,8 +366,10 @@ impl<T: Output> Controller<T> {
             }
             let Some(mut actual) = self.output.read(&id, false) else {
                 let entry = self.records.get_mut(&id).unwrap();
-                // An unplugged output also drops the write we were waiting for.
-                entry.awaiting_change = false;
+                // Retry an unmute lost with the device. A late mute may still land.
+                if entry.pending_mute().is_none() {
+                    entry.awaiting_change = false;
+                }
                 if entry.wait_until.take().is_some() {
                     self.output.observe(&id, None);
                 }
