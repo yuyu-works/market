@@ -130,7 +130,7 @@ impl Input {
 
     #[cfg(any(windows, test))]
     fn route(&mut self, id: String, since: u64) {
-        self.discontinuity();
+        // Only the mute evidence changes. A reopened capture reports its own gap.
         self.signal.route(id, since);
     }
 
