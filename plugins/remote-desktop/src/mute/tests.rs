@@ -926,7 +926,9 @@ fn accepted_mute_survives_exit_before_ack_timeout_and_volume_change() {
             "volume",
             "restart-volume",
             "offline-volume",
+            "refused-offline-volume",
         ] {
+            let offline = timing.ends_with("offline-volume");
             let mut c = setup();
             let queue = c.output.pending.clone();
             c.output.devices.insert("a".into(), original.clone());
@@ -944,7 +946,7 @@ fn accepted_mute_survives_exit_before_ack_timeout_and_volume_change() {
                 start(&mut c);
                 assert_eq!(c.output.now - sent, 750_000);
             }
-            if timing != "volume" && timing != "offline-volume" {
+            if timing != "volume" && !offline {
                 c = reboot(c);
             } else {
                 c.output.delay = false;
@@ -956,25 +958,27 @@ fn accepted_mute_survives_exit_before_ack_timeout_and_volume_change() {
                 expected.volume[0] += 5;
                 c.output.devices.get_mut("a").unwrap().volume = expected.volume.clone();
             }
-            c.output.now = sent
-                + if timing == "offline-volume" {
-                    1_750_000
-                } else {
-                    4_999_000
-                };
+            c.output.now = sent + if offline { 1_750_000 } else { 4_999_000 };
             c.tick();
             assert!(c.path.exists());
             assert_eq!(c.output.watching.get("a"), Some(&channel));
             assert!(queue.lock().unwrap().is_some());
-            if timing == "offline-volume" {
+            if offline {
                 let mut device = after_exit(c);
                 device.now = sent + 5_000_000;
                 device.complete();
                 assert!(device.path.exists());
                 assert_ne!(device.devices["a"].mute, original.mute);
                 device.now = sent + 34_000_000;
+                device.reject_restore_once = timing == "refused-offline-volume";
                 let path = device.path.clone();
                 c = Controller::new(device, path, false).unwrap();
+                if timing == "refused-offline-volume" {
+                    // The refused unmute is journaled at the new volume.
+                    assert_ne!(c.output.devices["a"].mute, original.mute);
+                    assert!(c.path.exists());
+                    c = reboot(c);
+                }
             } else {
                 c.output.now += 1_000;
                 c.output.complete();
